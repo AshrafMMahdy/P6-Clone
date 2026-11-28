@@ -92,13 +92,20 @@ test('an answer too large to return is written whole to a JSON file whose path t
   try {
     const { handle, owner_key } = await open();
     config.maxResponseChars = 6000;
-    const r = await call('find_activities', { handle, limit: 100 });
+    // (an answer that is not a page: a page is fitted, below)
+    const { toolResult } = await import('../mcp/server.ts');
+    const big = { notes: ['kept'], findings: Array.from({ length: 400 }, (_, i) => ({ code: `F${i}`, message: `finding ${i} of the file` })) };
+    const r = { d: toolResult(big, false, 'validate').structuredContent as any };
     const path = r.d.result_truncated?.full_result_path;
     assert.ok(path && existsSync(path), JSON.stringify(r.d).slice(0, 300));
     assert.deepEqual(r.d.written, [path]);
     const whole = JSON.parse(readFileSync(path, 'utf8'));
-    assert.equal(whole.activities.length, 100);
+    assert.deepEqual(whole, big, 'the file holds the whole answer');
     assert.match(r.d.result_truncated.note, /The whole answer is saved at /);
+    // a page of a paging tool is not cut: it holds the rows that fit, and next_offset continues right after them (item 26)
+    const p = await call('find_activities', { handle, limit: 100 });
+    assert.equal(p.d.result_truncated, undefined);
+    assert.ok(p.d.activities.length < 100 && p.d.next_offset === p.d.activities.length && /^This page held 100 rows/.test(p.d.page_cut), JSON.stringify(p.d).slice(0, 300));
     config.maxResponseChars = was;
     await call('close', { handle, owner_key, discard: true });
   } finally { config.maxResponseChars = was; setRoots(READ, WRITE); }

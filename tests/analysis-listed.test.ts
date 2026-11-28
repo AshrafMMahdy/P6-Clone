@@ -256,11 +256,24 @@ test('B2 (item 26, the platform\'s rule): an answer too large to return is cut b
       const props = Object.keys((toolsList() as any[]).find((x) => x.name === tool).inputSchema.properties);
       for (const named of /asking for less \(its ([\w, ]+)\)/.exec(t.result_truncated.note)?.[1].split(', ') ?? []) assert.ok(props.includes(named), `${tool}: ${named}`);
     }
-    // a tool that has limit and offset names them
-    const fa = toolResult((await callTool('find_activities', { ...h, limit: 60 })).out, false, 'find_activities').structuredContent as any;
-    assert.ok(fa.result_truncated, 'cut');
-    assert.match(fa.result_truncated.note, /call find_activities again asking for less \(its limit, offset/);
-    assert.ok(fa.activities.length < 60 && /^… \+\d+ more/.test(fa.activities.at(-1)), 'a list cut to its head with a count of the rest');
+    // a page of a paging tool larger than the rule: the rows that fit, and next_offset right after them — paging on reads each
+    // activity once (item 26: the page was cut by structure and named the offset after the whole page, skipping the cut rows)
+    const seen: string[] = [];
+    let offset = 0, pages = 0;
+    for (; pages < 60; pages++) {
+      const r = await callTool('find_activities', { ...h, limit: 60 - offset, offset });
+      const fa = toolResult(r.out, false, 'find_activities').structuredContent as any;
+      assert.equal(fa.result_truncated, undefined, 'a page is fitted, not cut');
+      assert.ok(JSON.stringify(fa).length <= 6000);
+      assert.equal(fa.shown, fa.activities.length);
+      for (const a of fa.activities) seen.push(a.id ?? a.task_code ?? JSON.stringify(a));
+      if (pages === 0) assert.match(fa.page_cut, /^This page held 60 rows, more than one answer holds: rows 0 to \d+ are here, and next_offset continues right after them\.$/);
+      if (fa.next_offset == null) break;
+      assert.equal(fa.next_offset, offset + fa.activities.length);
+      offset = fa.next_offset;
+    }
+    assert.ok(pages > 0, 'the first page was cut to fit');
+    assert.equal(seen.length, 60); assert.equal(new Set(seen).size, 60, 'every activity once');
   } finally { config.maxResponseChars = was; }
 });
 test('B11: a too-large answer also carries its note, partial, resume and next_offset (kept by the structural cut)', async () => {

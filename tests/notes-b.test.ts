@@ -243,14 +243,22 @@ test('27: the answer too large to return says where all of it is, also when it c
   const old = config.maxResponseChars;
   try {
     config.maxResponseChars = 6000;
+    // a page larger than the rule holds the rows that fit and pages on right after them (item 26), directly and through job_status
     const direct = await call('activity_table', { handle: h });
-    assert.match(direct.result_truncated.note, /The whole answer is saved at .*activity_table-result-.*\.json: read the file for the rest, or call activity_table again asking for less \(its limit, offset, project\)\.$/);
+    assert.equal(direct.result_truncated, undefined);
+    assert.ok(direct.rows.length < 80 && direct.next_offset === direct.rows.length && /^This page held 80 rows/.test(direct.page_cut), JSON.stringify(direct).slice(0, 300));
     const job = await call('activity_table', { handle: h, async: true });
     let st: any;
     for (let i = 0; i < 100; i++) { st = await call('job_status', { job_id: job.job_id, wait_seconds: 2 }); if (st.status !== 'running') break; }
-    assert.ok(st.result_truncated, JSON.stringify(st).slice(0, 300));
-    assert.match(st.result_truncated.note, /or call activity_table again asking for less \(its limit, offset, project\)\.$/);
-    assert.match(st.result_truncated.full_result_path, /activity_table-result-/);
+    assert.equal(st.result_truncated, undefined, JSON.stringify(st).slice(0, 300));
+    assert.ok(st.result.rows.length < 80 && st.result.next_offset === st.result.rows.length && /^This page held 80 rows/.test(st.result.page_cut));
+    assert.ok(JSON.stringify(st).length <= 6000);
+    // any other answer too large: cut by structure, the whole in a file named by the tool that ran, also through job_status
+    const { toolResult } = await import('../mcp/server.ts');
+    const big = { job_id: 'j1', status: 'done', tool: 'activity_table', result: { note: 'x', items: Array.from({ length: 900 }, (_, i) => `item ${i}`) } };
+    const cut = toolResult(big, false, 'job_status').structuredContent as any;
+    assert.match(cut.result_truncated.note, /The whole answer is saved at .*activity_table-result-.*\.json: read the file for the rest, or call activity_table again asking for less \(its limit, offset, project\)\.$/);
+    assert.match(cut.result_truncated.full_result_path, /activity_table-result-/);
   } finally { config.maxResponseChars = old; }
 });
 

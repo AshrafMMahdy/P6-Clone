@@ -51,6 +51,32 @@ export function cutAnswer(out: unknown, text: string, maxChars: number): CutAnsw
   return { value: plain, keptChars: JSON.stringify(plain).length, itemsKept: 0 };
 }
 
+/** A page of a paged reading tool (an answer with an `offset` and a `next_offset`, its largest list the page's rows) larger than
+ *  `maxChars`: the rows that fit, and `next_offset` right after them, so that paging on reads every row once (item 26: the page
+ *  was cut by structure and kept the next_offset of the whole page — read_table kept 51 of 500 rows and named row 500 next).
+ *  Null when the answer is not such a page, or its first row alone does not fit (the structure cut then applies). */
+export function fitPage(out: unknown, maxChars: number): Record<string, unknown> | null {
+  if (!out || typeof out !== 'object' || Array.isArray(out)) return null;
+  const o = out as Record<string, unknown>;
+  if (typeof o.offset !== 'number' || !('next_offset' in o)) return null;
+  const lists = Object.entries(o).filter(([, v]) => Array.isArray(v)) as Array<[string, unknown[]]>;
+  if (!lists.length) return null;
+  const [key, rows] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
+  const total = typeof o.total === 'number' ? o.total : typeof o.total_matches === 'number' ? o.total_matches : null;
+  const end = typeof o.next_offset === 'number' ? o.next_offset : total;
+  if (end == null || rows.length !== end - o.offset) return null;   // its rows are not the offsets the page names
+  const note = (k: number) => `This page held ${rows.length} rows, more than one answer holds: rows ${o.offset as number} to ${(o.offset as number) + k - 1} are here, and next_offset continues right after them.`;
+  const rest = JSON.stringify({ ...o, [key]: [], next_offset: (o.offset as number) + rows.length, page_cut: note(rows.length) }).length;
+  let used = rest, k = 0;
+  for (const r of rows) {
+    const n = JSON.stringify(r).length + 1;
+    if (used + n > maxChars) break;
+    used += n; k++;
+  }
+  if (k === 0) return null;
+  return { ...o, [key]: rows.slice(0, k), ...(typeof o.shown === 'number' ? { shown: k } : {}), next_offset: (o.offset as number) + k, page_cut: note(k) };
+}
+
 /** The note a cut answer carries, so the caller knows it is partial and where the whole answer is (the platform's wording). */
 export function truncationNote(originalChars: number, cut: CutAnswer, fullPath: string | null, ask: string): Record<string, unknown> {
   return {

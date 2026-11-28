@@ -25,7 +25,7 @@ import { detectEncoding, type TextEncodingName } from '../core/encoding.ts';
 import { repairKeys } from '../core/xer/repair.ts';
 import { REFUSED_ACTUALS, repairToValid, unidentified } from '../core/xer/repair-valid.ts';
 import { lostKinds, p6Name, PROGRESS_FIELDS, STATUS_WORDS } from '../core/p6words.ts';
-import { cutAnswer, truncationNote } from './answerCap.ts';
+import { cutAnswer, fitPage, truncationNote } from './answerCap.ts';
 import { evenly } from '../core/notes.ts';
 import { argumentNotUsed, cancelledAfter, cap, dataDateWritten, leveledDatesNote, offBaselineNotes, scheduleRemovesLeveling, splitRefusal, datesNotCurrent, datesNotStored, isDuplicateRowNote, droppedOnSave, listCut, stillWorking, namesText, notRepaired, openedRepaired, plural, withoutAdvice } from '../core/notes.ts';
 import { MAX_LEN, validateXer } from '../core/xer/validate.ts';
@@ -1536,7 +1536,21 @@ export function toolResult(out: unknown, isError: boolean, tool?: string) {
   let text = JSON.stringify(out);
   releaseIfGrown();
   let structured = out && typeof out === 'object' && !Array.isArray(out) ? out : { result: out };
-  if (text.length > config.maxResponseChars) {
+  // a page of a reading tool larger than the rule: the rows that fit, and the next page right after them (a job's page too, in
+  // the `result` job_status gives)
+  const page = ((): Record<string, unknown> | null => {
+    if (text.length <= config.maxResponseChars) return null;
+    const room = config.maxResponseChars - Math.min(2048, Math.floor(config.maxResponseChars / 4));
+    const top = fitPage(out, room);
+    if (top || tool !== 'job_status' || !out || typeof out !== 'object' || !('result' in out)) return top;
+    const o = out as Record<string, unknown>;
+    const inner = fitPage(o.result, room - JSON.stringify({ ...o, result: null }).length);
+    return inner ? { ...o, result: inner } : null;
+  })();
+  if (page) {
+    structured = page;
+    text = JSON.stringify(page);
+  } else if (text.length > config.maxResponseChars) {
     // an answer fetched through job_status is the answer of the tool that ran: its file and its advice are that tool's
     const via = tool === 'job_status' && out && typeof out === 'object' && typeof (out as { tool?: unknown }).tool === 'string' ? (out as { tool: string }).tool : null;
     const forTool = via ?? tool;

@@ -51,6 +51,19 @@ function mspFields(r: Row): Record<string, string | string[]> | null {
   }
   return out;
 }
+/** The msp:<Name> columns a row gives (mspFields' names), remembered per row while its kept text is the same: read_table names
+ *  the columns from every row of the table on every page, and decoding every row each time was 0.4 s a page on a schedule of
+ *  16,000 activities read from Microsoft Project XML (reading it whole took over 25 minutes; item 26). */
+const namesSeen = new WeakMap<Row, { src: string; names: string[] }>();
+function mspNames(r: Row): string[] {
+  const src = r._msp_keep || r._msp_xml;
+  if (!src) return [];
+  const was = namesSeen.get(r);
+  if (was && was.src === src) return was.names;
+  const names = Object.keys(mspFields(r) ?? {});
+  namesSeen.set(r, { src, names });
+  return names;
+}
 /** A calendar's work week and exceptions, decoded from its clndr_data. */
 function calendarFields(r: Row): Record<string, unknown> {
   // work_week_source: strict (read exactly as P6's syntax), lenient_guess (a guess from text P6 would not take: do not schedule from it as if exact), none (no week could be read)
@@ -84,7 +97,7 @@ function columnsOf(name: string, t: { fields: string[]; rows: Row[] }, rows: Row
   const own = t.fields.filter((f) => !f.startsWith('_'));
   const xml = t.fields.filter((f) => f.startsWith('_xml_')).map((f) => `xml:${f.slice(5)}`);
   const msp = new Set<string>();
-  for (const r of rows) { const m = mspFields(r); if (m) for (const k of Object.keys(m)) msp.add(k); }
+  for (const r of rows) for (const k of mspNames(r)) msp.add(k);
   const clone = t.fields.filter(cloneField).map((f) => `clone:${f.slice(1)}`);
   return [...own, ...xml, ...msp, ...clone, ...(name === 'CALENDAR' ? ['work_week_source', 'work_week', 'exceptions', 'calendar_note'] : [])];
 }

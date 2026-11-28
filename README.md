@@ -257,7 +257,8 @@ rest, long text clipped) and written whole to `<tool>-result-<stamp>.json` in th
 folder); `result_truncated` names the file. A list in an answer gives its first 25, `<list>_total` and `<list>_note`
 (the file that holds every item). The reading tools (`read_table`, `activity_table`, `find_activities`,
 `critical_path`, `resource_summary`, `list_wbs`, `list_projects`) return what is asked: every row, or a part with
-`offset` / `limit` (`next_offset` while more remain).
+`offset` / `limit` (`next_offset` while more remain). A page longer than the rule holds the rows that fit and says so
+(`page_cut`); its `next_offset` continues right after them, so paging on reads every row once.
 
 **Sharing without dead stops**
 
