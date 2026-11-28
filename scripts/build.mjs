@@ -20,8 +20,6 @@ await esbuild({ ...common, entryPoints: [join(root, 'main/preload.ts')], outfile
 await esbuild({ ...common, entryPoints: [join(root, 'main/analysis-export.ts')], outfile: join(root, 'dist/p6clone-mcp-app.cjs') });
 buildSandboxPage(); // dist/sandbox-page: the code sandbox's page (main/sandbox/pyodideService.ts)
 copyIfc(root, join(root, 'dist')); // dist/ifc: 4D's IFC engine and its geometry worker beside the built app (core/bim/runtime.ts looks there)
-// the PQ-VAE engine the embedded agent's schedule review and forecast use (its own process: main/pqvae/start.ts)
-await esbuild({ ...common, format: 'esm', entryPoints: [join(root, 'main/pqvae/sidecar.ts')], outfile: join(root, 'dist/pqvae-sidecar.mjs') });
 await vite({
   root: join(root, 'renderer'),
   base: './',

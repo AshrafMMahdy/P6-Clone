@@ -1,7 +1,7 @@
 // End-to-end with the REAL model the owner set up (not a stand-in): the app runs on a fresh profile holding only a copy
 // of the owner's AI settings (ai-assistant.json, its key still encrypted, and Chromium's "Local State" that unlocks it on
 // this Windows account), so their projects and chats are never touched. The agent does planner's work on the open
-// project: reads it and works on screen, reviews it with its own scheduler tools (export, import, PQ-VAE review), runs
+// project: reads it and works on screen, reviews it with its own scheduler tools (export, then the platform's P6 clone tools), runs
 // Python in the code sandbox and writes a Word report into the working folder. Costs the owner a little API credit.
 //   node tests/e2e/whiq-real.ts [--exe <P6 Clone.exe>]
 import { copyOwnerSettings } from './owner-settings.ts';
@@ -48,11 +48,11 @@ console.log(`--- answer 1 (${a.s} s): ${show(a.text)}`);
 ok(/critical/i.test(a.text) && !/stopped with an error|did not start/i.test(a.text), 'a real answer about the critical path');
 ok(await win.locator('.grid-row.sel').count() >= 1, 'it selected an activity on screen');
 
-const b = await ask('Review this programme with your programme review tool (export the open project, import it, then review_programme) and write a one-page Word report of the findings into the working folder.', 15);
+const b = await ask('Review this programme as a planner with your scheduler tools (export the open project, open it, then check its logic, critical path and the DCMA 14 points) and write a one-page Word report of the findings into the working folder.', 15);
 console.log(`--- answer 2 (${b.s} s): ${show(b.text)}`);
 const outs = existsSync(join(folder, 'AI Outputs')) ? readdirSync(join(folder, 'AI Outputs'), { recursive: true }) as string[] : [];
 ok(existsSync(join(folder, '00_INPUTS')) && readdirSync(join(folder, '00_INPUTS')).some((f) => /\.(xer|xml)$/i.test(f)), 'the open project was exported for its scheduler tools');
-ok(/review programme|review_programme/i.test(b.text), 'it ran the programme review');
+ok(/dcma|logic|critical/i.test(b.text), 'it reviewed the programme');
 ok(outs.some((f) => /\.docx$/i.test(f)), `a Word report is in the working folder: ${outs.join(', ')}`);
 
 const c = await ask('Using Python in your code sandbox, compute the average and the longest original duration of the activities in the imported schedule, and tell me both numbers.', 8);

@@ -1,14 +1,16 @@
-// Fetches the platform's agent (pinned in whiq-agent.lock.json) into vendor/whiq-agent/, read-only, from a local
-// clone of the platform repo (WHIQ_REPO, default ../White-Hat-IQ-2 beside this repo). Nothing is written to that
-// repo; a commit it does not have yet is reported with the command that fetches it. Then the agent's workspaces are
-// cut down to the agent's own (the platform's other apps are not fetched) and an API-only page stands in for the
-// platform's front end, which the agent server insists on (the clone's AI panel is the front end here). Last, the
-// clone's own small changes in patches/whiq-agent/*.patch are applied to the copy (the platform repo stays untouched);
-// a changed patch fetches again.
-//   node scripts/fetch-whiq-agent.mjs [--install] [--build] [--engines] [--pqvae]
+// Fetches the platform's agent into vendor/whiq-agent/, read-only, from a local clone of the platform repo (WHIQ_REPO,
+// default ../White-Hat-IQ-2 beside this repo): the latest commit of the platform's published branch (whiq-agent.lock.json
+// names the repo, the branch and the paths), so the agent follows the platform with nothing to repin (item 26.2, owner
+// 2026-11-28). The platform carries the desktop's own needs itself, switched on by the settings the app gives its server
+// (WHIQ_LOCAL_MODE, WHIQ_MEMORY_DIR, ...): nothing is patched here. Only the platform's objects and its remote-tracking
+// branch change in that repo (a git fetch), never its working tree or its branches. Then the agent's workspaces are cut down
+// to the agent's own (the platform's other apps are not fetched) and an API-only page stands in for the platform's front end,
+// which the agent server insists on (the clone's AI panel is the front end here). The commit taken is written to
+// vendor/whiq-agent/.whiq-agent-commit and printed.
+//   node scripts/fetch-whiq-agent.mjs [--commit <sha>] [--install] [--build] [--engines]
+//   --commit: that commit of the platform instead of the branch's latest (to rebuild an earlier app exactly)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,12 +18,23 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lock = JSON.parse(readFileSync(join(root, 'whiq-agent.lock.json'), 'utf8'));
 const repo = resolve(process.env.WHIQ_REPO ?? join(root, '..', 'White-Hat-IQ-2'));
 const out = join(root, 'vendor', 'whiq-agent');
-const args = new Set(process.argv.slice(2));
-const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+const argv = process.argv.slice(2);
+const args = new Set(argv);
+const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 if (!existsSync(join(repo, '.git'))) throw new Error(`No platform repo at ${repo}; set WHIQ_REPO to a clone of ${lock.repo}.`);
-try { git('cat-file', '-e', `${lock.commit}^{commit}`); } catch {
-  throw new Error(`The platform repo at ${repo} does not have ${lock.commit} yet. Run: git -C "${repo}" fetch origin ${lock.branch}`);
+const named = argv.includes('--commit') ? argv[argv.indexOf('--commit') + 1] : '';
+if (argv.includes('--commit') && !/^[0-9a-f]{7,40}$/i.test(named ?? '')) throw new Error('--commit takes a commit of the platform (its hash).');
+let commit;
+if (named) {
+  try { commit = git('rev-parse', '--verify', `${named}^{commit}`); } catch {
+    throw new Error(`The platform repo at ${repo} does not have ${named}. Run: git -C "${repo}" fetch origin ${lock.branch}`);
+  }
+} else {
+  try { git('fetch', '-q', 'origin', lock.branch); } catch (e) {
+    throw new Error(`Could not fetch ${lock.branch} from the platform's origin (${String(e.stderr || e.message).trim()}). Online, run this again; or name a commit the repo already has with --commit <sha>.`);
+  }
+  commit = git('rev-parse', 'FETCH_HEAD^{commit}');
 }
 /** Empty the fetched tree's `tops` (top-level names), keeping every node_modules folder inside them (installed, not fetched). */
 function clearExcept(dir, tops) {
@@ -35,19 +48,15 @@ function clearExcept(dir, tops) {
   };
   for (const t of tops) { const p = join(dir, t); if (!existsSync(p)) continue; if (statSync(p).isDirectory()) clear(p); else rmSync(p, { force: true }); }
 }
-const patchDir = join(root, 'patches', 'whiq-agent');
-const patches = existsSync(patchDir) ? readdirSync(patchDir).filter((f) => f.endsWith('.patch')).sort() : [];
-const patchHash = createHash('sha256').update(patches.map((f) => f + '\0' + readFileSync(join(patchDir, f), 'utf8')).join('\0')).digest('hex').slice(0, 12);
-const version = `${lock.commit} patches:${patchHash}`;
 const stamp = join(out, '.whiq-agent-commit');
-if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === version && !args.has('--force')) {
-  console.log(`vendor/whiq-agent is already at ${lock.commit.slice(0, 8)}`);
+if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === commit && !args.has('--force')) {
+  console.log(`vendor/whiq-agent is already at the platform's ${commit.slice(0, 8)}`);
 } else {
-  // the platform's files go; what was installed or built beside them stays (node_modules, engines, the PQ-VAE models)
+  // the platform's files go; what was installed or built beside them stays (node_modules, engines)
   clearExcept(out, new Set(lock.paths.map((p) => p.split('/')[0])));
   // git archive | tar: the tree exactly as committed, no working copy of the platform involved, and with its own line
-  // endings whatever this machine's core.autocrlf (the patches are made against those)
-  const tar = spawnSync('git', ['-c', 'core.autocrlf=false', '-C', repo, 'archive', '--format=tar', lock.commit, ...lock.paths], { maxBuffer: 1 << 30 });
+  // endings whatever this machine's core.autocrlf
+  const tar = spawnSync('git', ['-c', 'core.autocrlf=false', '-C', repo, 'archive', '--format=tar', commit, ...lock.paths], { maxBuffer: 1 << 30 });
   if (tar.status !== 0) throw new Error(`git archive failed: ${tar.stderr}`);
   const x = spawnSync('tar', ['-x', '-f', '-'], { cwd: out, input: tar.stdout, maxBuffer: 1 << 30 }); // (in the folder: GNU tar reads "C:" in a path as a remote host)
   if (x.status !== 0) throw new Error(`tar failed: ${x.stderr}`);
@@ -60,13 +69,8 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === version && !args
   const dist = join(out, '03 Shared Platform Agents', 'app', 'dist');
   mkdirSync(dist, { recursive: true });
   writeFileSync(join(dist, 'index.html'), '<!doctype html><title>White Hat IQ agent</title><p>API only: the P6 Clone AI panel is the front end.</p>\n');
-  for (const f of patches) {
-    // from this repo's root with the folder named: inside a git work tree, `git apply` reads paths from the tree's top
-    const a = spawnSync('git', ['apply', '--whitespace=nowarn', '--directory=vendor/whiq-agent', join(patchDir, f)], { cwd: root, encoding: 'utf8' });
-    if (a.status !== 0) throw new Error(`patches/whiq-agent/${f} does not apply to ${lock.commit.slice(0, 8)}: ${a.stderr}`);
-  }
-  writeFileSync(stamp, version + '\n');
-  console.log(`fetched ${lock.commit.slice(0, 8)} (${lock.paths.length} paths) into vendor/whiq-agent, ${patches.length} patch(es) applied`);
+  writeFileSync(stamp, commit + '\n');
+  console.log(`fetched the platform's ${commit.slice(0, 8)} (${lock.branch}, ${lock.paths.length} paths) into vendor/whiq-agent`);
 }
 const run = (cmd, a, cwd, env = {}) => {
   console.log(`> ${cmd} ${a.join(' ')}`);
@@ -87,6 +91,3 @@ if (args.has('--engines')) {
   cpSync(cli, to, { recursive: true });
   console.log(`p6clone engine: this repo's dist-cli copied to ${to}`);
 }
-// --pqvae: the platform's PQ-VAE models converted once to ONNX for the app's own engine (main/pqvae), into
-// vendor/whiq-agent/pqvae-onnx; needs python with torch, sentence-transformers and onnx on this build machine only
-if (args.has('--pqvae')) run(process.env.PYTHON_BIN || 'python', ['-P', 'scripts/pqvae-export.py'], root);   // (relative: run() goes through the shell)

@@ -1,8 +1,7 @@
 {
-  "comment": "The platform's scheduler agent (White Hat IQ), embedded in the desktop app's AI panel. Read-only: fetched by scripts/fetch-whiq-agent.mjs into vendor/whiq-agent/ (gitignored), never committed here and never part of the MCP release (dist-cli). Update = new commit here, then fetch again.",
+  "comment": "The platform's scheduler agent (White Hat IQ: its harness, memory and database parts), embedded in the desktop app's AI panel. Read-only: scripts/fetch-whiq-agent.mjs fetches the latest commit of `branch` into vendor/whiq-agent/ (gitignored), never committed here and never part of the MCP release (dist-cli). Nothing to repin: a platform update is taken by fetching again.",
   "repo": "https://github.com/AshrafMMahdy/White-Hat-IQ-2",
   "branch": "33-chat-only",
-  "commit": "fe0ad77f16b1090cc7166fd799e01bb68a1400ed",
   "paths": [
     "package.json",
     "package-lock.json",
@@ -14,5 +13,8 @@
     "scripts/build-servers.mjs",
     "scripts/engines-fetch.mjs"
   ],
-  "workspaces": ["shared/*", "03 Shared Platform Agents/app"]
+  "workspaces": [
+    "shared/*",
+    "03 Shared Platform Agents/app"
+  ]
 }

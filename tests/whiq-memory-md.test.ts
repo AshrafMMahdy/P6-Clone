@@ -1,4 +1,4 @@
-// The platform agent's Memory as Markdown files (WHIQ_MEMORY_DIR; vendor patches 05 and 06): the store itself (bundled fresh for
+// The platform agent's Memory as Markdown files (WHIQ_MEMORY_DIR, and WHIQ_LOCAL_PROJECTS: the platform's own code since item 26.2): the store itself (bundled fresh for
 // every test, so each test starts a store of its own) and, through WhiqHost, a local chat that carries a project of the app's own.
 // Runs only where the agent is fetched (node scripts/fetch-whiq-agent.mjs --install --build).
 import { test } from 'node:test';
@@ -17,7 +17,7 @@ const fetched = existsSync(join(server, 'memoryMarkdown.ts')) && existsSync(join
 // the store is bundled with esbuild's command line, whose native binary is installed for this platform only (a Windows
 // install under WSL's Linux has the Windows one)
 const esbuildHere = existsSync(join(import.meta.dirname, '..', 'node_modules', '@esbuild', `${process.platform}-${process.arch}`));
-const skip = !fetched ? 'platform agent not fetched with the Markdown memory patch' : !esbuildHere ? `esbuild is not installed for ${process.platform}-${process.arch}` : false;
+const skip = !fetched ? 'platform agent not fetched (node scripts/fetch-whiq-agent.mjs --install --build)' : !esbuildHere ? `esbuild is not installed for ${process.platform}-${process.arch}` : false;
 const fwd = (p: string) => p.replace(/\\/g, '/');
 
 // ── the store, bundled once (the app's server bundles it the same way), imported fresh per test ─────────────────────
@@ -179,7 +179,7 @@ test('a text edit made by hand is picked up, and the earlier words go to the his
   s.syncMemoryFiles();
   assert.deepEqual(s.getMemory(m.id)!.tags, ['Client', 'site visit']);
   assert.equal(s.getMemory(m.id)!.expiresAt, '2099-01-01');
-  // and the watcher alone (no call into the store) brings a later edit in, shortly after
+  // and a later edit comes in shortly after, by the watcher (Windows, macOS) or the scan on access (Linux, where the store does not watch)
   writeFileSync(file, readFileSync(file, 'utf8').replace('since March.', 'since April, confirmed by the client.'));
   let seen = '';
   for (let i = 0; i < 30 && !/April/.test(seen); i++) { await sleep(200); seen = s.getMemory(m.id)!.text; }
@@ -346,16 +346,17 @@ const rebuilt = installed && /localProjectId/.test(readFileSync(join(vendor, '03
   // installed for THIS platform (the agent's packages carry native parts, as in whiq-host.test.ts)
   && existsSync(join(vendor, 'node_modules', '@napi-rs')) && readdirSync(join(vendor, 'node_modules', '@napi-rs')).some((d) => d.startsWith(`canvas-${process.platform}-${process.arch}`));
 
-test('a local chat with localProjectId scopes memory and the project introduction, and keeps its own working folder', { skip: !rebuilt && 'platform agent not built with the local-projects patch', timeout: 240_000 }, async () => {
+test('a local chat with localProjectId scopes memory and the project introduction, and keeps its own working folder', { skip: !rebuilt && 'platform agent not built (node scripts/fetch-whiq-agent.mjs --install --build)', timeout: 240_000 }, async () => {
   const offered = (r: Req, name: string) => (r.tools ?? []).some((t) => t.function.name === name);
   const done = (r: Req) => r.messages.filter((m) => m.role === 'tool').length;
   const fake = await fakeModel((r) => {
     if (!offered(r, 'load_tools')) return { text: 'ok' };
     const k = done(r);
-    if (k === 0) return { call: 'load_tools', args: { names: ['save_memory', 'project_intro', 'recall_memory'] } };
+    if (k === 0) return { call: 'load_tools', args: { names: ['save_memory', 'recall_memory'] } };
     if (k === 1) return { call: 'save_memory', args: { text: 'The tower uses the 2026 working calendar.', kind: 'fact', about: 'this_project' } };
     if (k === 2) return { call: 'save_memory', args: { text: 'Always send the weekly look-ahead on Mondays.', kind: 'preference', about: 'general' } };
-    if (k === 3) return { call: 'project_intro', args: { action: 'write', text: 'Tower A is a thirty-storey office building in Cairo for Acme. Our role is planning and progress control. The contract is a fixed price lump sum.' } };
+    // (the platform's project introduction is a save_memory of kind "intro" now: project_intro was merged into it)
+    if (k === 3) return { call: 'save_memory', args: { kind: 'intro', text: 'Tower A is a thirty-storey office building in Cairo for Acme. Our role is planning and progress control. The contract is a fixed price lump sum.' } };
     if (k === 4) return { call: 'recall_memory', args: { query: 'calendar' } };
     return { text: 'Done.' };
   });

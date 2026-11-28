@@ -29,8 +29,8 @@ test('router config: keys by environment only; tiers in order; seats default to 
   const b = routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'Strong', provider: 'main', model: 'o' }, { name: 'Quick', provider: 'main', model: 'h' }], seats: { agent: 'Quick', handover: 'Strong' } });
   const bs = (b.config.modules as { scheduler: Record<string, string> }).scheduler;
   assert.equal(bs.skeptic, 'Quick'); assert.equal(bs.research, 'Quick');
-  assert.deepEqual(b.agentEnv, { WHIQ_HANDOVER_TIER: 'Strong' });
-  assert.deepEqual(routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'A', provider: 'main', model: 'm' }] }).agentEnv, {}, 'no Handover seat: the next tier up');
+  assert.deepEqual(b.agentEnv, { WHIQ_HANDOVER_TIER: 'Strong', WHIQ_RESEARCH_SEAT: 'on', WHIQ_STT_SEAT: 'off' });
+  assert.deepEqual(routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'A', provider: 'main', model: 'm' }] }).agentEnv, { WHIQ_RESEARCH_SEAT: 'on', WHIQ_STT_SEAT: 'off' }, 'no Handover seat: the next tier up');
   const bad = (m: Parameters<typeof routerConfig>[0]) => () => routerConfig(m);
   const p = [{ name: 'main', type: 'anthropic' as const, baseUrl: 'x', key: '' }];
   assert.throws(bad({ providers: p, tiers: [{ name: 'A', provider: 'other', model: 'm' }] }), /no provider "other"/);
@@ -71,7 +71,8 @@ test('router config: an unset Web search seat sits on the agent tier when its pr
   // speech to text: no default; a set seat is announced to the agent server (it offers transcribe_audio then)
   const none = routerConfig({ providers: [{ name: 'p', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: tiers('p') });
   assert.equal((none.config.modules as { scheduler: Record<string, string> }).scheduler.stt, undefined);
-  assert.equal(none.agentEnv.WHIQ_STT_SEAT, undefined);
+  assert.equal(none.agentEnv.WHIQ_STT_SEAT, 'off');
+  assert.equal(none.agentEnv.WHIQ_RESEARCH_SEAT, 'on');
   const stt = routerConfig({ providers: [{ name: 'p', type: 'anthropic', baseUrl: 'x', key: '' }, { name: 'w', type: 'openai-compat', baseUrl: 'https://api.openai.com/v1', key: '' }], tiers: [{ name: 'Main', provider: 'p', model: 'm' }, { name: 'Whisper', provider: 'w', model: 'whisper-1' }], seats: { stt: 'Whisper' } });
   assert.equal(stt.agentEnv.WHIQ_STT_SEAT, 'on');
 });

@@ -11,7 +11,6 @@ import { WhiqHost, type AgentEvent } from './whiq-host.ts';
 import { startLiveMcp } from './live-mcp.ts';
 import { CodeSandbox } from './sandbox/codeSandbox.ts';
 import { wslSetupCommand } from './sandbox/wslSandbox.ts';
-import { startPqvae, type Pqvae } from './pqvae/start.ts';
 import { dataDir } from './dataPaths.ts';
 import type { AgentModels } from './whiq-config.ts';
 import type { AiStore } from './ai.ts';
@@ -51,23 +50,8 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     pyodideDir: app.isPackaged ? join(process.resourcesPath, 'pyodide') : join(app.getAppPath(), 'vendor', 'pyodide'),
     log: sandboxLog,
   });
-  // the PQ-VAE engine (schedule review, outcome forecast): a fresh one with each agent start, as it asks that start's router
-  // one start at a time (two starts that overlap, after two quick settings saves, never leave two engines)
-  let pqvae: Pqvae | null = null;
-  let engineQueue: Promise<unknown> = Promise.resolve();
-  const startEngine = (routerUrl: string): Promise<Record<string, string>> => {
-    const next = engineQueue.then(async (): Promise<Record<string, string>> => {
-      pqvae?.stop(); pqvae = null;
-      try {
-        pqvae = await startPqvae({ entry: join(app.getAppPath(), 'dist', 'pqvae-sidecar.mjs'), models: join(vendor, 'pqvae-onnx'), routerUrl, log: join(logs, 'pqvae.log'), cache: dataDir('Cache', 'pqvae-text') });
-        return { PQVAE_PORT: String(pqvae.port) };
-      } catch (e) { sandboxLog(`[pqvae] not started: ${(e as Error).message}`); return {}; }   // its tools then say it is unavailable
-    });
-    engineQueue = next.catch(() => undefined);
-    return next;
-  };
-  // the agent's memories as Markdown files in Data\Memories (patch 05: one file per memory, by scope and kind)
-  const services = async (routerUrl: string) => { const [, pq] = await Promise.all([sandbox.ensure(), startEngine(routerUrl)]); return { ...sandbox.env(), ...pq, WHIQ_MEMORY_DIR: dataDir('Memories') }; };
+  // the agent's memories as Markdown files in Data\Memories (the platform's memory store with WHIQ_MEMORY_DIR: one file per memory, by scope and kind)
+  const services = async () => { await sandbox.ensure(); return { ...sandbox.env(), WHIQ_MEMORY_DIR: dataDir('Memories') }; };
   const host = new WhiqHost({ vendor, data, logs }, () => modelsFrom(ai()), liveMcp, services);
   const watching = new Map<string, () => void>();
   const send = (chatId: string, e: AgentEvent) => getWin()?.webContents.send('whiq:event', chatId, e);
@@ -179,7 +163,7 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     const names = r.filePaths.map((p) => { const n = freeName(inputs, safeName(basename(p), 'attachment')); copyFileSync(p, join(inputs, n)); return n; });
     return { folder: wd, files: names.map((n) => `00_INPUTS/${n}`) };
   });
-  /** A file the agent's on-screen tools save for its own tools (the open project as XER for import_schedule_file): into
+  /** A file the agent's on-screen tools save for its own tools (the open project as XER for the p6clone engine's open_file): into
    *  00_INPUTS of the working folder of the chat that is talking (asked for when it has none). Its path in that folder. */
   handle('whiq:saveInput', async (name: string, data: Uint8Array) => {
     if (!lastChat) throw new Error('No chat with the agent is open.');
@@ -218,6 +202,6 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     return true;
   });
   handle('whiq:sandboxRecheck', async () => { host.stop('The code sandbox is being picked again: the agent starts with it on your next message.'); await sandbox.close(); return true; });
-  app.on('will-quit', () => { for (const s of watching.values()) s(); watching.clear(); host.stop(); pqvae?.stop(); void sandbox.close(); void live?.then((l) => l.close()); });
+  app.on('will-quit', () => { for (const s of watching.values()) s(); watching.clear(); host.stop(); void sandbox.close(); void live?.then((l) => l.close()); });
   return host;
 }

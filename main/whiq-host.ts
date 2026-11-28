@@ -17,8 +17,8 @@ export interface HostPaths { vendor: string; data: string; logs: string }
 /** An MCP server the agent is to connect to (the open schedule, on screen): written into its mcp-servers.json at each start. */
 export interface ExtraMcp { id: string; label: string; url: string; token: string }
 export type AgentEvent = Record<string, unknown> & { type: string };
-/** Environment for the agent server from the app's own services beside it (the code sandbox, the PQ-VAE engine). */
-export type ServiceEnv = (routerUrl: string) => Promise<Record<string, string>>;
+/** Environment for the agent server from the app's own services beside it (the code sandbox, the Memory folder). */
+export type ServiceEnv = () => Promise<Record<string, string>>;
 
 const freePort = () => new Promise<number>((res, rej) => { const s = createServer(); s.unref(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => res(p)); }); });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +107,7 @@ export class WhiqHost {
     live();
     writeFileSync(join(runtime, 'mcp-servers.json'), JSON.stringify(mcp, null, 2));
     const node = { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production' };
-    const services = await this.services(`http://127.0.0.1:${routerPort}`);
+    const services = await this.services();
     live();
     [this.routerPort, this.chatPort] = [routerPort, chatPort];
     this.router = this.child('router', this.routerDir, ['--require', guard, 'server.mjs'], {
@@ -117,7 +117,8 @@ export class WhiqHost {
     this.chat = this.child('agent', this.chatDir, ['--require', guard, 'server.dist.mjs'], {
       ...node, PORT: String(chatPort), WHIQ_DEFAULT_MODULE: 'scheduler', LLM_ROUTER_URL: `http://127.0.0.1:${routerPort}`,
       COWORK_RUNTIME_DIR: runtime, WHIQ_SHARED_RUNTIME_DIR: runtime,
-      WHIQ_STORAGE_DIR: join(this.paths.data, 'storage'), WHIQ_LOCAL_MODE: '1', WHIQ_ROOT: this.paths.vendor,
+      // WHIQ_LOCAL_PROJECTS: the app names its chats' projects itself (the platform's chats route and Memory take them, item 26.2)
+      WHIQ_STORAGE_DIR: join(this.paths.data, 'storage'), WHIQ_LOCAL_MODE: '1', WHIQ_LOCAL_PROJECTS: '1', WHIQ_ROOT: this.paths.vendor,
       COWORK_BEHIND_GATEWAY: '', COWORK_BASE_PATH: '', DATABASE_APP_URL: '', ...agentEnv, ...services,
     });
     await this.waitFor(`http://127.0.0.1:${routerPort}/api/health`, 'router', live);

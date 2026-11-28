@@ -7,8 +7,8 @@
 // API keys never go into the file: each provider names an environment variable (apiKeyEnv) that only the router child
 // process receives, decrypted in the main process.
 // A service seat is off unless set, with two exceptions: Web search sits on the agent's tier when that tier's provider can
-// search by itself (providerCanSearch), and the agent server learns of a set Speech-to-text seat (WHIQ_STT_SEAT) to offer
-// transcribe_audio.
+// search by itself (providerCanSearch), and the agent server learns whether a Speech-to-text seat is set (WHIQ_STT_SEAT on / off)
+// to offer transcribe_audio, and that researchers have a seat of their own (WHIQ_RESEARCH_SEAT).
 import { providerCanSearch } from './ai-extras.ts';
 export type ProviderType = 'anthropic' | 'openai-compat' | 'gemini';
 /** headers: extra HTTP headers (a gateway's token, ...): like the key, they reach the router by environment only */
@@ -76,6 +76,9 @@ export function routerConfig(m: AgentModels): { config: Record<string, unknown>;
   const handover = seatTier('handover');
   const agentEnv: Record<string, string> = {};
   if (handover) agentEnv.WHIQ_HANDOVER_TIER = handover;
-  if (scheduler.stt) agentEnv.WHIQ_STT_SEAT = 'on';
+  // the platform's agent learns of the seats it cannot see itself: researchers have a seat of their own here (the platform's AI Providers
+  // page has none), and transcription is offered only where a Speech-to-text seat is set
+  agentEnv.WHIQ_RESEARCH_SEAT = 'on';
+  agentEnv.WHIQ_STT_SEAT = scheduler.stt ? 'on' : 'off';
   return { config: { providers, roles, matchSkepticToAgent: false, tiers, tierOrder: m.tiers.map((t) => t.name), modules: { scheduler } }, env, agentEnv };
 }

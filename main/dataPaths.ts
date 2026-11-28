@@ -49,13 +49,18 @@ const LEGACY: [string, string[]][] = [
   ['models-dev.json', ['Cache', 'models-dev.json']],
   ['4d', ['4D']],
   ['whiq/logs', ['Logs']],
-  ['whiq/pqvae-text-cache', ['Cache', 'pqvae-text']],
   ['whiq/sandbox-snapshots', ['Cache', 'sandbox-snapshots']],
   ['whiq', ['Agent']],
 ];
 
-/** Moves the AppData layout's data into the data root, once (a target that exists is never overwritten). Returns what moved. */
+/** Caches nothing reads any more, cleared at start: the PQ-VAE engine's text readings (item 26.2: the engine left the app, the
+ *  platform's agent runs PQ-VAE itself), where the data root keeps them and where the AppData layout's move put them. */
+const CLEARED: string[][] = [['Cache', 'pqvae-text'], ['Agent', 'pqvae-text-cache']];
+
+/** Moves the AppData layout's data into the data root, once (a target that exists is never overwritten), and clears the caches
+ *  nothing reads (CLEARED). Returns what moved. */
 export function moveLegacyData(): string[] {
+  for (const parts of CLEARED) rmSync(join(dataRoot(), ...parts), { recursive: true, force: true });
   const from = app.getPath('userData'), moved: string[] = [];
   if (join(dataRoot()) === join(from)) return moved;
   for (const [old, parts] of LEGACY) {

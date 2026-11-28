@@ -1,7 +1,7 @@
 // The window's side of the open schedule's MCP server (main/live-mcp.ts): it lists the AI panel's tools and runs a
 // call the embedded platform agent makes, exactly as the panel runs its own (the lookups on the open projects, and
 // the live tools on screen with their cursor, undo and delete prompts). One tool is the agent's only: the open project
-// saved as a schedule file in its working folder, for its own schedule tools (import_schedule_file and what reads it).
+// saved as a schedule file in its working folder, for its own schedule tools (the p6clone engine's open_file and what reads it).
 import { TOOLS, runTool, type ToolDef } from '../../core/query/tools.ts';
 import { rows } from '../../core/db.ts';
 import { namesCurrency, withCurrency } from '../../core/currency.ts';
@@ -12,7 +12,7 @@ import { exportFile } from '../io.ts';
 import { NEW_XER_NOTE, NEW_XER_VERSION } from '../../core/xer/write.ts';
 
 const AGENT_TOOLS: ToolDef[] = [
-  { name: 'export_project', description: 'Save an open project as a schedule file in this chat\'s working folder (00_INPUTS/) for your own schedule tools: then import_schedule_file with the returned path, and review_programme, forecast_outcome, run_cpm, monte_carlo and the rest on its handle. format: xer (default) or xml (P6 XML). project: its Project ID (default: the first open project). Changes nothing in the app.', parameters: { type: 'object', properties: { project: { type: 'string' }, format: { type: 'string', enum: ['xer', 'xml'] } } } },
+  { name: 'export_project', description: 'Save an open project as a schedule file in this chat\'s working folder (00_INPUTS/) for your own schedule tools: then the p6clone engine\'s open_file with the returned path, and schedule, critical_path, dcma_14, monte_carlo and the rest on its handle. format: xer (default) or xml (P6 XML). project: its Project ID (default: the first open project). Changes nothing in the app.', parameters: { type: 'object', properties: { project: { type: 'string' }, format: { type: 'string', enum: ['xer', 'xml'] } } } },
 ];
 
 async function exportProject(args: Record<string, any>): Promise<unknown> {
