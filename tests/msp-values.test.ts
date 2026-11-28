@@ -213,3 +213,34 @@ test('a percent above 0 with no actual start is progress: the task starts at its
   assert.equal(h.status_code, 'TK_Complete');
   assert.equal(m.findings.filter((x) => x.code === 'MSP_PERCENT_WITHOUT_START').length, 0);
 });
+
+test('item 26.4: a material on a zero-duration activity, a date field that holds no date, and a percent are written and read as P6 and Microsoft Project hold them', () => {
+  const db = built();
+  const tasks = rows(db, 'TASK').filter((x) => x.task_type === 'TT_Task');
+  const [zero, corrupt, almost, notStarted] = tasks;
+  // a material with no quantity on a zero-duration activity: P6 holds 0 an hour (the CCA sample: 475 such); it read back as 1
+  const mat = rows(db, 'RSRC')[0];
+  Object.assign(mat, { rsrc_type: 'RT_Mat' });
+  const asg = rows(db, 'TASKRSRC').find((x) => x.rsrc_id === mat.rsrc_id) ?? rows(db, 'TASKRSRC')[0];
+  Object.assign(asg, { rsrc_id: mat.rsrc_id, task_id: zero.task_id, target_qty: '0', remain_qty: '0', act_reg_qty: '0', target_qty_per_hr: '0', remain_qty_per_hr: '0' });
+  Object.assign(zero, { target_drtn_hr_cnt: '0', remain_drtn_hr_cnt: '0' });
+  // an actual finish that is no date (a corrupt row's "48:01"): no finish, and not 100 %
+  Object.assign(corrupt, { status_code: 'TK_NotStart', act_start_date: '', act_end_date: '2012-10-24 48:01' });
+  // 99.9 % done and not finished: 99, not 100 (Microsoft Project reads 100 as finished)
+  Object.assign(almost, { status_code: 'TK_Active', act_start_date: '2026-01-05 08:00', act_end_date: '', target_drtn_hr_cnt: '1000', remain_drtn_hr_cnt: '1' });
+  // not started with less remaining than its duration: 0 % (P6 holds a not-started activity's remaining at its duration)
+  Object.assign(notStarted, { status_code: 'TK_NotStart', act_start_date: '', act_end_date: '', target_drtn_hr_cnt: '100', remain_drtn_hr_cnt: '50' });
+  const xml = writeMspdi(db);
+  const block = (t: typeof zero) => new RegExp(`<Task><UID>${t.task_id}</UID>[\\s\\S]*?</Task>`).exec(xml)?.[0] ?? '';
+  const pct = (t: typeof zero) => /<PercentComplete>([^<]*)</.exec(block(t))?.[1];
+  assert.equal(pct(corrupt), '0');
+  assert.ok(!/<ActualFinish>/.test(block(corrupt)), 'no actual finish written');
+  assert.equal(pct(almost), '99');
+  assert.equal(pct(notStarted), '0');
+  const back = parseMspdi(xml).db;
+  const status = (t: typeof zero) => rows(back, 'TASK').find((x) => x._msp_uid === t.task_id || x.task_id === t.task_id)?.status_code;
+  assert.deepEqual([status(corrupt), status(almost), status(notStarted)], ['TK_NotStart', 'TK_Active', 'TK_NotStart']);
+  const backAsg = rows(back, 'TASKRSRC').find((x) => x.task_id === rows(back, 'TASK').find((t) => t._msp_uid === zero.task_id || t.task_id === zero.task_id)?.task_id && x.rsrc_id === mat.rsrc_id);
+  assert.ok(backAsg, 'the material assignment read back');
+  assert.equal(Number(backAsg!.target_qty_per_hr), 0, 'a material with no quantity on a zero-duration activity: 0 an hour, as P6 holds it');
+});

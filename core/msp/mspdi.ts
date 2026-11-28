@@ -338,25 +338,22 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: { conve
       else if (!extKey.has(fid) && slotOfField(fid)?.subject === 'Resource' && text.trim()) { udf.push([fid, text]); cfValued.add(fid); }
     }
     const rate = readRate(val(r, 'StandardRate'));
-    resType?.set(uid, t === 0 ? 'material' : t === 2 ? 'cost' : 'work'); // (an assignment written before its resource)
     resources.push({ uid, id: rNum('Resource', r, 'ID') ?? resources.length + 1, name, code: val(r, 'Code') || val(r, 'Initials'), type: t === 0 ? 'material' : t === 2 ? 'cost' : 'work', maxUnits: rNum('Resource', r, 'MaxUnits'), rate, calUid: cu && cu !== '-1' ? cu : '', p6Type, ...(udf.length ? { udf } : {}), keep: { kids: kidsOf(r), xml: '', seq, id: val(r, 'ID') } });
   };
 
   // assignments
-  let resType: Map<string, MRes['type']> | null = null;
   const assignments: MAssign[] = [];
   let asgNo = 0;
   const assignment = (a: XNode) => {
     const seq = asgNo++;
     shape('Assignment', a);
     decidePlain();
-    resType ??= new Map(resources.map((r) => [r.uid, r.type]));
     const uid = val(a, 'UID');
     if (!uid) return;
     const ru = val(a, 'ResourceUID');
     const work = rNum('Assignment', a, 'Work');
     assignments.push({
-      uid, taskUid: val(a, 'TaskUID'), resUid: ru, units: readUnits(val(a, 'Units'), resType!.get(ru) === 'material', work),
+      uid, taskUid: val(a, 'TaskUID'), resUid: ru, units: readUnits(val(a, 'Units')),
       workHrs: work, actualWorkHrs: rNum('Assignment', a, 'ActualWork'), remainingWorkHrs: rNum('Assignment', a, 'RemainingWork'),
       cost: rNum('Assignment', a, 'Cost'), actualCost: rNum('Assignment', a, 'ActualCost'), remainingCost: rNum('Assignment', a, 'RemainingCost'),
       start: rDate('Assignment', a, 'Start'), finish: rDate('Assignment', a, 'Finish'), actualStart: rDate('Assignment', a, 'ActualStart'), actualFinish: rDate('Assignment', a, 'ActualFinish'),

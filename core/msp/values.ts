@@ -177,9 +177,10 @@ export function writeLag(hours: number, format = LAG_FORMAT, predHrs = 0): strin
 }
 
 /** An assignment's Units. A work resource's are the fraction of its time (1 is 100 %). A material's are its quantity (500 % is 5 units of the material), which the
- *  clone holds as the assignment's quantity (the file's Work, in hours, is that quantity too): so a material's units are never read as a fraction, and are written
- *  as the quantity. (Calibrated on Microsoft Project's own .mpp through MPXJ: Units 5 and Work PT5H0M0S for 5 units of a material.) */
-export const readUnits = (text: string, material: boolean, quantity: number | null): number | null => (material && quantity != null ? null : num(text));
+ *  clone holds as the assignment's quantity (the file's Work, in hours, is that quantity too): so a material's units are written as the quantity, and read as the
+ *  file holds them — what they mean is decided where the activity's hours are known (shared.ts: a material's per-hour figure is its quantity over the hours).
+ *  (Calibrated on Microsoft Project's own .mpp through MPXJ: Units 5 and Work PT5H0M0S for 5 units of a material.) */
+export const readUnits = (text: string): number | null => num(text);
 export const unitsToWrite = (material: boolean, perHour: number | null, quantity: number | null): number | null => (material ? quantity ?? perHour : perHour);
 
 /** A percentage lag as hours: that percentage of the predecessor's duration. */

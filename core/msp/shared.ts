@@ -333,7 +333,7 @@ export function projectFromDb(db: Db, projIds?: string[]): MProject {
       if (c.start && (!st || c.start < st)) st = c.start;
       if (c.finish && (!fi || c.finish > fi)) fi = c.finish;
     }
-    s.start = st || proj.plan_start_date || '';
+    s.start = st || toP6Date(proj.plan_start_date);
     s.finish = fi || s.start;
   }
 
@@ -350,16 +350,17 @@ export function projectFromDb(db: Db, projIds?: string[]): MProject {
       uid: asgUidFor(a), taskUid: t, resUid: r, units: unitsToWrite(resKind.get(r) === 'material', num(a.target_qty_per_hr) ?? num(a.remain_qty_per_hr), workHrs),
       workHrs, actualWorkHrs: act, remainingWorkHrs: rem,
       cost: remCost != null ? actCost + remCost : num(a.target_cost), actualCost: actCost, remainingCost: remCost,
-      start: a.act_start_date || a.restart_date || a.target_start_date || '', finish: a.act_end_date || a.reend_date || a.target_end_date || '',
-      actualStart: a.act_start_date ?? '', actualFinish: a.act_end_date ?? '', keep: keptOf(a), row: a,
+      // (a field that holds no date is no date, as for the task: item 26.4)
+      start: toP6Date(a.act_start_date) || toP6Date(a.restart_date) || toP6Date(a.target_start_date), finish: toP6Date(a.act_end_date) || toP6Date(a.reend_date) || toP6Date(a.target_end_date),
+      actualStart: toP6Date(a.act_start_date), actualFinish: toP6Date(a.act_end_date), keep: keptOf(a), row: a,
     });
   }
 
   const so = get('SCHEDOPTIONS').find((s) => s.proj_id === pid) ?? rows(db, 'SCHEDOPTIONS').find((s) => s.proj_id === pid);
-  const finish = proj.scd_end_date || tasks.reduce((m, t) => (t.finish > m ? t.finish : m), '');
+  const finish = toP6Date(proj.scd_end_date) || tasks.reduce((m, t) => (t.finish > m ? t.finish : m), '');
   return {
     name: proj.proj_short_name || 'Project', title: root?.wbs_name || proj.proj_short_name || 'Project',
-    start: proj.plan_start_date || tasks.reduce((m, t) => (t.start && (!m || t.start < m) ? t.start : m), ''), finish,
+    start: toP6Date(proj.plan_start_date) || tasks.reduce((m, t) => (t.start && (!m || t.start < m) ? t.start : m), ''), finish,
     statusDate: proj.last_recalc_date ?? '', calUid: projCal, minutesPerDay: minutesOfHours(dayHrs), minutesPerWeek: minutesOfHours(weekHrs || dayHrs * 5),
     splitsInProgress: so ? so.sched_progress_override !== 'Y' : null, criticalHrs: Number(proj.critical_drtn_hr_cnt) || 0,
     calendars, tasks, resources, assignments, keep, row: proj,
@@ -369,20 +370,25 @@ export function projectFromDb(db: Db, projIds?: string[]): MProject {
 function taskFromRow(t: Row, uid: string, id: number, level: number, outline: string, calUid: string): MTask {
   const m = emptyTask(uid, id);
   const isMile = t.task_type === 'TT_Mile' || t.task_type === 'TT_FinMile';
-  const done = !!t.act_end_date;
+  // a date field that holds no date is no date (item 26.4: an actual finish of "2012-10-24 48:01", a corrupt row's, made the task 100 % complete with no
+  // dates written, since a date that is not one is not written; the start took that field over the next good date the same way)
+  const d = (k: string): string => toP6Date(t[k] ?? '');
+  const done = !!d('act_end_date');
   const dur = num(t.target_drtn_hr_cnt) ?? 0;
   const rem = done ? 0 : num(t.remain_drtn_hr_cnt) ?? dur;
   const cstr1 = P6_CSTR.has(t.cstr_type ?? '') ? t.cstr_type : '';
   Object.assign(m, {
     name: t.task_name ?? '', level, outline, summary: false, milestone: isMile, type: DT_TO_MSP_TYPE[t.duration_type ?? ''] ?? 1,
     durHrs: isMile ? 0 : dur, remHrs: isMile ? 0 : rem,
-    pct: done ? 100 : isMile ? (t.act_start_date ? 100 : 0) : dur > 0 ? Math.max(0, Math.min(100, Math.round(((dur - rem) / dur) * 100))) : t.act_start_date ? 50 : 0,
+    // (item 26.4) not started is 0 % (P6 holds a not-started activity's remaining at its original duration); started and not finished is at most 99 %, since
+    // Microsoft Project reads 100 % as finished and its percent is a whole number (99.9 % was written 100, and the task read back complete)
+    pct: done ? 100 : isMile ? (d('act_start_date') ? 100 : 0) : !d('act_start_date') ? 0 : dur > 0 ? Math.max(0, Math.min(99, Math.round(((dur - rem) / dur) * 100))) : 50,
     // (the task's Start and Finish: actual, else the Remaining Early dates, which are the leveled dates after a leveling that preserved the scheduled ones)
-    start: t.act_start_date || t.restart_date || t.early_start_date || t.target_start_date || '',
-    finish: t.act_end_date || t.reend_date || t.early_end_date || t.target_end_date || '',
-    earlyStart: done ? '' : t.early_start_date ?? '', earlyFinish: done ? '' : t.early_end_date ?? '',
-    lateStart: done ? '' : t.late_start_date ?? '', lateFinish: done ? '' : t.late_end_date ?? '',
-    actualStart: t.act_start_date ?? '', actualFinish: t.act_end_date ?? '',
+    start: d('act_start_date') || d('restart_date') || d('early_start_date') || d('target_start_date'),
+    finish: d('act_end_date') || d('reend_date') || d('early_end_date') || d('target_end_date'),
+    earlyStart: done ? '' : d('early_start_date'), earlyFinish: done ? '' : d('early_end_date'),
+    lateStart: done ? '' : d('late_start_date'), lateFinish: done ? '' : d('late_end_date'),
+    actualStart: d('act_start_date'), actualFinish: d('act_end_date'),
     constraintType: cstr1 ? CSTR_TO_MSP[cstr1] : 0, constraintDate: cstr1 && cstr1 !== 'CS_ALAP' ? t.cstr_date ?? '' : '',
     calUid, totalSlackHrs: num(t.total_float_hr_cnt), freeSlackHrs: num(t.free_float_hr_cnt),
     ignoreRsrcCal: t.task_type !== 'TT_Rsrc', critical: t.driving_path_flag === 'Y' || (num(t.total_float_hr_cnt) ?? 1) <= 0,
@@ -577,6 +583,7 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
     for (const r of m.resources) if (resIds.has(r.uid)) for (const [fid, v] of r.udf ?? []) value(fid, r.uid, '', v);
   }
   const rsrcType = new Map(rows(db, 'RSRC').map((r) => [r.rsrc_id, r.rsrc_type]));
+  const mspType = new Map(m.resources.map((r) => [r.uid, r.type]));
   for (const a of m.assignments) {
     const t = taskRows.get(a.taskUid);
     // not P6 assignments (on a summary task, unassigned, unknown resource): kept to be written back as they were
@@ -588,7 +595,12 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
     const rem = done ? 0 : a.remainingWorkHrs ?? Math.max(0, (a.workHrs ?? 0) - act);
     const target = a.workHrs ?? act + rem;
     const durH = Number(t.target_drtn_hr_cnt) || 0;
-    const units = a.units ?? (durH > 0 ? target / durH : 1);
+    // a material's Units are its quantity: its per-hour figure is the quantity over the activity's hours. With no hours to spread it over (a zero-duration
+    // activity) the file's Units are taken as P6 takes them on import, as the Planned Units / Time (Oracle's MS Project XML data map: Units -> Planned
+    // Units / Time) — item 26.4: a material with no quantity on a zero-duration activity read back as 1 an hour, where P6's file held 0.
+    // (And a file of the clone from before wrote a material's Units as the figure per hour: the same reading.)
+    const material = mspType.get(a.resUid) === 'material';
+    const units = material && a.workHrs != null && durH > 0 ? target / durH : a.units ?? (durH > 0 ? target / durH : 1);
     const actCost = a.actualCost ?? 0;
     const remCost = done ? 0 : a.remainingCost ?? Math.max(0, (a.cost ?? 0) - actCost);
     push('TASKRSRC', {
