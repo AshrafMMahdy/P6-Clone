@@ -25,7 +25,7 @@ import { detectEncoding, type TextEncodingName } from '../core/encoding.ts';
 import { repairKeys } from '../core/xer/repair.ts';
 import { REFUSED_ACTUALS, repairToValid, unidentified } from '../core/xer/repair-valid.ts';
 import { lostKinds, p6Name, PROGRESS_FIELDS, STATUS_WORDS } from '../core/p6words.ts';
-import { cutAnswer, fitPage, truncationNote } from './answerCap.ts';
+import { cutAnswer, fitPage, pagedCut, truncationNote } from './answerCap.ts';
 import { evenly } from '../core/notes.ts';
 import { argumentNotUsed, cancelledAfter, cap, dataDateWritten, leveledDatesNote, offBaselineNotes, scheduleRemovesLeveling, splitRefusal, datesNotCurrent, datesNotStored, isDuplicateRowNote, droppedOnSave, listCut, stillWorking, namesText, notRepaired, openedRepaired, plural, withoutAdvice } from '../core/notes.ts';
 import { MAX_LEN, validateXer } from '../core/xer/validate.ts';
@@ -1562,7 +1562,11 @@ export function toolResult(out: unknown, isError: boolean, tool?: string) {
     // the platform's rule: cut by structure (every note, file name and count of the answer kept as they are, lists shortened with a
     // count of the rest), room left for the note that says so
     const cut = cutAnswer(out, text, config.maxResponseChars - Math.min(2048, Math.floor(config.maxResponseChars / 4)));
-    const body = cut.value && typeof cut.value === 'object' && !Array.isArray(cut.value) ? (cut.value as Record<string, unknown>) : { result: cut.value };
+    const cutBody = cut.value && typeof cut.value === 'object' && !Array.isArray(cut.value) ? (cut.value as Record<string, unknown>) : { result: cut.value };
+    // a page cut this way continues right after the rows it kept (a job's page too, in job_status's `result`)
+    const inner = tool === 'job_status' && out && typeof out === 'object' && cutBody.result && typeof cutBody.result === 'object' && !Array.isArray(cutBody.result)
+      ? pagedCut((out as Record<string, unknown>).result, cutBody.result as Record<string, unknown>) : null;
+    const body = inner ? { ...cutBody, result: inner } : pagedCut(out, cutBody);
     structured = { ...body, result_truncated: truncationNote(text.length, cut, saved, ask), ...(saved ? { written: [...(Array.isArray(body.written) ? body.written : []), saved] } : {}) };
     text = JSON.stringify(structured);
   }

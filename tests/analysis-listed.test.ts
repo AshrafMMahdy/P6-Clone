@@ -274,6 +274,16 @@ test('B2 (item 26, the platform\'s rule): an answer too large to return is cut b
     }
     assert.ok(pages > 0, 'the first page was cut to fit');
     assert.equal(seen.length, 60); assert.equal(new Set(seen).size, 60, 'every activity once');
+    // (blind review) the last page, which leaves next_offset out, is fitted too; a page whose first row alone is over the rule is
+    // cut by structure and continues right after the rows it kept; a page that says `truncated` says it when fitted
+    const last = toolResult({ table: 'TASK', columns: ['a'], rows: Array.from({ length: 300 }, (_, i) => [`${i} ${'x'.repeat(60)}`]), total: 300, offset: 0 }, false, 'read_table').structuredContent as any;
+    assert.equal(last.result_truncated, undefined); assert.equal(last.next_offset, last.rows.length); assert.ok(last.rows.length < 300);
+    const big = toolResult({ table: 'TASK', columns: ['a'], rows: [['y'.repeat(30_000)], ...Array.from({ length: 99 }, () => ['z'.repeat(300)])], total: 1000, offset: 0, next_offset: 100 }, false, 'read_table').structuredContent as any;
+    assert.ok(big.result_truncated, 'cut by structure');
+    const kept = big.rows.filter((x: unknown) => !(typeof x === 'string' && x.startsWith('… +'))).length;
+    assert.equal(big.next_offset, kept, 'continues right after the rows the cut kept'); assert.match(big.page_cut, /first row alone is larger than one answer/);
+    const wbs = toolResult({ depth: 9, wbs: Array.from({ length: 300 }, (_, i) => ({ id: i, name: 'w'.repeat(60) })), truncated: false, total: 300, offset: 0, next_offset: null }, false, 'list_wbs').structuredContent as any;
+    assert.equal(wbs.truncated, true); assert.equal(wbs.next_offset, wbs.wbs.length);
   } finally { config.maxResponseChars = was; }
 });
 test('B11: a too-large answer also carries its note, partial, resume and next_offset (kept by the structural cut)', async () => {

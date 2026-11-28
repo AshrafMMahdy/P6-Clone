@@ -376,7 +376,7 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
         if (!r) return { error: `No resource "${args.resource}".` };
         const mine = A.filter((a) => a.rsrc_id === r.rsrc_id);
         const pg = pageOf(mine, args);
-        return { resource: r.rsrc_short_name, name: r.rsrc_name, type: RSRC_TYPE[r.rsrc_type] ?? r.rsrc_type, assignments: mine.length, offset: pg.offset, next_offset: pg.next_offset, activities: pg.rows.map((a) => { const t = ctx.taskById.get(a.task_id); return { ...(t ? brief(t) : { id: a.task_id }), budgeted_units: Number(a.target_qty || 0), remaining_units: Number(a.remain_qty || 0) }; }) };
+        return { resource: r.rsrc_short_name, name: r.rsrc_name, type: RSRC_TYPE[r.rsrc_type] ?? r.rsrc_type, assignments: mine.length, total: mine.length, offset: pg.offset, next_offset: pg.next_offset, activities: pg.rows.map((a) => { const t = ctx.taskById.get(a.task_id); return { ...(t ? brief(t) : { id: a.task_id }), budgeted_units: Number(a.target_qty || 0), remaining_units: Number(a.remain_qty || 0) }; }) };
       }
       const by = new Map<string, Row[]>();
       for (const a of A) { let l = by.get(a.rsrc_id); if (!l) by.set(a.rsrc_id, (l = [])); l.push(a); }

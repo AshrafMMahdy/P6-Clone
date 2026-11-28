@@ -55,16 +55,26 @@ export function cutAnswer(out: unknown, text: string, maxChars: number): CutAnsw
  *  `maxChars`: the rows that fit, and `next_offset` right after them, so that paging on reads every row once (item 26: the page
  *  was cut by structure and kept the next_offset of the whole page — read_table kept 51 of 500 rows and named row 500 next).
  *  Null when the answer is not such a page, or its first row alone does not fit (the structure cut then applies). */
-export function fitPage(out: unknown, maxChars: number): Record<string, unknown> | null {
+/** The key of a page's rows when `out` is a page of a paged reading tool: a numeric `offset`, its largest list the rows from that
+ *  offset to `next_offset` (or, on the last page — next_offset null or left out — to `total` / `total_matches`). Null otherwise. */
+export function pageKey(out: unknown): string | null {
   if (!out || typeof out !== 'object' || Array.isArray(out)) return null;
   const o = out as Record<string, unknown>;
-  if (typeof o.offset !== 'number' || !('next_offset' in o)) return null;
+  if (typeof o.offset !== 'number') return null;
   const lists = Object.entries(o).filter(([, v]) => Array.isArray(v)) as Array<[string, unknown[]]>;
   if (!lists.length) return null;
   const [key, rows] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
   const total = typeof o.total === 'number' ? o.total : typeof o.total_matches === 'number' ? o.total_matches : null;
-  const end = typeof o.next_offset === 'number' ? o.next_offset : total;
-  if (end == null || rows.length !== end - o.offset) return null;   // its rows are not the offsets the page names
+  // (the last page of read_table leaves next_offset out; the others send null — item 26 blind review)
+  const end = typeof o.next_offset === 'number' ? o.next_offset : o.next_offset == null ? total : null;
+  return end != null && rows.length === end - o.offset ? key : null;   // its rows are the offsets the page names
+}
+
+export function fitPage(out: unknown, maxChars: number): Record<string, unknown> | null {
+  const key = pageKey(out);
+  if (!key) return null;
+  const o = out as Record<string, unknown>;
+  const rows = o[key] as unknown[];
   const note = (k: number) => `This page held ${rows.length} rows, more than one answer holds: rows ${o.offset as number} to ${(o.offset as number) + k - 1} are here, and next_offset continues right after them.`;
   const rest = JSON.stringify({ ...o, [key]: [], next_offset: (o.offset as number) + rows.length, page_cut: note(rows.length) }).length;
   let used = rest, k = 0;
@@ -74,7 +84,27 @@ export function fitPage(out: unknown, maxChars: number): Record<string, unknown>
     used += n; k++;
   }
   if (k === 0) return null;
-  return { ...o, [key]: rows.slice(0, k), ...(typeof o.shown === 'number' ? { shown: k } : {}), next_offset: (o.offset as number) + k, page_cut: note(k) };
+  // (a page that says `truncated` says it now: list_wbs answered truncated: false beside a next_offset — item 26 blind review)
+  return { ...o, [key]: rows.slice(0, k), ...(typeof o.shown === 'number' ? { shown: k } : {}), ...('truncated' in o ? { truncated: true } : {}), next_offset: (o.offset as number) + k, page_cut: note(k) };
+}
+
+/** A page cut by structure (its first row alone is larger than the rule): `next_offset` right after the rows the cut kept — those
+ *  rows clipped, the whole page in the saved file — and said in `page_cut` (item 26 blind review: the cut kept the whole page's
+ *  next_offset, so paging on skipped the rows the cut left out). `body` is the cut answer, `out` the whole one. */
+export function pagedCut(out: unknown, body: Record<string, unknown>): Record<string, unknown> {
+  const key = pageKey(out);
+  if (!key || !Array.isArray(body[key])) return body;
+  const o = out as Record<string, unknown>;
+  const kept = (body[key] as unknown[]).filter((x) => !(typeof x === 'string' && x.startsWith('… +'))).length;
+  const at = o.offset as number, whole = (o[key] as unknown[]).length;
+  if (kept >= whole) return body;
+  return {
+    ...body,
+    ...(typeof body.shown === 'number' ? { shown: kept } : {}),
+    ...('truncated' in body ? { truncated: true } : {}),
+    next_offset: at + kept,
+    page_cut: `This page held ${whole} rows and its first row alone is larger than one answer: rows ${at} to ${at + kept - 1} are here, cut (the whole page is in the file result_truncated names), and next_offset continues right after them.`,
+  };
 }
 
 /** The note a cut answer carries, so the caller knows it is partial and where the whole answer is (the platform's wording). */
