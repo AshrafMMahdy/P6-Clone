@@ -8,10 +8,10 @@ export const RESERVED_BODY = ['messages', 'tools', 'system', 'tool_choice', 'str
 // AGREED LIMIT (owner, 2026-11-28): temperature, top_p and top_k are refused for Anthropic (the dialog says why; a saved one is not sent) — why: item 26 rule 6, "Necessary limits - agreed" — necessary because API version 2026-10-21 refuses them.
 export const ANTHROPIC_REMOVED_BODY = ['temperature', 'top_p', 'top_k'];
 
-/** Whether a provider can search the web by itself (the router's web_search vendors that need no extra key): an Anthropic
- *  or Gemini provider, or an OpenRouter endpoint. The Web search seat, when unset, sits on the agent's tier if this holds. */
+/** Whether a provider can search the web by itself (the platform router's web_search vendors that need no extra key): a Gemini
+ *  provider, or an OpenRouter endpoint. The Web search seat, when unset, sits on the agent's tier if this holds. */
 export function providerCanSearch(kind: string, baseUrl: string): boolean {
-  return kind === 'anthropic' || kind === 'gemini' || /openrouter\.ai/i.test(baseUrl);
+  return kind === 'gemini' || /openrouter\.ai/i.test(baseUrl);
 }
 
 /** "Name: value" per line ('#' starts a comment). A line that is not that is refused, naming the line and the character that does

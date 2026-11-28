@@ -32,7 +32,7 @@ const SEATS: { id: string; label: string; help: string; chat: boolean }[] = [
   { id: 'autopilot', label: 'Autopilot', help: 'answers the agent\'s questions when no one is there', chat: true },
   { id: 'extract', label: 'Extraction', help: 'pulls structured data out of documents', chat: true },
   { id: 'decide', label: 'Decisions', help: 'small yes / no judgements in the loop', chat: true },
-  { id: 'web_search', label: 'Web search', help: 'a search provider (unset: the agent model searches when its provider can: Anthropic, Gemini or OpenRouter; else off)', chat: false },
+  { id: 'web_search', label: 'Web search', help: 'a search provider (unset: the agent model searches when its provider can: Gemini or OpenRouter; else off)', chat: false },
   { id: 'embedding', label: 'Embeddings', help: 'an embedding model for semantic search (off unless set)', chat: false },
   { id: 'reranker', label: 'Reranker', help: 'orders search hits (off unless set)', chat: false },
   { id: 'stt', label: 'Speech to text', help: 'transcribes audio (off unless set)', chat: false },

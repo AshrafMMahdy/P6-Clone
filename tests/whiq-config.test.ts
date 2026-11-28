@@ -54,18 +54,18 @@ test('router config: an unset Web search seat sits on the agent tier when its pr
   const tiers = (provider: string) => [{ name: 'Main', provider, model: 'm' }];
   const sched = (provider: { type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string }, seats?: Record<string, string>) =>
     (routerConfig({ providers: [{ name: 'p', key: '', ...provider }], tiers: tiers('p'), seats }).config.modules as { scheduler: Record<string, string> }).scheduler;
-  assert.equal(sched({ type: 'anthropic', baseUrl: 'https://api.anthropic.com' }).web_search, 'Main');
+  assert.equal(sched({ type: 'anthropic', baseUrl: 'https://api.anthropic.com' }).web_search, undefined, 'the platform router has no Anthropic search: off');
   assert.equal(sched({ type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com' }).web_search, 'Main');
   assert.equal(sched({ type: 'openai-compat', baseUrl: 'https://openrouter.ai/api/v1' }).web_search, 'Main');
   assert.equal(sched({ type: 'openai-compat', baseUrl: 'http://localhost:1234/v1' }).web_search, undefined, 'a provider that cannot search: off');
   assert.equal(sched({ type: 'openai-compat', baseUrl: 'https://api.openai.com/v1' }).web_search, undefined);
   // the default follows the AGENT's tier, and a seat the user set wins
   const two = routerConfig({
-    providers: [{ name: 'local', type: 'openai-compat', baseUrl: 'http://localhost:1234/v1', key: '' }, { name: 'claude', type: 'anthropic', baseUrl: 'https://api.anthropic.com', key: '' }],
-    tiers: [{ name: 'Local', provider: 'local', model: 'a' }, { name: 'Claude', provider: 'claude', model: 'b' }],
-    seats: { agent: 'Claude' },
+    providers: [{ name: 'local', type: 'openai-compat', baseUrl: 'http://localhost:1234/v1', key: '' }, { name: 'gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com', key: '' }],
+    tiers: [{ name: 'Local', provider: 'local', model: 'a' }, { name: 'Gemini', provider: 'gemini', model: 'b' }],
+    seats: { agent: 'Gemini' },
   });
-  assert.equal((two.config.modules as { scheduler: Record<string, string> }).scheduler.web_search, 'Claude');
+  assert.equal((two.config.modules as { scheduler: Record<string, string> }).scheduler.web_search, 'Gemini');
   const own = routerConfig({ providers: [{ name: 'claude', type: 'anthropic', baseUrl: 'x', key: '' }, { name: 'l', type: 'openai-compat', baseUrl: 'y', key: '' }], tiers: [{ name: 'Claude', provider: 'claude', model: 'b' }, { name: 'L', provider: 'l', model: 'a' }], seats: { web_search: 'L' } });
   assert.equal((own.config.modules as { scheduler: Record<string, string> }).scheduler.web_search, 'L');
   // speech to text: no default; a set seat is announced to the agent server (it offers transcribe_audio then)
