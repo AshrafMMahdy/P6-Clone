@@ -1,4 +1,4 @@
-// Free-form provider settings for the AI assistant: extra HTTP headers ("Name: value" per line) and extra request
+// Free-form provider settings for the AI assistant: extra request
 // parameters (a JSON object merged into every request, e.g. max_tokens). No Node imports, so the
 // settings dialog can validate with the same code.
 
@@ -12,27 +12,6 @@ export const ANTHROPIC_REMOVED_BODY = ['temperature', 'top_p', 'top_k'];
  *  provider, or an OpenRouter endpoint. The Web search seat, when unset, sits on the agent's tier if this holds. */
 export function providerCanSearch(kind: string, baseUrl: string): boolean {
   return kind === 'gemini' || /openrouter\.ai/i.test(baseUrl);
-}
-
-/** "Name: value" per line ('#' starts a comment). A line that is not that is refused, naming the line and the character that does
- *  not belong in a header name (an invisible one pasted in, a space, a typographic dash): it is never rewritten into another
- *  header (item 26, rule 1). provider 'anthropic': the workspace header has one name, anthropic-workspace-id. */
-export function parseExtraHeaders(text: string | undefined, provider?: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [i, raw] of (text ?? '').split(/\r?\n/).entries()) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const sep = line.indexOf(':');
-    const name = sep > 0 ? line.slice(0, sep).trim() : '';
-    if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(name)) {
-      const odd = [...(sep > 0 ? name : line)].find((c) => !/[A-Za-z0-9!#$%&'*+.^_`|~-]/.test(c));
-      throw new Error(`Extra headers, line ${i + 1}: write it as "Header-Name: value"${odd ? ` (the name contains "${odd}", U+${odd.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}${/\s/.test(odd) ? ', a space' : ''})` : ''}.`);
-    }
-    // Anthropic reads a key's workspace from anthropic-workspace-id only (any letter case): another spelling is refused with that name
-    if (provider === 'anthropic' && /workspace/i.test(name) && name.toLowerCase() !== 'anthropic-workspace-id') throw new Error(`Extra headers, line ${i + 1}: Anthropic does not read "${name}"; its workspace header is anthropic-workspace-id (write "anthropic-workspace-id: ${line.slice(sep + 1).trim()}").`);
-    out[name] = line.slice(sep + 1).trim();
-  }
-  return out;
 }
 
 /** provider: 'anthropic' also refuses the sampling parameters that API no longer takes. */

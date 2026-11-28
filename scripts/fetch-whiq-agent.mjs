@@ -1,8 +1,8 @@
 // Fetches the platform's agent into vendor/whiq-agent/, read-only, from a local clone of the platform repo (WHIQ_REPO,
 // default ../White-Hat-IQ-2 beside this repo): the latest commit of the platform's published branch (whiq-agent.lock.json
 // names the repo, the branch and the paths), so the agent follows the platform with nothing to repin (item 26.2, owner
-// 2026-11-28). The platform carries the desktop's own needs itself, switched on by the settings the app gives its server
-// (WHIQ_LOCAL_MODE, WHIQ_MEMORY_DIR, ...): nothing is patched here. Only the platform's objects and its remote-tracking
+// 2026-11-28). The agent is the platform's as it is (item 26.2.2: it follows the platform, the platform carries nothing for
+// this app), with the settings any local install gives it (WHIQ_LOCAL_MODE, ...): nothing is patched. Only the platform's objects and its remote-tracking
 // branch change in that repo (a git fetch), never its working tree or its branches. Then the agent's workspaces are cut down
 // to the agent's own (the platform's other apps are not fetched) and an API-only page stands in for the platform's front end,
 // which the agent server insists on (the clone's AI panel is the front end here). The commit taken is written to

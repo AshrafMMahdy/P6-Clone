@@ -23,14 +23,13 @@ test('router config: keys by environment only; tiers in order; seats default to 
   assert.equal(sched.embedding, undefined, 'a service seat is off unless set');
   const roles = config.roles as Record<string, { provider: string; model: string }>;
   assert.equal(roles.fast_retrieve.model, 'claude-haiku-5-5');
-  assert.equal(sched.research, 'Strong', 'Researchers have a seat of their own');
-  assert.equal(sched.handover, undefined, 'the Handover seat is no router seat');
-  // unset seats follow the agent's tier, not the first; the Handover seat goes to the agent server
-  const b = routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'Strong', provider: 'main', model: 'o' }, { name: 'Quick', provider: 'main', model: 'h' }], seats: { agent: 'Quick', handover: 'Strong' } });
+  // only the platform's seats: the app's own Researcher and Handover seats are gone (item 26.2.2), and the agent server gets nothing of the seats
+  assert.equal(sched.research, undefined); assert.equal(sched.handover, undefined);
+  // unset seats follow the agent's tier, not the first
+  const b = routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'Strong', provider: 'main', model: 'o' }, { name: 'Quick', provider: 'main', model: 'h' }], seats: { agent: 'Quick' } });
   const bs = (b.config.modules as { scheduler: Record<string, string> }).scheduler;
-  assert.equal(bs.skeptic, 'Quick'); assert.equal(bs.research, 'Quick');
-  assert.deepEqual(b.agentEnv, { WHIQ_HANDOVER_TIER: 'Strong', WHIQ_RESEARCH_SEAT: 'on', WHIQ_STT_SEAT: 'off' });
-  assert.deepEqual(routerConfig({ providers: [{ name: 'main', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: [{ name: 'A', provider: 'main', model: 'm' }] }).agentEnv, { WHIQ_RESEARCH_SEAT: 'on', WHIQ_STT_SEAT: 'off' }, 'no Handover seat: the next tier up');
+  assert.equal(bs.skeptic, 'Quick');
+  assert.deepEqual(Object.keys(b).sort(), ['config', 'env']);
   const bad = (m: Parameters<typeof routerConfig>[0]) => () => routerConfig(m);
   const p = [{ name: 'main', type: 'anthropic' as const, baseUrl: 'x', key: '' }];
   assert.throws(bad({ providers: p, tiers: [{ name: 'A', provider: 'other', model: 'm' }] }), /no provider "other"/);
@@ -39,18 +38,16 @@ test('router config: keys by environment only; tiers in order; seats default to 
   assert.throws(bad({ providers: [], tiers: [] }), /No AI provider/);
 });
 
-test('router config: extra headers by environment only; any tier name, "constructor" too', () => {
-  const { config, env } = routerConfig({
-    providers: [{ name: 'gw', type: 'openai-compat', baseUrl: 'https://gw.example/v1', key: '', headers: { 'X-Gateway-Token': 'gw-secret-1' } }],
+test('router config: any tier name, "constructor" too; a provider names no headers', () => {
+  const { config } = routerConfig({
+    providers: [{ name: 'gw', type: 'openai-compat', baseUrl: 'https://gw.example/v1', key: '' }],
     tiers: [{ name: 'constructor', provider: 'gw', model: 'm' }, { name: '__proto__x', provider: 'gw', model: 'n' }],
   });
-  assert.ok(!JSON.stringify(config).includes('gw-secret-1'), 'no header value in the file');
-  const p = (config.providers as Record<string, { headersEnv?: string }>).gw;
-  assert.deepEqual(JSON.parse(env[p.headersEnv!]), { 'X-Gateway-Token': 'gw-secret-1' });
+  assert.deepEqual(Object.keys((config.providers as Record<string, object>).gw).sort(), ['apiKeyEnv', 'baseUrl', 'type']);
   assert.deepEqual(config.tierOrder, ['constructor', '__proto__x']);
 });
 
-test('router config: an unset Web search seat sits on the agent tier when its provider can search; Speech to text tells the agent server', () => {
+test('router config: an unset Web search seat sits on the agent tier when its provider can search; Speech to text only when set', () => {
   const tiers = (provider: string) => [{ name: 'Main', provider, model: 'm' }];
   const sched = (provider: { type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string }, seats?: Record<string, string>) =>
     (routerConfig({ providers: [{ name: 'p', key: '', ...provider }], tiers: tiers('p'), seats }).config.modules as { scheduler: Record<string, string> }).scheduler;
@@ -68,11 +65,9 @@ test('router config: an unset Web search seat sits on the agent tier when its pr
   assert.equal((two.config.modules as { scheduler: Record<string, string> }).scheduler.web_search, 'Gemini');
   const own = routerConfig({ providers: [{ name: 'claude', type: 'anthropic', baseUrl: 'x', key: '' }, { name: 'l', type: 'openai-compat', baseUrl: 'y', key: '' }], tiers: [{ name: 'Claude', provider: 'claude', model: 'b' }, { name: 'L', provider: 'l', model: 'a' }], seats: { web_search: 'L' } });
   assert.equal((own.config.modules as { scheduler: Record<string, string> }).scheduler.web_search, 'L');
-  // speech to text: no default; a set seat is announced to the agent server (it offers transcribe_audio then)
+  // speech to text: no default; a set seat is the router's (the platform offers transcribe_audio either way)
   const none = routerConfig({ providers: [{ name: 'p', type: 'anthropic', baseUrl: 'x', key: '' }], tiers: tiers('p') });
   assert.equal((none.config.modules as { scheduler: Record<string, string> }).scheduler.stt, undefined);
-  assert.equal(none.agentEnv.WHIQ_STT_SEAT, 'off');
-  assert.equal(none.agentEnv.WHIQ_RESEARCH_SEAT, 'on');
   const stt = routerConfig({ providers: [{ name: 'p', type: 'anthropic', baseUrl: 'x', key: '' }, { name: 'w', type: 'openai-compat', baseUrl: 'https://api.openai.com/v1', key: '' }], tiers: [{ name: 'Main', provider: 'p', model: 'm' }, { name: 'Whisper', provider: 'w', model: 'whisper-1' }], seats: { stt: 'Whisper' } });
-  assert.equal(stt.agentEnv.WHIQ_STT_SEAT, 'on');
+  assert.equal((stt.config.modules as { scheduler: Record<string, string> }).scheduler.stt, 'Whisper');
 });

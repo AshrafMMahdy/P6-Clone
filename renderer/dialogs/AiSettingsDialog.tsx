@@ -1,13 +1,13 @@
 // Edit > AI Assistant Settings, after the platform's AI Providers page, for one user: General (on, may it work the app),
-// API keys (several providers: name, kind, endpoint, key, extra headers / parameters), Models & tiers (an ordered list,
-// strongest first: the agent's ladder for handovers and Researchers; each tier a provider and a model, with a Test
-// button) and Seats (which tier each of the agent's seats sits on: the agent, Researchers, Reviewer, Advisor, handovers,
-// the eyes, ...; an unset chat seat sits on the agent's tier). Keys go once to the main process, which encrypts them, and are never shown again.
+// API keys (several providers: name, kind, endpoint, key, extra parameters), Models & tiers (an ordered list,
+// strongest first: the agent's ladder for handovers and researchers; each tier a provider and a model, with a Test
+// button) and Seats (which tier each of the platform's seats sits on: the agent, Reviewer, Advisor, the eyes, ...; an
+// unset chat seat sits on the agent's tier). Keys go once to the main process, which encrypts them, and are never shown again.
 import { useEffect, useState } from 'react';
 import { Dialog, Tabs } from '../components/Layout.tsx';
 import { closeDialog, toast } from '../store.ts';
 import type { ModelKind, PublicModels, PublicProvider, TierDef } from '../../main/ai.ts';
-import { parseExtraBody, parseExtraHeaders, providerCanSearch } from '../../main/ai-extras.ts';
+import { parseExtraBody, providerCanSearch } from '../../main/ai-extras.ts';
 
 const PRESETS: { label: string; kind: ModelKind; url: string; hint: string }[] = [
   { label: 'Anthropic', kind: 'anthropic', url: 'https://api.anthropic.com', hint: 'e.g. claude-opus-5-5' },
@@ -18,12 +18,9 @@ const PRESETS: { label: string; kind: ModelKind; url: string; hint: string }[] =
   { label: 'Ollama (local)', kind: 'openai', url: 'http://localhost:11434/v1', hint: 'e.g. qwen3 or llama3.1' },
   { label: 'Other (OpenAI-compatible)', kind: 'openai', url: '', hint: 'any server with /chat/completions' },
 ];
-/** The agent's seats (the platform router's roles, and where handovers go), as the user sees them. Chat seats sit on the
- *  agent's tier when unset. */
+/** The agent's seats (the platform router's roles), as the user sees them. Chat seats sit on the agent's tier when unset. */
 const SEATS: { id: string; label: string; help: string; chat: boolean }[] = [
   { id: 'agent', label: 'Agent', help: 'the scheduler agent itself', chat: true },
-  { id: 'research', label: 'Researcher', help: 'sub-agents the agent sends to read and dig (it may also send one to another tier)', chat: true },
-  { id: 'handover', label: 'Handover', help: 'where the agent hands work it cannot finish (unset: the next tier up the list; never below the agent\'s own)', chat: false },
   { id: 'skeptic', label: 'Reviewer', help: 'checks the agent\'s work (the skeptic)', chat: true },
   { id: 'senior_guidance', label: 'Advisor', help: 'senior guidance when the agent is stuck or planning', chat: true },
   { id: 'fast_retrieve', label: 'Fast retrieval', help: 'quick look-ups in long documents', chat: true },
@@ -67,7 +64,7 @@ export function AiSettingsDialog() {
   const tierUsed = (n: string) => Object.values(m.seats).includes(n);
   // the free-form fields checked here with the rules the main process applies
   let fieldError = '';
-  for (const p of m.providers) { try { parseExtraHeaders(p.extraHeaders, p.kind); parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai'); } catch (e) { fieldError = `${p.name}: ${(e as Error).message}`; } }
+  for (const p of m.providers) { try { parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai'); } catch (e) { fieldError = `${p.name}: ${(e as Error).message}`; } }
   const save = async (close: boolean) => {
     setBusy(true);
     try {
@@ -84,7 +81,7 @@ export function AiSettingsDialog() {
     const r = await window.p6.aiTestTier(name);
     setMsg(r.ok ? { ok: true, text: `${name}: connected. The model replied: "${r.reply.trim()}"` } : { ok: false, text: `${name}: ${r.error}` });
   };
-  const addProvider = () => { const id = newId(); set({ providers: [...m.providers, { id, name: `provider ${m.providers.length + 1}`, kind: 'anthropic', baseUrl: PRESETS[0].url, extraHeaders: '', extraBody: '', hasKey: false, keyHint: '' }] }); };
+  const addProvider = () => { const id = newId(); set({ providers: [...m.providers, { id, name: `provider ${m.providers.length + 1}`, kind: 'anthropic', baseUrl: PRESETS[0].url, extraBody: '', hasKey: false, keyHint: '' }] }); };
   // the Web search seat unset: the agent's tier, when its provider can search (the same rule as the agent's router config)
   const agentTierDef = m.tiers.find((t) => t.name === m.seats.agent) ?? m.tiers[0];
   const agentProv = m.providers.find((p) => p.id === agentTierDef?.provider);
@@ -127,7 +124,6 @@ export function AiSettingsDialog() {
                 <tr><td>API key</td><td>{!changing && p.hasKey
                   ? <span><input type="password" readOnly value="••••••••••••" style={{ width: 160 }} /> {p.keyHint} <button className="btn" onClick={() => setKeys({ ...keys, [p.id]: '' })}>Replace</button> <button className="btn" onClick={() => { setKeys({ ...keys, [p.id]: '' }); setProv(i, { hasKey: false }); }}>Remove</button></span>
                   : <input type="password" autoComplete="off" style={{ width: 420 }} value={keys[p.id] ?? ''} placeholder="Paste the key (leave empty for a local server)" onChange={(e) => setKeys({ ...keys, [p.id]: e.target.value })} />}</td></tr>
-                <tr><td>Extra headers</td><td><textarea rows={1} style={{ width: 420, ...mono }} value={p.extraHeaders} placeholder="optional, one per line: Name: value" onChange={(e) => setProv(i, { extraHeaders: e.target.value })} /></td></tr>
                 <tr><td>Extra parameters</td><td><textarea rows={1} style={{ width: 420, ...mono }} value={p.extraBody} placeholder='optional JSON, e.g. {"max_tokens": 8000}' onChange={(e) => setProv(i, { extraBody: e.target.value })} /></td></tr>
               </tbody></table>
               <button className="btn" disabled={used(p.id)} title={used(p.id) ? 'In use by a tier: point the tier elsewhere first' : 'Remove this provider'} onClick={() => set({ providers: m.providers.filter((_, j) => j !== i) })}>Remove provider</button>
@@ -136,7 +132,7 @@ export function AiSettingsDialog() {
           <button className="btn" onClick={addProvider}>+ Add a provider</button>
         </>}
         {tab === 'tiers' && <>
-          <p className="muted">Strongest first: the agent hands harder work up this list and starts Researchers and handovers on the tier it picks. An unset seat uses the agent's tier.</p>
+          <p className="muted">Strongest first: the agent hands harder work up this list and starts researchers and handovers on the tier it picks. An unset seat uses the agent's tier.</p>
           <table className="tbl"><thead><tr><th>Tier</th><th>Provider</th><th>Model</th><th>Parameters (JSON)</th><th /><th /></tr></thead><tbody>
             {m.tiers.map((t, i) => <tr key={i}>
               <td><input value={t.name} style={{ width: 90 }} onChange={(e) => setTier(i, { name: e.target.value })} /></td>
@@ -153,7 +149,7 @@ export function AiSettingsDialog() {
           <p className="muted">All seats use the agent's model unless you pick another tier. The eyes give the agent vision when its own model cannot read images.</p>
           <table className="tbl"><thead><tr><th>Seat</th><th>Tier</th><th>What it does</th></tr></thead><tbody>
             {SEATS.map((s) => <tr key={s.id}><td>{s.label}</td>
-              <td><select value={m.seats[s.id] ?? ''} onChange={(e) => set({ seats: { ...m.seats, [s.id]: e.target.value } })}><option value="">{s.id === 'handover' ? '(the next tier up)' : !s.chat ? (s.id === 'web_search' ? offOrAgentSearch : '(off)') : s.id === 'agent' ? `(first tier${m.tiers[0] ? `: ${m.tiers[0].name}` : ''})` : `(the agent's${(m.seats.agent || m.tiers[0]?.name) ? `: ${m.seats.agent || m.tiers[0].name}` : ''})`}</option>{m.tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></td>
+              <td><select value={m.seats[s.id] ?? ''} onChange={(e) => set({ seats: { ...m.seats, [s.id]: e.target.value } })}><option value="">{!s.chat ? (s.id === 'web_search' ? offOrAgentSearch : '(off)') : s.id === 'agent' ? `(first tier${m.tiers[0] ? `: ${m.tiers[0].name}` : ''})` : `(the agent's${(m.seats.agent || m.tiers[0]?.name) ? `: ${m.seats.agent || m.tiers[0].name}` : ''})`}</option>{m.tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></td>
               <td className="muted">{s.help}</td></tr>)}
           </tbody></table>
         </>}

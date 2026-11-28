@@ -17,7 +17,7 @@ export interface HostPaths { vendor: string; data: string; logs: string }
 /** An MCP server the agent is to connect to (the open schedule, on screen): written into its mcp-servers.json at each start. */
 export interface ExtraMcp { id: string; label: string; url: string; token: string }
 export type AgentEvent = Record<string, unknown> & { type: string };
-/** Environment for the agent server from the app's own services beside it (the code sandbox, the Memory folder). */
+/** Environment for the agent server from the app's own services beside it (the code sandbox). */
 export type ServiceEnv = () => Promise<Record<string, string>>;
 
 const freePort = () => new Promise<number>((res, rej) => { const s = createServer(); s.unref(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => res(p)); }); });
@@ -92,7 +92,7 @@ export class WhiqHost {
     const live = () => { if (g !== this.gen) throw new Error(this.status.state === 'failed' && this.status.error ? this.status.error : 'The agent was stopped while it was starting.'); };
     this.status = { state: 'starting' };
     const models = this.models();
-    const { config, env: keys, agentEnv } = routerConfig(models);
+    const { config, env: keys } = routerConfig(models);
     this.bootModels = JSON.stringify(models);
     mkdirSync(this.paths.logs, { recursive: true });
     const cfgFile = join(this.paths.data, 'llm-router.json');
@@ -117,9 +117,8 @@ export class WhiqHost {
     this.chat = this.child('agent', this.chatDir, ['--require', guard, 'server.dist.mjs'], {
       ...node, PORT: String(chatPort), WHIQ_DEFAULT_MODULE: 'scheduler', LLM_ROUTER_URL: `http://127.0.0.1:${routerPort}`,
       COWORK_RUNTIME_DIR: runtime, WHIQ_SHARED_RUNTIME_DIR: runtime,
-      // WHIQ_LOCAL_PROJECTS: the app names its chats' projects itself (the platform's chats route and Memory take them, item 26.2)
-      WHIQ_STORAGE_DIR: join(this.paths.data, 'storage'), WHIQ_LOCAL_MODE: '1', WHIQ_LOCAL_PROJECTS: '1', WHIQ_ROOT: this.paths.vendor,
-      COWORK_BEHIND_GATEWAY: '', COWORK_BASE_PATH: '', DATABASE_APP_URL: '', ...agentEnv, ...services,
+      WHIQ_STORAGE_DIR: join(this.paths.data, 'storage'), WHIQ_LOCAL_MODE: '1', WHIQ_ROOT: this.paths.vendor,
+      COWORK_BEHIND_GATEWAY: '', COWORK_BASE_PATH: '', DATABASE_APP_URL: '', ...services,
     });
     await this.waitFor(`http://127.0.0.1:${routerPort}/api/health`, 'router', live);
     await this.waitFor(`http://127.0.0.1:${chatPort}/api/health`, 'agent', live);

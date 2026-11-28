@@ -2,14 +2,14 @@
 // The key is encrypted with the operating system's protection (Electron safeStorage: DPAPI on Windows).
 // Providers: Anthropic (Messages API) and anything OpenAI-compatible (OpenAI, OpenRouter, LM Studio, Ollama, ...).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { parseExtraBody, parseExtraHeaders, RESERVED_BODY, ANTHROPIC_REMOVED_BODY } from './ai-extras.ts';
+import { parseExtraBody, RESERVED_BODY, ANTHROPIC_REMOVED_BODY } from './ai-extras.ts';
+import { CHAT_SEATS, SERVICE_SEATS } from './whiq-config.ts';
 import { modelOutputLimit } from './modelsDev.ts';
 
 export type ProviderKind = 'anthropic' | 'openai';
 export interface AiConfig {
   enabled: boolean; provider: ProviderKind; baseUrl: string; model: string;
   /** let the assistant operate the app (visibly, undoable) */ actions?: boolean;
-  /** extra HTTP headers, "Name: value" per line (stored encrypted) */ extraHeaders?: string;
   /** JSON object merged into every request (max_tokens, ...; for Anthropic never temperature / top_p / top_k) */ extraBody?: string;
 }
 /** What the window may see: everything but the key. */
@@ -27,15 +27,14 @@ export const DEFAULTS: AiConfig = { enabled: false, provider: 'anthropic', baseU
 // own key (encrypted with the OS, under a stable id, so a rename keeps it); an ordered list of tiers, strongest first (the
 // agent's ladder for handovers and Researchers); seats pointing at tiers (an unset chat seat sits on the agent's tier).
 export type ModelKind = 'anthropic' | 'openai' | 'gemini';
-export interface PublicProvider { id: string; name: string; kind: ModelKind; baseUrl: string; extraHeaders: string; extraBody: string; hasKey: boolean; keyHint: string; /** a saved key or header that cannot be decrypted here, in words */ problem?: string }
+export interface PublicProvider { id: string; name: string; kind: ModelKind; baseUrl: string; extraBody: string; hasKey: boolean; keyHint: string; /** a saved key that cannot be decrypted here, in words */ problem?: string }
 export interface TierDef { name: string; provider: string; model: string; /** JSON object of request parameters (optional) */ params?: string }
 export interface PublicModels { enabled: boolean; actions: boolean; providers: PublicProvider[]; tiers: TierDef[]; seats: Record<string, string>; encrypted: boolean }
-interface StoredProvider { id: string; name: string; kind: ModelKind; baseUrl: string; key?: string; keyEnc?: boolean; keyHint?: string; headersEnc?: string; extraBody?: string }
-interface Stored {
-  enabled: boolean; actions?: boolean; providers: StoredProvider[]; tiers: TierDef[]; seats: Record<string, string>;
-  /** the single-provider settings of earlier versions, read once into providers / tiers */
-  provider?: string; baseUrl?: string; model?: string; key?: string; keyEnc?: boolean; keyHint?: string; headersEnc?: string; extraHeaders?: string; extraBody?: string;
-}
+interface StoredProvider { id: string; name: string; kind: ModelKind; baseUrl: string; key?: string; keyEnc?: boolean; keyHint?: string; extraBody?: string }
+interface Stored { enabled: boolean; actions?: boolean; providers: StoredProvider[]; tiers: TierDef[]; seats: Record<string, string> }
+/** The platform's seats (whiq-config.ts): a seat of another name in a saved file is not one (item 26.2.2: Researcher and Handover were the app's own). */
+const SEATS = new Set<string>([...CHAT_SEATS, ...SERVICE_SEATS]);
+const knownSeats = (seats: Record<string, string> | undefined): Record<string, string> => Object.fromEntries(Object.entries(seats ?? {}).filter(([k, t]) => SEATS.has(k) && !!t));
 // AGREED LIMIT (owner, 2026-11-28): each kind's public endpoint when a provider gives none — why: item 26 rule 4, "Defaults - agreed" — necessary because they are the providers' own addresses.
 export const KIND_BASE: Record<ModelKind, string> = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1', gemini: 'https://generativelanguage.googleapis.com' };
 
@@ -46,24 +45,18 @@ export class AiStore {
     let raw: Partial<Stored> = {};
     // an unreadable file is refused, never read as empty: a save would otherwise overwrite it and every provider, key and tier would be gone (item 26, rule 1)
     if (existsSync(this.file)) { try { raw = JSON.parse(readFileSync(this.file, 'utf8')); } catch (e) { throw new Error(`The AI settings in ${this.file} cannot be read (${(e as Error).message}). The file was left as it is: correct it or move it away, then open Edit > AI Assistant Settings again.`); } }
-    const s: Stored = { enabled: !!raw.enabled, actions: raw.actions, providers: raw.providers ?? [], tiers: raw.tiers ?? [], seats: raw.seats ?? {} };
-    if (!raw.providers && (raw.provider || raw.key || raw.model)) {
-      // settings of an earlier version: its one provider becomes "main", its model the first tier
-      s.providers = [{ id: 'main', name: 'main', kind: raw.provider === 'openai' ? 'openai' : 'anthropic', baseUrl: raw.baseUrl ?? '', key: raw.key, keyEnc: raw.keyEnc, keyHint: raw.keyHint,
-        headersEnc: raw.headersEnc ?? (raw.extraHeaders || undefined), extraBody: raw.extraBody }];
-      if (raw.model) s.tiers = [{ name: 'Main', provider: 'main', model: raw.model }];
-    }
-    return s;
+    // (a provider's extra headers of earlier versions are not read: the platform's router takes none, item 26.2.2)
+    return { enabled: !!raw.enabled, actions: raw.actions, providers: (raw.providers ?? []).map(({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody }) => ({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody })), tiers: raw.tiers ?? [], seats: knownSeats(raw.seats) };
   }
   private write(s: Stored): void { writeFileSync(this.file, JSON.stringify({ enabled: s.enabled, actions: s.actions, providers: s.providers, tiers: s.tiers, seats: s.seats }, null, 1)); }
   /** A saved secret in clear; one that cannot be decrypted here (another computer or Windows user, a changed profile) is refused in words, never read as empty. */
   private secret(p: StoredProvider, v: string | undefined): string {
     if (!v) return '';
-    try { return p.keyEnc === false ? v : this.box.decrypt(v); } catch (e) { throw new Error(`The saved key or headers of provider "${p.name}" cannot be decrypted on this computer or for this Windows user (${(e as Error).message}): enter them again in Edit > AI Assistant Settings.`); }
+    try { return p.keyEnc === false ? v : this.box.decrypt(v); } catch (e) { throw new Error(`The saved key of provider "${p.name}" cannot be decrypted on this computer or for this Windows user (${(e as Error).message}): enter them again in Edit > AI Assistant Settings.`); }
   }
   /** The words of a provider's secret that cannot be decrypted, for the settings dialog (which still opens to let it be entered again). */
   private problem(p: StoredProvider): string | undefined {
-    try { this.secret(p, p.key); this.secret(p, p.headersEnc); return undefined; } catch (e) { return (e as Error).message; }
+    try { this.secret(p, p.key); return undefined; } catch (e) { return (e as Error).message; }
   }
   private seal(v: string): { value: string; enc: boolean } { const enc = this.box.available(); return { value: enc ? this.box.encrypt(v) : v, enc }; }
   /** The main agent's tier and its provider (the seat "agent", else the first tier). */
@@ -76,11 +69,11 @@ export class AiStore {
     const s = this.read();
     return {
       enabled: s.enabled, actions: s.actions !== false, tiers: s.tiers, seats: s.seats, encrypted: this.box.available(),
-      providers: s.providers.map((p) => ({ id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, ...(this.problem(p) ? { extraHeaders: '', problem: this.problem(p) } : { extraHeaders: this.secret(p, p.headersEnc) }), extraBody: p.extraBody ?? '', hasKey: !!p.key, keyHint: p.keyHint ?? '' })),
+      providers: s.providers.map((p) => ({ id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, ...(this.problem(p) ? { problem: this.problem(p) } : {}), extraBody: p.extraBody ?? '', hasKey: !!p.key, keyHint: p.keyHint ?? '' })),
     };
   }
   /** Saves the whole setup. keys: per provider id, a new key ('' removes it; left out keeps the saved one). Refused, nothing
-   *  saved, when a tier names no provider, a seat no tier, two share a name, or extra headers / body / parameters do not parse. */
+   *  saved, when a tier names no provider, a seat no tier, two share a name, or extra body / parameters do not parse. */
   saveModels(m: PublicModels, keys: Record<string, string | undefined> = {}): PublicModels {
     const s = this.read();
     const names = new Set<string>();
@@ -89,7 +82,7 @@ export class AiStore {
       if (!n) throw new Error('A provider needs a name.');
       if (names.has(n.toLowerCase())) throw new Error(`Two providers are named "${n}".`);
       names.add(n.toLowerCase());
-      parseExtraHeaders(p.extraHeaders, p.kind); parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai');
+      parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai');
     }
     const ids = new Set(m.providers.map((p) => p.id)), tnames = new Set<string>();
     for (const t of m.tiers) {
@@ -110,26 +103,23 @@ export class AiStore {
         if (!k.trim()) { delete sp.key; delete sp.keyHint; delete sp.keyEnc; }
         else { const v = this.seal(k.trim()); sp.key = v.value; sp.keyEnc = v.enc; sp.keyHint = k.trim().length > 8 ? `…${k.trim().slice(-4)}` : ''; }
       }
-      // extra headers can carry secrets (gateway tokens): sealed like the key (and only readable the same way)
-      const h = p.extraHeaders.trim();
-      if (h) { const v = sp.keyEnc === false ? { value: h, enc: false } : this.seal(h); sp.headersEnc = v.value; if (!v.enc) sp.keyEnc = false; }
       return sp;
     });
     this.write({
       enabled: !!m.enabled, actions: m.actions !== false, providers,
       tiers: m.tiers.map((t) => ({ name: t.name.trim(), provider: t.provider, model: t.model.trim(), ...(t.params?.trim() ? { params: t.params.trim() } : {}) })),
-      seats: Object.fromEntries(Object.entries(m.seats).filter(([, t]) => !!t)),
+      seats: knownSeats(m.seats),
     });
     return this.publicModels();
   }
-  /** The embedded agent's models (main/whiq-config.ts): every provider with its key and extra headers, the tiers in order
+  /** The embedded agent's models (main/whiq-config.ts): every provider with its key, the tiers in order
    *  (each with its provider's extra parameters under its own), the seats. */
-  agentModels(): { providers: { name: string; type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string; key: string; headers: Record<string, string> }[]; tiers: { name: string; provider: string; model: string; params?: Record<string, unknown> }[]; seats: Record<string, string> } {
+  agentModels(): { providers: { name: string; type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string; key: string }[]; tiers: { name: string; provider: string; model: string; params?: Record<string, unknown> }[]; seats: Record<string, string> } {
     const s = this.read();
     if (!s.tiers.length) throw new Error('Set a provider and a model in AI Assistant Settings first.');
     const body = new Map(s.providers.map((p) => [p.id, parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai')]));
     return {
-      providers: s.providers.map((p) => ({ name: p.id, type: p.kind === 'anthropic' ? 'anthropic' as const : p.kind === 'gemini' ? 'gemini' as const : 'openai-compat' as const, baseUrl: p.baseUrl || KIND_BASE[p.kind], key: this.secret(p, p.key), headers: parseExtraHeaders(this.secret(p, p.headersEnc), p.kind) })),
+      providers: s.providers.map((p) => ({ name: p.id, type: p.kind === 'anthropic' ? 'anthropic' as const : p.kind === 'gemini' ? 'gemini' as const : 'openai-compat' as const, baseUrl: p.baseUrl || KIND_BASE[p.kind], key: this.secret(p, p.key) })),
       tiers: s.tiers.map((t) => {
         const params = { ...body.get(t.provider), ...(t.params ? JSON.parse(t.params) as Record<string, unknown> : {}) };
         return { name: t.name, provider: t.provider, model: t.model, ...(Object.keys(params).length ? { params } : {}) };
@@ -143,7 +133,7 @@ export class AiStore {
     const s = this.read(), { tier, p } = this.agent(s);
     return {
       enabled: s.enabled, provider: !p || p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p?.baseUrl ?? DEFAULTS.baseUrl, model: tier?.model ?? '', actions: s.actions !== false,
-      extraHeaders: p ? this.secret(p, p.headersEnc) : '', extraBody: p?.extraBody ?? '', hasKey: !!p?.key, keyHint: p?.keyHint ?? '', encrypted: p?.keyEnc !== false,
+      extraBody: p?.extraBody ?? '', hasKey: !!p?.key, keyHint: p?.keyHint ?? '', encrypted: p?.keyEnc !== false,
     };
   }
   /** One provider and one model (the simple setup): the main agent's provider and tier are set, the others kept.
@@ -151,7 +141,7 @@ export class AiStore {
   save(c: AiConfig, apiKey?: string): AiPublicConfig {
     const m = this.publicModels(), { tier, p } = this.agent(this.read());
     const id = p?.id ?? 'main';
-    const prov: PublicProvider = { id, name: p?.name ?? 'main', kind: c.provider === 'openai' ? 'openai' : 'anthropic', baseUrl: String(c.baseUrl || '').trim(), extraHeaders: String(c.extraHeaders ?? ''), extraBody: String(c.extraBody ?? ''), hasKey: false, keyHint: '' };
+    const prov: PublicProvider = { id, name: p?.name ?? 'main', kind: c.provider === 'openai' ? 'openai' : 'anthropic', baseUrl: String(c.baseUrl || '').trim(), extraBody: String(c.extraBody ?? ''), hasKey: false, keyHint: '' };
     const providers = m.providers.some((x) => x.id === id) ? m.providers.map((x) => (x.id === id ? prov : x)) : [prov, ...m.providers];
     const model = String(c.model || '').trim(), tname = tier?.name ?? 'Main';
     const tiers = !model ? m.tiers.filter((t) => t.name !== tname)
@@ -169,9 +159,9 @@ export class AiStore {
     const p = s.providers.find((x) => x.id === t.provider);
     if (!p) throw new Error(`Tier "${name}" names no provider.`);
     if (p.kind === 'gemini') throw new Error('A Gemini tier is tested by the agent itself: ask it something.');
-    return { cfg: { enabled: true, provider: p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p.baseUrl || KIND_BASE[p.kind], model: t.model, extraHeaders: this.secret(p, p.headersEnc), extraBody: p.extraBody }, key: this.secret(p, p.key) };
+    return { cfg: { enabled: true, provider: p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p.baseUrl || KIND_BASE[p.kind], model: t.model, extraBody: p.extraBody }, key: this.secret(p, p.key) };
   }
-  config(): AiConfig { const c = this.publicConfig(); return { enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, extraHeaders: c.extraHeaders, extraBody: c.extraBody }; }
+  config(): AiConfig { const c = this.publicConfig(); return { enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, extraBody: c.extraBody }; }
 }
 
 /** The Claude API version the assistant names. 2026-10-21 removed temperature / top_p / top_k (a 400 on every model). */
@@ -195,7 +185,7 @@ export function outputLimitFromRefusal(text: string, asked: number): number | nu
 }
 const trimSlash = (u: string) => u.replace(/\/+$/, '');
 
-/** Build the HTTP request for a provider, with the user's extra headers and parameters (pure, so it can be tested). */
+/** Build the HTTP request for a provider, with the user's extra parameters (pure, so it can be tested). */
 export function buildRequest(cfg: AiConfig, key: string, req: ChatRequest): { url: string; headers: Record<string, string>; body: unknown } {
   const r = baseRequest(cfg, key, req);
   const extra = parseExtraBody(cfg.extraBody, undefined);
@@ -203,8 +193,7 @@ export function buildRequest(cfg: AiConfig, key: string, req: ChatRequest): { ur
   // Settings saved before API version 2026-10-21 can still carry a sampling parameter, which that version refuses on every
   // request; the dialog shows why when it is opened (parseExtraBody with the provider).
   if (cfg.provider === 'anthropic') for (const k of ANTHROPIC_REMOVED_BODY) delete extra[k];
-  const headers = parseExtraHeaders(cfg.extraHeaders, cfg.provider);
-  return { url: r.url, headers: { ...r.headers, ...headers }, body: { ...(r.body as object), ...extra } };
+  return { url: r.url, headers: r.headers, body: { ...(r.body as object), ...extra } };
 }
 
 function baseRequest(cfg: AiConfig, key: string, req: ChatRequest): { url: string; headers: Record<string, string>; body: unknown } {

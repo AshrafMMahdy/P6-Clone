@@ -3,7 +3,6 @@
 //   Data\Database      the schedules (p6clone-db.json)
 //   Data\Settings      AI settings (the keys still encrypted with Windows' own protection)
 //   Data\Projects\<project>\   each project's agent folder: 00_INPUTS, AI Outputs, Notes (the default working folder)
-//   Data\Memories      the agent's memories as Markdown, by scope and kind
 //   Data\Agent         the embedded agent's own files (chats, jobs, engines' staging); Data\4D: 4D models and viewers
 //   Data\Cache, Data\Logs
 // The root: P6CLONE_DATA; else, for a run with --user-data <dir> (tests, automation), <dir>\Data; else beside the program

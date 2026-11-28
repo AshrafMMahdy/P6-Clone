@@ -1,7 +1,7 @@
 // Which sandbox runs the agent's code on this PC (owner's decision, 2026-11-03): the platform's own Linux jail inside
 // WSL when it is set up there, else Pyodide (Python in WebAssembly, jailed in a hidden Chromium page: pyodideService.ts).
 // The choice is made when the agent starts (a quick look at WSL) and told to the agent: its server gets VM_SANDBOX /
-// VM_SANDBOX_URL (the platform's local-sandbox client) and a note of what this sandbox has. The sandbox itself starts when
+// VM_SANDBOX_URL (the platform's local-sandbox client). The sandbox itself starts when
 // the agent starts, in the background (each proves its jail first: seconds for WSL, about 14 s for Pyodide): the URL the agent
 // gets is a small loopback door here that passes every request through once it is up. When WSL's jail does not
 // hold at that point, Pyodide takes over.
@@ -11,13 +11,8 @@ import type { AddressInfo } from 'node:net';
 import { prepareWsl, startWslSandbox } from './wslSandbox.ts';
 import { startPyodideSandbox } from './pyodideService.ts';
 
-export interface SandboxState { kind: 'wsl' | 'pyodide' | 'none'; started?: boolean; url?: string; note?: string; /** why WSL is not used */ wsl?: string; wslSetup?: boolean; error?: string }
+export interface SandboxState { kind: 'wsl' | 'pyodide' | 'none'; started?: boolean; url?: string; /** why WSL is not used */ wsl?: string; wslSetup?: boolean; error?: string }
 
-const PACKAGES = 'numpy, pandas, scipy, matplotlib, openpyxl, xlsxwriter, python-docx, python-pptx, pypdf, lxml and Pillow';
-const NOTE = {
-  wsl: `code runs on this PC in a Linux jail inside WSL (the platform's local sandbox): Python with ${PACKAGES} and ortools; shell and Node commands work. There is no internet, so pip install does not work, and only those packages exist (no ImageMagick).`,
-  pyodide: `code runs on this PC in Pyodide (Python compiled to WebAssembly, jailed inside the app) with ${PACKAGES}. Language must be python: no shell or Node commands, no ortools (use the schedule tools to optimise), no threads or subprocesses, no ImageMagick, and no internet, so pip install does not work.`,
-};
 type Backend = { url: string; close(): void | Promise<void> };
 
 export class CodeSandbox {
@@ -46,12 +41,12 @@ export class CodeSandbox {
     if (force !== 'pyodide' && existsSync(this.o.wslSource)) {
       const r = await prepareWsl(this.o.wslSource);
       if (g !== this.gen) return this.state;   // closed meanwhile
-      if (r.ok) return this.open({ kind: 'wsl', note: NOTE.wsl });
+      if (r.ok) return this.open({ kind: 'wsl' });
       wsl = r.reason; wslSetup = !!r.setup;
     }
     if (force === 'wsl') return (this.state = { kind: 'none', wsl, wslSetup, error: `the WSL sandbox is required (P6CLONE_SANDBOX=wsl) but ${wsl}` });
     if (!existsSync(this.o.pyodideDir)) return (this.state = { kind: 'none', wsl, wslSetup, error: `Pyodide is not installed beside the program (${this.o.pyodideDir})` });
-    return this.open({ kind: 'pyodide', note: NOTE.pyodide, wsl, wslSetup });
+    return this.open({ kind: 'pyodide', wsl, wslSetup });
   }
 
   private async open(s: SandboxState): Promise<SandboxState> {
@@ -77,7 +72,7 @@ export class CodeSandbox {
         if (r.ok) { await kept(r.sandbox); this.closeBackend = r.sandbox.close; this.state = { ...this.state, started: true }; return r.sandbox; }
         if (g !== this.gen) throw new Error('The code sandbox was closed while it was starting.');
         this.o.log(`[sandbox] WSL refused at first use, Pyodide takes over: ${r.reason}`);
-        this.state = { ...this.state, kind: 'pyodide', note: NOTE.pyodide, wsl: r.reason, wslSetup: !!r.setup };
+        this.state = { ...this.state, kind: 'pyodide', wsl: r.reason, wslSetup: !!r.setup };
       }
       const p = await startPyodideSandbox({ dir: this.o.pyodideDir, ...(this.o.snapshotDir ? { snapshotDir: this.o.snapshotDir } : {}) });
       await kept(p);
@@ -115,7 +110,7 @@ export class CodeSandbox {
   /** The agent server's environment for this sandbox (none: run_code stays hidden, as the platform does without one). */
   env(): Record<string, string> {
     const s = this.state;
-    return s.url ? { VM_SANDBOX: 'on', VM_SANDBOX_URL: s.url, WHIQ_SANDBOX_NOTE: s.note ?? '' } : {};
+    return s.url ? { VM_SANDBOX: 'on', VM_SANDBOX_URL: s.url } : {};
   }
 
   /** Stop it (the app quits, or the user set WSL up and wants a fresh pick at the agent's next start). */

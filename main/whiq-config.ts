@@ -1,24 +1,21 @@
 // The embedded platform agent's model setup (its LLM Router config, llm-router.json) built from the app's AI settings,
-// in the platform's own terms: providers, an ordered list of model tiers (strongest first: the ladder the agent hands
-// work up and dispatches Researchers and handovers along) and seats pointing at tiers (the agent, Reviewer = skeptic,
-// Advisor = senior_guidance, Researchers, fast retrieval, vision / OCR as the agent's eyes, ...). A seat left unset sits
-// on the agent's tier (the agent's own, unset, on the first), so one provider and one model are enough to start. The
-// Handover seat is no router seat: it names the tier a handover with no tier goes to (agent env WHIQ_HANDOVER_TIER).
-// API keys never go into the file: each provider names an environment variable (apiKeyEnv) that only the router child
-// process receives, decrypted in the main process.
-// A service seat is off unless set, with two exceptions: Web search sits on the agent's tier when that tier's provider can
-// search by itself (providerCanSearch), and the agent server learns whether a Speech-to-text seat is set (WHIQ_STT_SEAT on / off)
-// to offer transcribe_audio, and that researchers have a seat of their own (WHIQ_RESEARCH_SEAT).
+// in the platform's own terms and nothing more (the embedded agent is the platform's, as it is: item 26.2.2): providers, an
+// ordered list of model tiers (strongest first: the ladder the agent hands work up and dispatches researchers along) and the
+// platform's seats pointing at tiers (the agent, Reviewer = skeptic, Advisor = senior_guidance, fast retrieval, vision / OCR as
+// the agent's eyes, ...). A seat left unset sits on the agent's tier (the agent's own, unset, on the first), so one provider and
+// one model are enough to start. API keys never go into the file: each provider names an environment variable (apiKeyEnv) that
+// only the router child process receives, decrypted in the main process.
+// A service seat is off unless set, with one exception: Web search sits on the agent's tier when that tier's provider can
+// search by itself (providerCanSearch).
 import { providerCanSearch } from './ai-extras.ts';
 export type ProviderType = 'anthropic' | 'openai-compat' | 'gemini';
-/** headers: extra HTTP headers (a gateway's token, ...): like the key, they reach the router by environment only */
-export interface AgentProvider { name: string; type: ProviderType; baseUrl: string; key: string; headers?: Record<string, string> }
+export interface AgentProvider { name: string; type: ProviderType; baseUrl: string; key: string }
 export interface Tier { name: string; provider: string; model: string; params?: Record<string, unknown>; description?: string }
 /** Seats that hold a chat model (platform router roles): the agent, its sub-agents' seats and helpers. */
-export const CHAT_SEATS = ['agent', 'research', 'skeptic', 'senior_guidance', 'fast_retrieve', 'vision_ocr', 'ocr_locator', 'autopilot', 'extract', 'decide'] as const;
+export const CHAT_SEATS = ['agent', 'skeptic', 'senior_guidance', 'fast_retrieve', 'vision_ocr', 'ocr_locator', 'autopilot', 'extract', 'decide'] as const;
 /** Seats that need a model of their own kind (embeddings, speech, search): only set when the user gives one. */
 export const SERVICE_SEATS = ['embedding', 'stt', 'reranker', 'web_search'] as const;
-export type Seat = (typeof CHAT_SEATS)[number] | (typeof SERVICE_SEATS)[number] | 'handover';
+export type Seat = (typeof CHAT_SEATS)[number] | (typeof SERVICE_SEATS)[number];
 export interface AgentModels {
   providers: AgentProvider[];
   /** strongest first */
@@ -28,10 +25,9 @@ export interface AgentModels {
 }
 
 const envOf = (i: number) => `P6CLONE_PROVIDER_${i}_KEY`;
-const headersEnvOf = (i: number) => `P6CLONE_PROVIDER_${i}_HEADERS`;
 
-/** The router config, the environment its child process needs (keys) and the agent server's (the Handover seat). */
-export function routerConfig(m: AgentModels): { config: Record<string, unknown>; env: Record<string, string>; agentEnv: Record<string, string> } {
+/** The router config and the environment its child process needs (the keys). */
+export function routerConfig(m: AgentModels): { config: Record<string, unknown>; env: Record<string, string> } {
   if (!m.providers.length) throw new Error('No AI provider is set up.');
   if (!m.tiers.length) throw new Error('No model tier is set up.');
   const names = new Set(m.providers.map((p) => p.name));
@@ -39,10 +35,8 @@ export function routerConfig(m: AgentModels): { config: Record<string, unknown>;
   // (no prototype: a tier or provider named "constructor" is a name like any other)
   const providers: Record<string, unknown> = Object.create(null);
   m.providers.forEach((p, i) => {
-    const headers = p.headers && Object.keys(p.headers).length ? p.headers : null;
-    providers[p.name] = { type: p.type, baseUrl: p.baseUrl, apiKeyEnv: envOf(i), ...(headers ? { headersEnv: headersEnvOf(i) } : {}) };
+    providers[p.name] = { type: p.type, baseUrl: p.baseUrl, apiKeyEnv: envOf(i) };
     if (p.key) env[envOf(i)] = p.key;
-    if (headers) env[headersEnvOf(i)] = JSON.stringify(headers);
   });
   const tiers: Record<string, unknown> = Object.create(null);
   for (const t of m.tiers) {
@@ -73,12 +67,5 @@ export function routerConfig(m: AgentModels): { config: Record<string, unknown>;
     const { description: _d, ...entry } = tiers[t] as Record<string, unknown>;
     roles[seat] = entry;
   }
-  const handover = seatTier('handover');
-  const agentEnv: Record<string, string> = {};
-  if (handover) agentEnv.WHIQ_HANDOVER_TIER = handover;
-  // the platform's agent learns of the seats it cannot see itself: researchers have a seat of their own here (the platform's AI Providers
-  // page has none), and transcription is offered only where a Speech-to-text seat is set
-  agentEnv.WHIQ_RESEARCH_SEAT = 'on';
-  agentEnv.WHIQ_STT_SEAT = scheduler.stt ? 'on' : 'off';
-  return { config: { providers, roles, matchSkepticToAgent: false, tiers, tierOrder: m.tiers.map((t) => t.name), modules: { scheduler } }, env, agentEnv };
+  return { config: { providers, roles, matchSkepticToAgent: false, tiers, tierOrder: m.tiers.map((t) => t.name), modules: { scheduler } }, env };
 }

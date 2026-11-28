@@ -50,8 +50,7 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     pyodideDir: app.isPackaged ? join(process.resourcesPath, 'pyodide') : join(app.getAppPath(), 'vendor', 'pyodide'),
     log: sandboxLog,
   });
-  // the agent's memories as Markdown files in Data\Memories (the platform's memory store with WHIQ_MEMORY_DIR: one file per memory, by scope and kind)
-  const services = async () => { await sandbox.ensure(); return { ...sandbox.env(), WHIQ_MEMORY_DIR: dataDir('Memories') }; };
+  const services = async () => { await sandbox.ensure(); return sandbox.env(); };
   const host = new WhiqHost({ vendor, data, logs }, () => modelsFrom(ai()), liveMcp, services);
   const watching = new Map<string, () => void>();
   const send = (chatId: string, e: AgentEvent) => getWin()?.webContents.send('whiq:event', chatId, e);
@@ -132,8 +131,7 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
   handle('whiq:warm', async () => { void host.start().catch(() => { /* reported on use */ }); return true; });
   handle('whiq:status', async () => ({ ...host.status, missing: process.env.P6CLONE_WHIQ === 'off' ? 'Turned off (P6CLONE_WHIQ=off).' : host.available() }));
   handle('whiq:createChat', async (title?: string, project?: string) => {
-    // the chat's project for its memories and project introduction (patch 06: local projects, no Database involved)
-    const c = await host.api('POST', '/api/chats', { title: title || 'Scheduler', module: 'scheduler', ...(project ? { localProjectId: project, localProjectName: project } : {}) }) as { id: string };
+    const c = await host.api('POST', '/api/chats', { title: title || 'Scheduler', module: 'scheduler' }) as { id: string };
     if (project) projectOf.set(c.id, project);
     return c;
   });
@@ -183,11 +181,8 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
   });
   handle('whiq:showInFolder', async (p: string) => { if (!isFileOfAgent(p)) throw new Error('Only files in the agent\'s working folders are shown from the panel.'); shell.showItemInFolder(p); return true; });
   handle('whiq:watch', async (chatId: string, project?: string) => {
-    // a chat made before chats had projects (or under another one) gets its project once
-    if (project && projectOf.get(chatId) !== project) {
-      projectOf.set(chatId, project);
-      await host.api('PATCH', `/api/chats/${encodeURIComponent(chatId)}`, { localProjectId: project, localProjectName: project }).catch(() => undefined);
-    }
+    // the project the panel works on: its default working folder (Data\Projects\<project>)
+    if (project) projectOf.set(chatId, project);
     await watch(chatId);
     return true;
   });
