@@ -51,7 +51,9 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     log: sandboxLog,
   });
   const services = async () => { await sandbox.ensure(); return sandbox.env(); };
-  const host = new WhiqHost({ vendor, data, logs }, () => modelsFrom(ai()), liveMcp, services);
+  // the Chrome for Testing shipped beside the program (scripts/package.mjs), as the platform's Windows install ships one
+  const chromium = app.isPackaged ? join(process.resourcesPath, 'chromium') : undefined;
+  const host = new WhiqHost({ vendor, data, logs, chromium }, () => modelsFrom(ai()), liveMcp, services);
   const watching = new Map<string, () => void>();
   const send = (chatId: string, e: AgentEvent) => getWin()?.webContents.send('whiq:event', chatId, e);
   host.onDown = (why) => {

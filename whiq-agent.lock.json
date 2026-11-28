@@ -11,6 +11,7 @@
     "06 LLM Router",
     "09 Local Sandbox",
     "scripts/build-servers.mjs",
+    "scripts/install-chromium.mjs",
     "scripts/engines-fetch.mjs"
   ],
   "workspaces": [

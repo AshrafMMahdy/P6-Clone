@@ -84,3 +84,17 @@ test('the servers answer the app only; a stop during a start ends it; a settings
     assert.deepEqual(downs, ['the models changed'], 'the window is told the running agent went (once)');
   } finally { host.stop(); }
 });
+
+test('the agent gets the Chrome for Testing shipped beside the program, found as the platform launcher finds it; none when none is there', async () => {
+  const { bundledChrome } = await import('../main/whiq-host.ts');
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const root = mkdtempSync(join(tmpdir(), 'chromium-'));
+  assert.equal(bundledChrome(root), null, 'an empty folder: none');
+  assert.equal(bundledChrome(undefined), null, 'a development run: none (puppeteer\'s own)');
+  assert.equal(bundledChrome(join(root, 'missing')), null);
+  const exe = process.platform === 'win32' ? 'chrome.exe' : 'chrome';
+  const dir = join(root, 'chrome', 'win64-131.0.6778.204', 'chrome-win64');   // @puppeteer/browsers' layout
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, exe), '');
+  assert.equal(bundledChrome(root), join(dir, exe));
+});

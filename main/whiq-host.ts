@@ -7,13 +7,31 @@
 // their HTTP servers answer only loopback requests with no Origin, so no web page reaches them, by DNS rebinding either.
 // Each start is a generation: a stop while a start is under way ends that start and anything it spawned.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { routerConfig, type AgentModels } from './whiq-config.ts';
 
-/** vendor: the fetched agent; data: its own files (runtime, storage, its router's config); logs: its servers' logs */
-export interface HostPaths { vendor: string; data: string; logs: string }
+/** vendor: the fetched agent; data: its own files (runtime, storage, its router's config); logs: its servers' logs; chromium: the
+ *  Chrome for Testing shipped beside the program (scripts/package.mjs; none in a development run, where puppeteer's own is used) */
+export interface HostPaths { vendor: string; data: string; logs: string; chromium?: string }
+
+/** The agent's Chromium, as the platform's own Windows install gives it (its launcher's bundledChrome, item 26.2.3): the chrome
+ *  executable inside the shipped folder, named to the agent server by PUPPETEER_EXECUTABLE_PATH (its browser, 4D frames and video,
+ *  HTML to PDF). None when the folder holds none. */
+export function bundledChrome(root: string | undefined): string | null {
+  if (!root || !existsSync(root)) return null;
+  const exe = process.platform === 'win32' ? 'chrome.exe' : 'chrome';
+  const walk = (d: string, depth: number): string | null => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, e.name);
+      if (e.isFile() && e.name === exe) return full;
+      if (e.isDirectory() && depth < 4) { const hit = walk(full, depth + 1); if (hit) return hit; }
+    }
+    return null;
+  };
+  return walk(root, 0);
+}
 /** An MCP server the agent is to connect to (the open schedule, on screen): written into its mcp-servers.json at each start. */
 export interface ExtraMcp { id: string; label: string; url: string; token: string }
 export type AgentEvent = Record<string, unknown> & { type: string };
@@ -108,6 +126,7 @@ export class WhiqHost {
     writeFileSync(join(runtime, 'mcp-servers.json'), JSON.stringify(mcp, null, 2));
     const node = { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production' };
     const services = await this.services();
+    const chrome = bundledChrome(this.paths.chromium);
     live();
     [this.routerPort, this.chatPort] = [routerPort, chatPort];
     this.router = this.child('router', this.routerDir, ['--require', guard, 'server.mjs'], {
@@ -118,7 +137,7 @@ export class WhiqHost {
       ...node, PORT: String(chatPort), WHIQ_DEFAULT_MODULE: 'scheduler', LLM_ROUTER_URL: `http://127.0.0.1:${routerPort}`,
       COWORK_RUNTIME_DIR: runtime, WHIQ_SHARED_RUNTIME_DIR: runtime,
       WHIQ_STORAGE_DIR: join(this.paths.data, 'storage'), WHIQ_LOCAL_MODE: '1', WHIQ_ROOT: this.paths.vendor,
-      COWORK_BEHIND_GATEWAY: '', COWORK_BASE_PATH: '', DATABASE_APP_URL: '', ...services,
+      COWORK_BEHIND_GATEWAY: '', COWORK_BASE_PATH: '', DATABASE_APP_URL: '', ...(chrome ? { PUPPETEER_EXECUTABLE_PATH: chrome } : {}), ...services,
     });
     await this.waitFor(`http://127.0.0.1:${routerPort}/api/health`, 'router', live);
     await this.waitFor(`http://127.0.0.1:${chatPort}/api/health`, 'agent', live);

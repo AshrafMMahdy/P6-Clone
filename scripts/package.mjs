@@ -30,6 +30,13 @@ copyIfc(root, app); // 4D: the IFC engine (the main process reads models)
 // service (resources/whiq-agent); Pyodide, the code sandbox when WSL has none (resources/pyodide)
 const agent = copyWhiqAgent(join(root, 'vendor', 'whiq-agent'), join(out, 'resources', 'whiq-agent'));
 console.log(`platform agent: ${agent.packages} packages, ${agent.mb} MB`);
+// the agent's Chromium (its browser, 4D frames and video, HTML to PDF): Chrome for Testing, the build the agent's puppeteer is
+// pinned to, by the platform's own installer (scripts/install-chromium.mjs, as its Windows release ships one, item 26.2.3)
+execFileSync(process.execPath, [join(root, 'vendor', 'whiq-agent', 'scripts', 'install-chromium.mjs'), join(out, 'resources', 'chromium')], { stdio: 'inherit' });
+{ // the app finds chrome.exe in it as main/whiq-host.ts bundledChrome does (a walk of four levels)
+  const has = (d, n) => readdirSync(d, { withFileTypes: true }).some((e) => (e.isFile() && e.name === 'chrome.exe') || (e.isDirectory() && n < 4 && has(join(d, e.name), n + 1)));
+  if (!has(join(out, 'resources', 'chromium'), 0)) throw new Error('Chrome for Testing did not install into resources/chromium');
+}
 if (!existsSync(join(root, 'vendor', 'pyodide'))) throw new Error('vendor/pyodide is missing: node scripts/fetch-pyodide.mjs');
 cpSync(join(root, 'vendor', 'pyodide'), join(out, 'resources', 'pyodide'), { recursive: true });
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
