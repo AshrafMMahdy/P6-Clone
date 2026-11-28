@@ -361,7 +361,7 @@ export function projectFromDb(db: Db, projIds?: string[]): MProject {
   return {
     name: proj.proj_short_name || 'Project', title: root?.wbs_name || proj.proj_short_name || 'Project',
     start: toP6Date(proj.plan_start_date) || tasks.reduce((m, t) => (t.start && (!m || t.start < m) ? t.start : m), ''), finish,
-    statusDate: proj.last_recalc_date ?? '', calUid: projCal, minutesPerDay: minutesOfHours(dayHrs), minutesPerWeek: minutesOfHours(weekHrs || dayHrs * 5),
+    statusDate: toP6Date(proj.last_recalc_date), calUid: projCal, minutesPerDay: minutesOfHours(dayHrs), minutesPerWeek: minutesOfHours(weekHrs || dayHrs * 5),
     splitsInProgress: so ? so.sched_progress_override !== 'Y' : null, criticalHrs: Number(proj.critical_drtn_hr_cnt) || 0,
     calendars, tasks, resources, assignments, keep, row: proj,
   };
@@ -376,7 +376,8 @@ function taskFromRow(t: Row, uid: string, id: number, level: number, outline: st
   const done = !!d('act_end_date');
   const dur = num(t.target_drtn_hr_cnt) ?? 0;
   const rem = done ? 0 : num(t.remain_drtn_hr_cnt) ?? dur;
-  const cstr1 = P6_CSTR.has(t.cstr_type ?? '') ? t.cstr_type : '';
+  // (a constraint that needs a date and has none — a field that holds no date — is no constraint: the type alone was written, item 26.4)
+  const cstr1 = P6_CSTR.has(t.cstr_type ?? '') && (t.cstr_type === 'CS_ALAP' || d('cstr_date')) ? t.cstr_type : '';
   Object.assign(m, {
     name: t.task_name ?? '', level, outline, summary: false, milestone: isMile, type: DT_TO_MSP_TYPE[t.duration_type ?? ''] ?? 1,
     durHrs: isMile ? 0 : dur, remHrs: isMile ? 0 : rem,
@@ -389,15 +390,15 @@ function taskFromRow(t: Row, uid: string, id: number, level: number, outline: st
     earlyStart: done ? '' : d('early_start_date'), earlyFinish: done ? '' : d('early_end_date'),
     lateStart: done ? '' : d('late_start_date'), lateFinish: done ? '' : d('late_end_date'),
     actualStart: d('act_start_date'), actualFinish: d('act_end_date'),
-    constraintType: cstr1 ? CSTR_TO_MSP[cstr1] : 0, constraintDate: cstr1 && cstr1 !== 'CS_ALAP' ? t.cstr_date ?? '' : '',
+    constraintType: cstr1 ? CSTR_TO_MSP[cstr1] : 0, constraintDate: cstr1 && cstr1 !== 'CS_ALAP' ? d('cstr_date') : '',
     calUid, totalSlackHrs: num(t.total_float_hr_cnt), freeSlackHrs: num(t.free_float_hr_cnt),
     ignoreRsrcCal: t.task_type !== 'TT_Rsrc', critical: t.driving_path_flag === 'Y' || (num(t.total_float_hr_cnt) ?? 1) <= 0,
   } satisfies Partial<MTask>);
   // A finish-before secondary constraint is what MS Project calls a Deadline.
-  if ((t.cstr_type2 === 'CS_MEOB' || t.cstr_type2 === 'CS_MEO') && t.cstr_date2) m.deadline = t.cstr_date2;
+  if ((t.cstr_type2 === 'CS_MEOB' || t.cstr_type2 === 'CS_MEO') && d('cstr_date2')) m.deadline = d('cstr_date2');
   m.extra = {
     activityId: t.task_code || undefined, taskType: t.task_type || undefined, cstr: cstr1 || undefined, durType: t.duration_type || undefined,
-    cstr2: P6_CSTR.has(t.cstr_type2 ?? '') ? `${t.cstr_type2}${t.cstr_date2 ? ' ' + t.cstr_date2 : ''}` : undefined,
+    cstr2: P6_CSTR.has(t.cstr_type2 ?? '') ? `${t.cstr_type2}${d('cstr_date2') ? ' ' + d('cstr_date2') : ''}` : undefined,
   };
   return m;
 }

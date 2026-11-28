@@ -13,7 +13,9 @@ import { fakeModel, type Req } from './e2e/fake-model.ts';
 
 const vendor = join(import.meta.dirname, '..', 'vendor', 'whiq-agent');
 const server = join(vendor, 'shared', 'chat-engine', 'server');
-const fetched = existsSync(join(server, 'memoryMarkdown.ts')) && existsSync(join(vendor, 'node_modules'));
+// (the agent fetched at all; a fetched agent WITHOUT the Markdown memory fails below rather than skipping: since item 26.2 the platform
+// carries it, and a platform commit without it would leave the app without its Memory folder, silently)
+const fetched = existsSync(join(server, 'memoryStore.ts')) && existsSync(join(vendor, 'node_modules'));
 // the store is bundled with esbuild's command line, whose native binary is installed for this platform only (a Windows
 // install under WSL's Linux has the Windows one)
 const esbuildHere = existsSync(join(import.meta.dirname, '..', 'node_modules', '@esbuild', `${process.platform}-${process.arch}`));
@@ -31,6 +33,11 @@ interface Store {
   recallMemory(org: string | undefined, q: string, n?: number, user?: string, module?: string, more?: Record<string, unknown>): Item[];
   projectIntro(org: string | undefined, project: string | undefined): Item | undefined; initPaths(root: string): void;
 }
+test('the fetched platform agent carries the desktop app\'s Memory as Markdown files and its own projects', { skip: !fetched && 'platform agent not fetched (node scripts/fetch-whiq-agent.mjs --install --build)' }, () => {
+  assert.ok(existsSync(join(server, 'memoryMarkdown.ts')), `the platform at ${readFileSync(join(vendor, '.whiq-agent-commit'), 'utf8').trim()} has no shared/chat-engine/server/memoryMarkdown.ts: the app needs a platform commit that carries it (item 26.2)`);
+  assert.match(readFileSync(join(server, 'memoryStore.ts'), 'utf8'), /WHIQ_LOCAL_PROJECTS/, 'the platform reads WHIQ_LOCAL_PROJECTS (the app\'s own projects)');
+});
+
 let bundle: Promise<string> | null = null;
 const bundled = () => bundle ??= (async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whiq-mem-bundle-'));
