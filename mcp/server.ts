@@ -1224,6 +1224,8 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       const ids = projectIds(s.db, a.project);
       let rname: string, report;
       if (a.definition) { const spec = parseSpec({ name: 'Ad hoc report', ...a.definition }) ?? fail('bad_input', 'definition needs a name and subject.', 'subject: activities, assignments, wbs, resources or relationships.'); report = runSpec(s.db, ids, spec, { prefs }); rname = spec.name; }
+      // (item 26: a run without a report or a definition is refused in words; an empty name matched the first report by its substring)
+      else if (a.report == null || String(a.report).trim() === '') fail('bad_input', 'run_report needs "report" (an id or name from list_reports) or "definition".', 'Call list_reports for the ids and names.');
       else { try { const r = runReport(s.db, ids, String(a.report ?? ''), { prefs, weeks: countArg(a.weeks, 'weeks', { min: 1 }) }); report = r.report; rname = r.entry.name; } catch (e) { fail('bad_input', (e as Error).message, 'Use an id or name from list_reports.'); } }
       // a report that reads the project baseline says when a project in it has none in the file (its baseline columns are then empty, Late Activities fall to negative float)
       // (with several projects in the report it says whose rows: a project that has its baseline shows it; a project with no activity has no row to say it of)

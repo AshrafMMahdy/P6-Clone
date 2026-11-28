@@ -560,7 +560,7 @@ test('the server runs every tool when the folder it was started in is deleted (w
     const np = (await tool('new_project', { currency: 'USD', id: 'P', start: '2026-03-02' })).d;
     const H = { handle: np.handle, owner_key: np.owner_key };
     assert.equal((await tool('edit', { ...H, operations: [{ op: 'add_activity', id: 'A', name: 'a', duration_days: 3 }, { op: 'add_activity', id: 'B', name: 'b', duration_days: 4 }, { op: 'add_relationship', pred: 'A', succ: 'B' }] })).err, false);
-    for (const [name, a] of [['schedule', {}], ['monte_carlo', { iterations: 50, default_estimates: { min_pct: 90, max_pct: 125 } }], ['review', {}], ['export_pdf', { path: join(tmp, 'r.pdf') }], ['export_excel', { path: join(tmp, 'r.xlsx') }], ['run_report', { path: join(tmp, 'rep.pdf') }], ['save', { path: join(tmp, 'p.xer') }]] as const) {
+    for (const [name, a] of [['schedule', {}], ['monte_carlo', { iterations: 50, default_estimates: { min_pct: 90, max_pct: 125 } }], ['review', {}], ['export_pdf', { path: join(tmp, 'r.pdf') }], ['export_excel', { path: join(tmp, 'r.xlsx') }], ['run_report', { report: 'Schedule Report (by WBS)', path: join(tmp, 'rep.pdf') }], ['save', { path: join(tmp, 'p.xer') }]] as const) {
       const r = await tool(name, { ...H, ...a });
       assert.equal(r.err, false, `${name}: ${JSON.stringify(r.d).slice(0, 300)}`);
     }
