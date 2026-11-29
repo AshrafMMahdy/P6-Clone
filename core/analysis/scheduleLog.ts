@@ -131,15 +131,6 @@ export function scheduleNotes(res: Pick<ScheduleResult, 'findings'>, noDataDate 
   return out;
 }
 
-/** compute_schedule has no log: its notes carry the schedule log's sentences in full, each once, then what the run left out or replaced. */
-export function computeNotes(db: Db, pid: string, res: Pick<ScheduleResult, 'findings' | 'broken'>): string[] {
-  const out: string[] = [];
-  for (const f of res.findings) if (f.code === 'OUT_OF_SEQUENCE' || f.code === 'ACTUAL_AFTER_DD' || f.code === 'NEGATIVE_FLOAT') out.push(f.message);
-  const ex = extraLogSections(db, [pid], 0, res.broken);
-  for (const s of ex.exceptions) if (s.code === 'CONSTRAINT_UNMET' || s.code === 'RELATIONSHIP_UNMET') for (const a of s.activities) out.push(a.detail ?? '');
-  return [...out, ...scheduleNotes(res, false, false)];
-}
-
 /** One note per Activity ID that two or more TASK rows of these projects carry (the scheduler and the counts take it once). `did`: what was done once ("scheduled", "counted"); at most LISTED sentences, then the cut. */
 export function duplicateRowNotes(db: Db, projIds: string[], did: string): string[] {
   const seen = new Map<string, Row>(), dup = new Map<string, string>();

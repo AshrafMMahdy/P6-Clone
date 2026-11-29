@@ -140,6 +140,9 @@ export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Rec
   lob_edit: { create: { impl: 'lob_create' }, apply_takt: { impl: 'lob_takt', fixed: { apply: true } } },
 };
 
+/** The arguments that say where an analysis's result files go (said once in the server's instructions). */
+const RESULT_ARGS = ['export', 'export_name'];
+
 export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => boolean) {
   const engine = new Map(engineList.map((t) => [t.name, t]));
   const specFor = new Map(SPECS.map((s) => [s.name, s]));
@@ -167,6 +170,9 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
       if (def.description && def.description !== props[agent].description) props[agent].description = `${props[agent].description ?? ''}${from.has(agent) ? ` · ${where}: ${def.description}` : ''}`;
       from.set(agent, [...(from.get(agent) ?? []), where]);
     }
+    // export / export_name on a tool whose parts do not all write result files: they apply to the calls that do (a caller such as the platform
+    // names the folder of every call of an analysis tool; the parts without result files have nothing to put there)
+    for (const k of RESULT_ARGS) if (props[k] && s.parts.some((p) => !allowed(engine, p).has(k))) props[k] = { ...props[k], description: `${props[k].description ?? ''} (only for the calls that write result files: ${s.parts.filter((p) => allowed(engine, p).has(k)).map((p) => (s.selector ? `${s.selector.key} ${p.value}` : p.label)).join(', ')})` };
     for (const x of s.sections ?? []) props[x.key] = { type: x.key === 'dictionaries' ? ['boolean', 'object'] : 'object', description: x.label };
     Object.assign(props, s.extra ?? {});
     if (s.selector) props[s.selector.key] = { type: 'string', enum: s.parts.map((p) => p.value!), description: `${s.selector.text}: ${s.parts.map((p) => `${p.value} — ${p.label}`).join('; ')}.` };
@@ -199,7 +205,7 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     for (const [k, v] of Object.entries(a)) {
       if (ok.has(k)) args[ok.get(k)!] = v;
       else if (['handle', 'caller', 'async', 'owner_key'].includes(k)) args[k] = v;
-      else if (!own.has(k)) unused.push(k);
+      else if (!own.has(k) && !(RESULT_ARGS.includes(k) && s.parts.some((p) => allowed(engine, p).has(k)))) unused.push(k);
     }
     // (lob_view's forecast: {window_days} is lob_forecast's own argument)
     if (part.impl === 'lob_forecast' && a.forecast && typeof a.forecast === 'object') Object.assign(args, a.forecast);

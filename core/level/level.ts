@@ -103,7 +103,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
 
   // the limit of each resource (units per hour) on each day; a resource with no limit set cannot be overallocated, so it is not leveled (it is listed)
   const rsrcs = new Map(rows(db, 'RSRC').map((r) => [r.rsrc_id, r]));
-  const cap = resourceLimits(db); // the one predicate for "has a limit" (resource_histogram and schedule_index use it too)
+  const cap = resourceLimits(db); // the one predicate for "has a limit" (resource_histogram uses it too)
   const limitAt = limitsOverTime(db, cap);
   const leveled = (id: string) => (opts.rsrcIds ? opts.rsrcIds.includes(id) : (opts.allResources ?? stored.allResources) || rsrcs.get(id)?.level_flag === 'Y') && cap.has(id);
   const assigns = new Map<string, Row[]>();

@@ -27,7 +27,7 @@ const STATUS: Record<string, string> = { TK_NotStart: 'not started', TK_Active: 
 const RSRC_TYPE: Record<string, string> = { RT_Labor: 'labor', RT_Equip: 'nonlabor', RT_Mat: 'material' };
 const TYPE: Record<string, string> = { TT_Task: 'task', TT_Rsrc: 'resource dependent', TT_Mile: 'start milestone', TT_FinMile: 'finish milestone', TT_LOE: 'level of effort', TT_WBS: 'WBS summary' };
 
-/** An export inside this server asks a lookup for EVERY item (schedule_health's examples, earned_value's activities): a key no caller
+/** An export inside this server asks a lookup for EVERY item (earned_value's activities): a key no caller
  *  can send, so an argument an outside agent passes is never one that changes what is listed (item 26, the list rule). */
 export const WHOLE = Symbol('every item, for an export');
 

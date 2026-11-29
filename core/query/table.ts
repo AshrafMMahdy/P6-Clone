@@ -1,4 +1,4 @@
-// Every activity's computed fields in one compact table (MCP activity_table and compute_schedule): a column list
+// Every activity's computed fields in one compact table (MCP activity_table): a column list
 // and one array per activity, paged by offset / limit with no cap on the page size.
 import { rows, type Db, type Row } from '../db.ts';
 import { parseP6Date } from '../dates.ts';

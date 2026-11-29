@@ -55,7 +55,7 @@ export function reviewSchedule(db: Db, opts: { hoursPerDay?: number; projIds?: s
   add('leads', 'Leads (negative lags)', P.filter((r) => Number(r.lag_hr_cnt) < 0).length, P.length, null, 0, 'none', '');
   add('lags', 'Positive lags', P.filter((r) => Number(r.lag_hr_cnt) > 0).length, P.length, 5, null, 'at most 5% of relationships', '');
   add('rel_types', 'Relationships other than finish-to-start', P.filter((r) => r.pred_type !== 'PR_FS').length, P.length, 10, null, 'at most 10%', '');
-  const hard = live.filter((t) => constraintsOf(t).some((c) => DCMA_HARD.has(c))); // the DCMA set, the one definition (schedule_health counts the same)
+  const hard = live.filter((t) => constraintsOf(t).some((c) => DCMA_HARD.has(c))); // the DCMA set, the one definition
   add('hard_constraints', 'Hard constraints (Start On, Start On or Before, Finish On, Finish On or Before, Mandatory Start, Mandatory Finish)', hard, live.length, null, 5, 'at most 5%', '');
   add('high_float', 'High total float (over 44 working days)', live.filter((t) => Number(t.total_float_hr_cnt) / dh.task(t) > 44), live.length, 5, null, 'at most 5%', '');
   add('negative_float', 'Negative total float', live.filter((t) => t.total_float_hr_cnt !== '' && Number(t.total_float_hr_cnt) < 0), live.length, null, 0, 'none', '');

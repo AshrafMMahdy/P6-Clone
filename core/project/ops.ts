@@ -28,8 +28,8 @@ import {
 export type Op = Record<string, unknown> & { op: string };
 export interface OpsResult { ok: boolean; applied: number; results: unknown[]; warnings?: string[]; error?: { index: number; op: unknown; message: string } }
 /** calendarDays: days on each activity's own calendar (units.ts; MCP and CLI), else at hoursPerDay (the desktop app).
- *  allowLoops: relationships that close a loop are added (compute_schedule breaks or reports them), else the edit is
- *  refused at the one that closed it. */
+ *  allowLoops: relationships that close a loop are added (the tests build the looped schedules the loop checks are run on), else the
+ *  edit is refused at the one that closed it. */
 export interface OpsOptions { hoursPerDay?: number; calendarDays?: boolean; allowLoops?: boolean }
 interface Batch { calDays: boolean; at?: number; added: { pred: string; succ: string; at: number }[]; notUsed?: Set<string> }
 

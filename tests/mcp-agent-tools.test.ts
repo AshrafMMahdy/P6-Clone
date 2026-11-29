@@ -120,6 +120,14 @@ test('usage, evaluate, compare, report and server_status route to the implementa
   const sc = [{ name: 'longer', overrides: ov }];
   assert.deepEqual(core((await agent('evaluate', { handle: h, scenarios: sc })).d), core((await engine('evaluate_batch', { handle: h, scenarios: sc })).d));
   assert.deepEqual(core((await agent('report', { handle: h })).d), core((await engine('list_reports', { handle: h })).d));
+  // export (a caller such as the platform names the folder of every call of an analysis tool) applies to the calls that write result files:
+  // usage {of: resources, period: none} writes none and says nothing of it; check_schedule {standard: import} writes its findings there
+  const rs = await agent('usage', { handle: h, of: 'resources', period: 'none', export: 'mine/a' });
+  assert.equal(rs.d.exported, undefined);
+  assert.ok(!(rs.d.notes ?? []).some((n: string) => /export/.test(n)), JSON.stringify(rs.d.notes));
+  const imp = await agent('check_schedule', { handle: h, standard: 'import', export: 'mine/b' });
+  assert.match(imp.d.exported.folder, /mine[\\/]b$/);
+  assert.ok(imp.d.exported.files.some((f: { path: string }) => /validate-findings\.csv$/.test(f.path)));
   const st = await agent('server_status', {});
   assert.ok(st.d.open.find((o: { handle: string }) => o.handle === h).projects.length >= 1, 'server_status names each handle\'s projects, as list_open did');
 });

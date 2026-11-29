@@ -1,4 +1,4 @@
-// The place the benchmark-derived analyses are registered (schedule_index, decm, planning_horizon, change_tracking, baseline_variance: each its own core file under core/analysis/, built by its own package).
+// The place the benchmark-derived analyses are registered (decm, change_tracking, baseline_variance: each its own core file under core/analysis/, built by its own package).
 // The wiring is done ONCE: this file's list is spread into the server's tools (server.ts), its runner is called after the analysis runner (server.ts), its names join the analysis group, the offload set and the
 // result-file set (server.ts, export.ts), and the files and handles a tool reads are named from here (server.ts FILES, compute.ts). A tool is added by ONE entry in FORENSIC_REGISTRY below and its core file:
 // nothing else changes. tests/analysis-forensic.test.ts proves the wiring with a throwaway entry.

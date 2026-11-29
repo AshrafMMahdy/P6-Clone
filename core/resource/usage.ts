@@ -140,7 +140,7 @@ export function spreadUsage(db: Db, projIds: string[], opts: { start: number; en
 }
 
 /** The resources that have a limit set (Max Units/Time above 0, on the resource or on a price row of it): the ONE predicate for "has no limit". A resource with no limit set is not judged for over-allocation by
- *  resource_histogram, schedule_index and level_resources alike. The limit of each, in units per hour (the latest price row that has one wins over the resource's own). */
+ *  resource_histogram and level_resources alike. The limit of each, in units per hour (the latest price row that has one wins over the resource's own). */
 export function resourceLimits(db: Db): Map<string, number> {
   const cap = new Map<string, number>();
   const rates = new Map<string, Row[]>();
@@ -157,7 +157,7 @@ export function resourceLimits(db: Db): Map<string, number> {
 }
 
 /** Of the given resources (internal ids), the ones that are not judged for over-allocation, each with its reason: a Material resource (a quantity, not a crew), and a Labor / Nonlabor resource whose Max Units/Time is 0 or blank.
- *  The ONE predicate for the three tools (resource_histogram, schedule_index, level_resources); the lists are Resource IDs, sorted. */
+ *  The ONE predicate for the two tools (resource_histogram, level_resources); the lists are Resource IDs, sorted. */
 export function notJudged(db: Db, ids: Iterable<string>): { material: string[]; noLimit: string[] } {
   const limits = resourceLimits(db), R = indexBy(rows(db, 'RSRC'), 'rsrc_id');
   const material: string[] = [], noLimit: string[] = [];

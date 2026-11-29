@@ -452,10 +452,11 @@ test('registration, end to end through the server: listed read-only, run on a pr
   assert.equal((await call('forensic_probe', { handle: h.handle, export: '/etc/forensic' })).err, true);
 });
 
-test('the five benchmark tools have a measured memory entry (workset.ts WORK): each reserves per x the project\'s bytes before it runs', async () => {
+test('the three benchmark tools have a measured memory entry (workset.ts WORK): each reserves per x the project\'s bytes before it runs', async () => {
   const { workNeed, WORK } = await import('../mcp/workset.ts');
   const s = { db: { tables: { TASK: { rows: [] }, PROJECT: { rows: [] } } }, bytes: 20 * 1048576 } as never;
-  const per: Record<string, number> = { schedule_index: 1.7, planning_horizon: 1.2, decm: 2.8, change_tracking: 2.3, baseline_variance: 2.1 };
+  const per: Record<string, number> = { decm: 2.8, change_tracking: 2.3, baseline_variance: 2.1 };
+  for (const gone of ['schedule_index', 'planning_horizon']) assert.equal(WORK[gone], undefined, `${gone} is removed, and its entry with it`);
   for (const [tool, p] of Object.entries(per)) {
     assert.equal(WORK[tool].per, p, tool);
     const need = workNeed(tool, {}, s, () => Infinity)!;

@@ -52,7 +52,7 @@ const USAGE = `p6clone <command> [options]
            add_holidays, add_wbs, add_activity, update_activity, delete_activity, dissolve_activity,
            add_relationship, update_relationship, delete_relationship, add_resource, assign_resource,
            unassign_resource. See README.
-  query    <file.xer> summary|find|activity <ID>|wbs [code]|critical|health|resources [ID] [filters] [--json]
+  query    <file.xer> summary|find|activity <ID>|wbs [code]|critical|resources [ID] [filters] [--json]
            find filters: --text --status not_started|in_progress|completed --critical --not-critical --wbs
                          --resource --starts-after --starts-before --finishes-after --finishes-before
                          --code "[TYPE=]value" --max-float --min-float --milestones --sort start|finish|total_float|duration --limit N
@@ -310,8 +310,8 @@ async function main(): Promise<number> {
     case 'query': {
       const { db } = load(positional[0]);
       const what = positional[1] ?? 'summary';
-      const tool = ({ trace: 'trace_logic', ev: 'earned_value', projects: 'list_projects', summary: 'project_summary', find: 'find_activities', activity: 'get_activity', wbs: 'list_wbs', critical: 'critical_path', health: 'schedule_health', resources: 'resource_summary' } as Record<string, string>)[what];
-      if (!tool) throw new Error(`unknown query "${what}" (projects, trace, ev, summary, find, activity, wbs, critical, health, resources)`);
+      const tool = ({ trace: 'trace_logic', ev: 'earned_value', projects: 'list_projects', summary: 'project_summary', find: 'find_activities', activity: 'get_activity', wbs: 'list_wbs', critical: 'critical_path', resources: 'resource_summary' } as Record<string, string>)[what];
+      if (!tool) throw new Error(`unknown query "${what}" (projects, trace, ev, summary, find, activity, wbs, critical, resources)`);
       const n = (k: string) => (opt(k) != null ? Number(opt(k)) : undefined);
       const qargs: Record<string, unknown> = what === 'projects' ? { text: positional[2] ?? opt('text') }
         : what === 'trace' ? { activity_id: positional[2], predecessors: n('preds'), successors: n('succs'), driving_only: flag('driving') || undefined }
