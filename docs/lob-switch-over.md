@@ -1,5 +1,7 @@
 # LOB switch-over: the platform's LOB tools to the clone's MCP tools
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 The White Hat IQ platform plans Line of Balance with its own chain of tools (origin/33-chat-only,
 `03 Shared Platform Agents/app/server/tools/scheduler.ts`, engine `shared/schedule-core/lob.ts`). The clone now does
 LOB in its MCP server (`mcp/lob.ts`), on its own scheduler, inside the same file as the CPM projects. This page maps

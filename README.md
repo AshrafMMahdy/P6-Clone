@@ -76,8 +76,8 @@ Automation flags: `npm start -- --import "path\file.xer"` opens the Import wizar
   outside elements; a recurring exception one of whose days was edited (its other days stay, as day ranges).
 - **Timesheets** window (periods, entry, submit/approve/reject) and **Tools > Apply Actuals**; **Risks** window (register, probability/impact matrix, Monte Carlo schedule risk analysis); **Enterprise > Project Portfolios**.
 - **Resource curves**: an assignment's curve (Resources tab, Curve column) shapes how its units are spread in usage profiles and spreadsheets.
-- **AI assistant** (optional, off by default): Edit > AI Assistant Settings: provider (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama or any OpenAI-compatible server), URL, model, API key, plus optional extra request parameters as JSON (temperature, top_p, max_tokens, ...). The key is encrypted with Windows' protection and kept by the app's background process (never in the project database). When enabled, a softly glowing strip stays on the right edge; clicking it (or Ctrl+Shift+A) opens the chat beside it and the window makes room, so nothing is covered. The panel opens by itself the first time; after that only with "Open on startup" ticked in its header. The message box grows with the text up to 10 lines and then scrolls; the send button is the arrow inside it (Enter also sends); the assistant reads the open project through lookups (summary, activity search, activity details, WBS, critical path, schedule health, resources), so it works on very large programmes, and activity IDs in its answers jump to the activity. It also teaches: ask how to do something and it gives the steps with this app's real menu paths and explains the P6 idea behind them. With "Let the assistant operate the app" on (the default), ask it to do the task and you watch it happen: a labelled cursor moves to each control, menus open on screen with the item highlighted, fields are typed in, and edits use the same operations as the headless CLI. Every change is one undoable step (Ctrl+Z) and deletions ask first. It can also plan from scratch: in an empty app ask for, say, "a schedule for a five-story office building" and it creates the project, the WBS, activities with durations and logic and a calendar, schedules it, checks it, and lists its assumptions (a real run built 95 activities and 137 relationships in about 4 minutes). Before planning it looks through the other projects in the database (list_projects, and any lookup can read a project by ID) to learn how similar work was structured; if one is close, it may copy it (copy_project) and adapt it instead of starting fresh. Copying is its choice, never required, and the past project is never changed. Deletions inside a project the assistant itself created skip the confirmation; anywhere else they still ask. Project data goes to the provider you choose; use a local server to keep it on your computer.
-- **What the assistant can do** (with "Let the assistant operate the app" on), each step visible on screen: menus and dialog buttons (`ui_menu`, `ui_click`, `ui_type`, `ui_screen`), select activities, edit the project with the operations below (`edit_project`, one undoable step), read any project in the database (`list_projects`; every lookup takes a project ID), plan a new schedule or copy and adapt a past one, set up printing (`set_print_options`, then Print Preview / Print / Save as PDF for you to press), export or import Excel, and work with reports (`list_reports`, `open_report` shows and reads one, `create_report` plays the Report Wizard step by step, `run_report_dialog` opens Run Report with the output chosen). Lookups: project summary, activity search and details, WBS, critical path, schedule health, resources, earned value. The panel is the White Hat IQ Scheduler Agent running inside the app: its conversations, memory and context are the agent's own (the `Agent` folder of the app's data folder); with the agent off or not installed the panel says so and why.
+- **AI assistant** (optional, off by default): Edit > AI Assistant Settings: provider (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama or any OpenAI-compatible server), URL, model, API key, plus optional extra request parameters as JSON (temperature, top_p, max_tokens, ...). The key is encrypted with Windows' protection and kept by the app's background process (never in the project database). When enabled, a softly glowing strip stays on the right edge; clicking it (or Ctrl+Shift+A) opens the chat beside it and the window makes room, so nothing is covered. The panel opens by itself the first time; after that only with "Open on startup" ticked in its header. The message box grows with the text up to 10 lines and then scrolls; the send button is the arrow inside it (Enter also sends); the assistant reads the open project through lookups (summary, activity search, activity details, WBS, critical path, schedule health, resources), so it works on very large programmes, and activity IDs in its answers jump to the activity. It also teaches: ask how to do something and it gives the steps with this app's real menu paths and explains the P6 idea behind them. With "Let the assistant operate the app" on (the default), ask it to do the task and you watch it happen: a labelled cursor moves to each control, menus open on screen with the item highlighted, fields are typed in, and edits use the same operations as the headless CLI. Every change is one undoable step (Ctrl+Z) and deletions ask first. It can also plan from scratch: in an empty app ask for, say, "a schedule for a five-story office building" and it creates the project, the WBS, activities with durations and logic and a calendar, schedules it, checks it, and lists its assumptions (a real run built 95 activities and 137 relationships in about 4 minutes). Before planning it looks through the other projects in the database (project_summary with projects, and any lookup can read a project by ID) to learn how similar work was structured; if one is close, it may copy it (copy_project) and adapt it instead of starting fresh. Copying is its choice, never required, and the past project is never changed. Deletions inside a project the assistant itself created skip the confirmation; anywhere else they still ask. Project data goes to the provider you choose; use a local server to keep it on your computer.
+- **What the assistant can do** (with "Let the assistant operate the app" on), each step visible on screen: menus and dialog buttons (`ui_menu`, `ui_click`, `ui_type`, `ui_screen`), select activities, edit the project with the operations below (`edit_project`, one undoable step), read any project in the database (`project_summary {projects}`; every lookup takes a project ID), plan a new schedule or copy and adapt a past one, set up printing (`set_print_options`, then Print Preview / Print / Save as PDF for you to press), export or import Excel, and work with reports (`report`: `list`, `open` shows and reads one, `create` plays the Report Wizard step by step, `run` opens Run Report with the output chosen). Lookups, in the engine's vocabulary: `project_summary` (with the projects, WBS and dictionaries), `get_activity` (with its trace), `activity_table` (with the engine's filters, `critical: true` the critical path), `usage` at the data date (earned value, the resources' assignments). The panel is the White Hat IQ Scheduler Agent running inside the app: its conversations, memory and context are the agent's own (the `Agent` folder of the app's data folder); with the agent off or not installed the panel says so and why.
 - **File > Export**: XER (choose P6 version 5.0 … 24.12) or P6 XML. After writing, the clone re-reads the file and validates it.
 
 ## Headless P6 for your agent: CLI and MCP server
@@ -96,7 +96,7 @@ Both run on Node 24 directly. For older Node (18+), or to copy into a sandbox wi
 node scripts/build-cli.mjs
 ```
 
-That writes `dist-cli/p6clone.cjs` and `dist-cli/p6clone-mcp.cjs` (under 1 MB each, no dependencies), plus `dist-cli/models/` and `dist-cli/ort/` (the schedule reasoner's model and its 14 MB WebAssembly runtime with its licences, for `optimize_schedule`; copy them along, or the tool says the model is missing, and `server_status` shows `reasoner.loaded`). The release smoke runs every analysis tool on a bundle folder: `node scripts/release-smoke.mjs dist-cli`.
+That writes `dist-cli/p6clone.cjs` and `dist-cli/p6clone-mcp.cjs` (under 1 MB each, no dependencies), plus `dist-cli/models/` and `dist-cli/ort/` (the schedule reasoner's model and its 14 MB WebAssembly runtime with its licences, for the desktop app's optimiser; copy them along, or the tool says the model is missing, and `server_status` shows `reasoner.loaded`). The release smoke runs every analysis tool on a bundle folder: `node scripts/release-smoke.mjs dist-cli`.
 
 ### CLI
 
@@ -135,16 +135,16 @@ node cli/p6clone.ts review tower.xer --json
 code (or `A.B` path), resources by resource ID, calendars by name, projects by project ID (only needed when the file has
 several). An activity read from Microsoft Project XML or MPX keeps its task UID (`source_uid` in lookups; not written to
 XER or P6 XML, and kept when saved back to Microsoft Project) and can be named `uid:<UID>` wherever an activity is.
-A WBS element can be named `wbs_id:<id>` (the `wbs_id` that `add_wbs` returns and `list_wbs` shows) wherever a WBS is;
+A WBS element can be named `wbs_id:<id>` (the `wbs_id` that `add_wbs` returns and `project_summary {wbs}` shows) wherever a WBS is;
 `project` can then be left out. Durations, remaining durations and lags are in days of the activity's own calendar (its
 hours per day; lags: the relationship-lag calendar, by default the predecessor's), else `--hours-per-day` (default 8);
 `*_hours` fields take hours. Dates are `YYYY-MM-DD` or `YYYY-MM-DD HH:MM`.
 
 Every day value the CLI and the MCP server give back uses the same rule (P6's "use assigned calendar to specify the
 number of work hours for each time period"), so 5 days on a 10-hour calendar reads back as 5: per activity's calendar
-are `orig_days`, `rem_days`, `total_float_days`, `free_float_days` (`get_activity`, `find_activities`,
-`critical_path`, `trace_logic`, `schedule_health`), the long-duration and high-float thresholds of `review`, the
-duration and float columns of reports, `print` / `export_pdf` and `export_excel` / `import_excel`, and `compare`'s
+are `orig_days`, `rem_days`, `total_float_days`, `free_float_days` (`get_activity` and its `trace`,
+`activity_table`), the long-duration and high-float thresholds of `check_schedule {standard: lint}` and the CLI's `review`, the
+duration and float columns of reports, `print` / `save {format: pdf}` and `save {format: xlsx}` / `import_file {kind: spreadsheet}`, and `compare`'s
 `original_duration`, `remaining_duration` and `total_float`; on the relationship-lag calendar are `lag_days`,
 `rel_free_float_days`, links' `free_float_days`, and the lag / relationship free float columns. `project_summary`
 says so in `days_are`; `hours_per_day_used_for_days` is the hours per day used where a calendar has none, and still
@@ -186,7 +186,7 @@ its lookups all count every day at the hours per day of Edit > User Preferences.
 | `update_baseline` | `baseline, new_name?, name?`: renames a baseline (its Project ID and root WBS code; `name`: its project name, the root WBS name). Its own activities, WBS elements, project code types and notebooks are renamed with `update_activity` / `update_wbs` / `update_code_type` / `update_code_value` / `set_notebook` and `in_baseline: true`, `project` = the baseline (renames only: any other field is refused) |
 | `build_baseline` | `project?, name?, assign_as?` (default `project`), `activities: [{activity, start?, finish?, duration_days?, cost?}]`: a baseline copy whose listed activities carry the given baseline values. XER keeps baselines the way P6 does: a PROJECT row whose `orig_proj_id` names its project, and the project's `sum_base_proj_id` |
 | `add_eps`/`update_eps`/`delete_eps`, `add_obs`/…, `add_role`/… | `id` (OBS: `name`), `name?, parent?, new_id?` (OBS: `new_name?`, `description?`, `""` clears it); `set_project eps` files a project under an EPS node |
-| `update_pobs` | `pobs_id` or `name`, `new_name?`, `description?`, `manager?` (`""` clears either): a performing organisation (POBS: `pobs_name`, `pobs_descr`, `pobs_manager`), which `update_obs` does not reach; the root row can be renamed, never loses its place. `list_dictionaries {only: "pobs"}` lists the rows; `clear_descriptions` blanks every `pobs_descr` |
+| `update_pobs` | `pobs_id` or `name`, `new_name?`, `description?`, `manager?` (`""` clears either): a performing organisation (POBS: `pobs_name`, `pobs_descr`, `pobs_manager`), which `update_obs` does not reach; the root row can be renamed, never loses its place. `project_summary {dictionaries: {only: "pobs"}}` lists the rows; `clear_descriptions` blanks every `pobs_descr` |
 | `replace_text` | `pairs: [{find, replace}], case_insensitive?` (default false): one pass over every text field of every table (all projects, baselines and dictionaries: names, short names and IDs, descriptions, notes and HTML notebooks - the text between the tags only - UDF text, steps, expenses, issues, e-mail addresses, authors) and the header's user, user name and database. Never an internal ID or reference, GUID, date, number, flag or P6 code. A term matches whole words, whatever its length ("Mall" is not in "Small", "Park" not in "Parking", "TGS" not in "SETTINGS"); `anywhere: true` matches inside words too; Chinese, Japanese and Thai terms always anywhere. HTML memos are matched on their decoded text (`&amp;`, `&nbsp;`, `&#1575;`: never inside an entity). Kept XML leaves (`_xml_*`) are renamed only when their tag is a name, description or note. Arabic and Hebrew short terms are also found with the prefixes those scripts attach (Arabic و/ف, ب/ك/ل, ال, لل: والأمل, بالأمل, للأمل; Hebrew ו ה ב ל מ ש כ), the prefix staying and each such match listed in the answer (`prefixed_matches`: the word and the field - a prefix letter can belong to another word, as Hebrew שרון for רון); a term given with the article (الأمل, הבית) is matched without it too. Arabic spellings are one for matching, whatever `case_insensitive` says: the alef forms (أ إ آ ٱ = ا), ة = ه, ى = ي, Persian ک ی = ك ي; tatweel and vowel marks are ignored (أحمد = احمد = أَحْمَد, مكتبة = مكتبه); the text around a match keeps its own letters. `case_insensitive` is Unicode case folding. The longest of overlapping terms wins; replacements are not searched again; refused (nothing changed) when two IDs would become the same. Answers per pair the count and `where` (`table.field: n`) |
 | `update_calendar` | `name, new_name?, work_week?, holidays?, work_exceptions?, remove_exceptions?` |
 
@@ -245,17 +245,17 @@ Endpoint `POST http://127.0.0.1:8765/mcp` (`GET /health` for liveness). Limits c
 `P6CLONE_MAX_HANDLES` (8), `P6CLONE_MEM_BUDGET_MB` (3072), `P6CLONE_IDLE_MINUTES` (30), `P6CLONE_MEM_FACTOR` (3: memory reserved per byte of file before it is read, with room for the reader's peak; once a file of 4 MB or more is read, `projects_mb` is what it really holds, about 2x). Give Node a heap above the budget.
 Everything a call holds counts in the budget before it starts (`mcp/workset.ts`, measured): reading a file (its peak:
 about 6x an XER (read a chunk at a time), 6.5x a P6 XML and 12.5x an MSPDI (each read element by element)), and each heavy tool's working set beside its project (`schedule`,
-`monte_carlo` (plus 12 bytes per activity per iteration), `lint`, `dcma_14`, `check_schedule`, `float_paths`,
-`crash_schedule`, `level_resources`, `export_excel`, `export_pdf`, `run_report`, `save`, the update files of `compare`
-and `windows_analysis`, ...). Idle projects are moved out to make room; a call that still cannot fit is refused before
+`monte_carlo` (plus 12 bytes per activity per iteration), `check_schedule` (every standard), `float_paths`,
+`level_resources`, `save` (every format), `report`, the update files of `compare`, and the desktop app's crash and windows
+analyses, ...). Idle projects are moved out to make room; a call that still cannot fit is refused before
 it starts (`memory_budget`), naming what it needs, what is free, what holds the rest, and what would fit (for Monte
 Carlo: how many iterations); it asks to retry only when other calls are running. There is no size limit: these are the
 only checks. XER, P6 XML and MSPDI are written to the file as they are made. An answer longer than 131,072
 characters (the White Hat IQ platform's own rule) is cut by structure (lists to their first items with a count of the
 rest, long text clipped) and written whole to `<tool>-result-<stamp>.json` in the write root (else the system temp
 folder); `result_truncated` names the file. A list in an answer gives its first 25, `<list>_total` and `<list>_note`
-(the file that holds every item). The reading tools (`read_table`, `activity_table`, `find_activities`,
-`critical_path`, `resource_summary`, `list_wbs`, `list_projects`) return what is asked: every row, or a part with
+(the file that holds every item). The reading tools (`read_table`, `activity_table` with or without its filters, `usage {of: resources,
+period: none}`, `project_summary`'s `wbs` and `projects`) return what is asked: every row, or a part with
 `offset` / `limit` (`next_offset` while more remain). A page longer than the rule holds the rows that fit and says so
 (`page_cut`); its `next_offset` continues right after them, so paging on reads every row once.
 
@@ -284,8 +284,8 @@ folder); `result_truncated` names the file. A list in an answer gives its first 
   changes, and are refused (`undo_conflict`) only when someone else's later change touched the same items.
 - At the handle or memory limit the least recently used project is written to a recovery file in
   `<root or the temp folder>/.p6clone-recovery/<pid>-<token>/` (unsaved work included) and comes back by itself on its
-  next call, with a `_notice`. Idle projects go the same way after 30 minutes. Nothing is discarded; `list_open` and
-  `server_status` show where it is.
+  next call, with a `_notice`. Idle projects go the same way after 30 minutes. Nothing is discarded; `server_status`
+  shows where it is.
 - Handles survive a restart and a crash: each project in memory is also written to that folder 2 s after its last
   change (`P6CLONE_CHECKPOINT_MS`) and at exit. The folder holds an owner lock (pid, start token, the process's start
   time: Linux `/proc`, Windows the process's CreationDate through CIM or `wmic`, with a timeout; unknown, the pid alone
@@ -324,51 +324,61 @@ folder); `result_truncated` names the file. A list in an answer gives its first 
 - `save` with `format: mspdi` or `mpx` on a file holding several projects is refused (`bad_input`) unless `project`
   names one; it no longer writes the first project silently.
 
-Tools: `open_file`, `new_project` (`must_finish_by?`), `list_open`, `server_status`, `job_status`, `cancel_job`, `edit`, `schedule`
-(`data_date`, with `project` for one project only; `options` overrides the schedule options for that run;
-`break_loops: true` leaves out the links that close loops and returns them in `broken_links`; `loops` lists each
-loop's activities either way), `activity_table` (every activity's computed dates, floats, critical and driving flags
-and working-day offsets from the data date, as `columns` + `rows`, paged by `offset` / `limit` with no cap),
-`compute_schedule` (no handle, nothing kept: start, calendars, activities with predecessors, constraints, milestones
-and progress, options; answers the `activity_table` rows plus `loops` and `broken_links`),
-`update_progress`, `transfer_progress` (a subcontractor's update onto this project's activities in one call, from a
-`path` or `other_handle`: matched by Activity ID, name, an activity code or UDF, or pairs; several of theirs onto one package
-activity; actual dates, %, remaining, expected finish, suspend / resume, units, assignments, expenses and steps; `dry_run`),
-`import_file` (P6's Import into the open file: `new`, `replace`, `update` = Update Existing Project with per-data-type
-update / keep / skip / remove_missing, `add_into`; dictionaries keep / update / insert / skip; `dry_run`),
-`level_resources` (`within_float`, `over_allocation_pct`, `priority_by` early_start / total_float /
-priority, `resources`, `activity_priority` [IDs placed first], `dry_run: true` = the leveled dates `moved` and
-per-resource `peaks` with nothing committed), `monte_carlo` (P10-P90, histogram, milestone percentiles, criticality,
-sensitivity, risk events from the register or inline `events` [{name, probability, delay_days, activities?}] where no
-activities means a project-level delay, `sampler` ratio_normal {mean, std, min_ratio, max_ratio} (default 1.12, 0.28, clipped to [0.3, 4]) or ratio_empirical
-{ratios, weight, normal?} (with probability weight a ratio bootstrapped from ratios when there are at least 10, else
-the normal: the platform's blended slippage sampler, draw for draw), `re_anchor` (three-point means rescaled to the remaining durations), `deadline` (its probability),
-`working_days` from the data date with sigma marks; seeded, the project is not changed; progress in job_status and as
-notifications/progress for a progressToken, stopped by notifications/cancelled), `evaluate` (a what-if: `overrides`
-edit operations, `options`, `data_date` on a scratch state with no undo entry; finish and its delta, the critical set,
-became / no longer critical and the changed rows), `validate`, `review`, `project_summary`,
-`find_activities`, `get_activity`, `list_wbs`, `critical_path`, `schedule_health`, `resource_summary`, `list_projects`,
-`list_dictionaries` (baselines, codes, UDFs, accounts, calendars, curves, EPS, OBS, roles), `earned_value`,
-`trace_logic`, `undo`, `redo`, `save` (XER 5.0-24.12, P6 XML, Microsoft Project XML `format: mspdi`, or MPX; `project`
-writes one project, and is required for mspdi/mpx when the file holds several), `export_pdf`,
-`export_excel` (P6's spreadsheet export, Oracle's XLSX data map: sheets TASK, TASKPRED, PROJCOST expenses, RSRC,
-TASKRSRC; `sheets` and `columns` {SHEET: [fields]} are P6's Modify Template, with code columns `actv_code_<type id>_id`,
-`rsrc_catg_<id>_id`, `asgnmnt_catg_<id>_id`, `proj_catg_<id>_id`, UDF columns `user_field_<udf id>`, wildcards
-`actv_code_*` / `user_field_*` / `*`; P6's required columns always written; `(*)` titles = calculated; `describe: true`
-lists every column and writes nothing), `import_excel` (activities incl. status, % complete type, secondary constraint,
-codes and UDFs; relationships incl. between projects; expenses; resources added and updated; assignments added and
-updated incl. costs, actuals, dates, durations, role, account, curve, assignment codes, UDFs; dictionary entries the file
-lacks are skipped with a warning; a refused row is skipped and listed in `refused` {sheet, row, op, message}, the rest
-one undo step; `dry_run`), `compare` (`mode: computed`: per activity duration delta, start / finish shift, float
-delta, became / no longer critical), `list_reports`, `run_report`, `create_report`, `close`. Schedule analysis: `check_schedule` (P6 Professional's 14 checks), `dcma_14` (profiles, baseline, status date,
-contract finish, critical path test, CPLI decided by the contract finish with the baseline figure beside it, BEI), `lint`
-(with fixes as edit operations; `thresholds` overrides any band, count or ladder setting per call, and the answer names those it applied), `float_paths` (P6 multiple float paths, near-critical, paths between two activities),
-`progress_curves` (PV, EV, AC, remaining early and late, SPI/CPI per period; Earned Schedule ES, AT, SPI(t), SV(t) in the totals; units cost, hours or duration, the last for a schedule with no costs or resources), `resource_histogram`; `schedule` returns
-the P6 schedule log with `log: true`. Recovery: `evaluate_batch` (many what-ifs, the base scheduled once),
-`crash_schedule` (least-cost cut sets across parallel paths, every step, `apply`), `optimize_schedule` (the embedded
-reasoner; `objective: min_crash_cost` runs crash_schedule). Delay analysis: `windows_analysis` (contemporaneous or
-half-step over handles, files, baselines or progress at a data date) and `tia` (fragnet, `keep`); `compare` takes
-`baseline` to compare with a baseline in the same file and matches renumbered activities by name. Read-only tools carry
+Tools (33, one a job; `tools/list` gives each one's arguments): `open_file`, `new_project` (`must_finish_by?`), `server_status`
+(memory, limits, jobs, and every open handle with its file and its projects), `job_status`, `cancel_job`, `edit` (every
+operation; `set_4d_keys` is an operation sent alone), `schedule` (`data_date`, with `project` for one project only; `options`
+overrides the schedule options for that run; `break_loops: true` leaves out the links that close loops and returns them in
+`broken_links`; `loops` lists each loop's activities either way; `log: true` returns the P6 schedule log; `update_progress: true`
+is P6's Update Progress), `activity_table` (every activity's computed dates, floats, critical and driving flags and
+working-day offsets from the data date, as `columns` + `rows`, paged by `offset` / `limit` with no cap; `names: true` adds the
+name and WBS path; a file from Microsoft Project adds `source_uid`; the filters `text`, `status`, `critical` (on the longest path
+or critical), `wbs`, `resource`, `starts_after` / `starts_before` / `finishes_after` / `finishes_before`, `max_total_float_days` /
+`min_total_float_days`, `milestones_only`, `activity_code` and `sort` give the table of the activities they find; `of:
+assignments` or `codes` gives every resource or activity code assignment instead), `read_table` (any table the file holds,
+raw; without `table`, the list of tables with their columns and row counts), `import_file` (`kind`: `schedule` (the default) is
+P6's Import into the open file: `new`, `replace`, `update` = Update Existing Project with per-data-type update / keep / skip /
+remove_missing, `add_into`; dictionaries keep / update / insert / skip; `spreadsheet` is P6's spreadsheet import: activities
+incl. status, % complete type, secondary constraint, codes and UDFs; relationships incl. between projects; expenses;
+resources added and updated; assignments added and updated incl. costs, actuals, dates, durations, role, account, curve,
+assignment codes, UDFs; dictionary entries the file lacks are skipped with a warning; a refused row is skipped and listed in
+`refused` {sheet, row, op, message}, the rest one undo step; `progress` is a subcontractor's update onto this project's
+activities in one call, from a `path` or `other_handle`: matched by Activity ID, name, an activity code or UDF, or pairs;
+several of theirs onto one package activity; actual dates, %, remaining, expected finish, suspend / resume, units,
+assignments, expenses and steps; `lob` and `4d` below; `dry_run` for each), `level_resources` (`within_float`,
+`over_allocation_pct`, `priority_by` early_start / total_float / priority, `resources`, `activity_priority` [IDs placed
+first], `dry_run: true` = the leveled dates `moved` and per-resource `peaks` with nothing committed), `monte_carlo`
+(P10-P90, histogram, milestone percentiles, criticality, sensitivity, risk events from the register or inline `events`
+[{name, probability, delay_days, activities?}] where no activities means a project-level delay, `sampler` ratio_normal {mean,
+std, min_ratio, max_ratio} (default 1.12, 0.28, clipped to [0.3, 4]) or ratio_empirical {ratios, weight, normal?} (with
+probability weight a ratio bootstrapped from ratios when there are at least 10, else the normal: the platform's blended
+slippage sampler, draw for draw), `re_anchor` (three-point means rescaled to the remaining durations), `deadline` (its
+probability), `working_days` from the data date with sigma marks; seeded, the project is not changed; progress in job_status
+and as notifications/progress for a progressToken, stopped by notifications/cancelled), `evaluate` (a what-if: `overrides`
+edit operations, `options`, `data_date` on a scratch state with no undo entry; finish and its delta, the critical set, became
+/ no longer critical and the changed rows; `scenarios` runs many what-ifs, the base scheduled once), `project_summary`
+(with `projects`: every project in the database; `wbs`: the WBS tree; `dictionaries`: baselines, codes, UDFs, accounts,
+calendars, curves, EPS, OBS, roles), `get_activity` (with `trace`: its logic backwards and forwards, driving links marked),
+`undo`, `redo`, `save` (`format`: XER 5.0-24.12, P6 XML, Microsoft Project XML `mspdi`, or MPX; `project` writes one project,
+and is required for mspdi/mpx when the file holds several; `pdf` prints the schedule as P6 prints the Activities layout;
+`xlsx` is P6's spreadsheet export, Oracle's XLSX data map: sheets TASK, TASKPRED, PROJCOST expenses, RSRC, TASKRSRC;
+`sheets` and `columns` {SHEET: [fields]} are P6's Modify Template, with code columns `actv_code_<type id>_id`,
+`rsrc_catg_<id>_id`, `asgnmnt_catg_<id>_id`, `proj_catg_<id>_id`, UDF columns `user_field_<udf id>`, wildcards `actv_code_*`
+/ `user_field_*` / `*`; P6's required columns always written; `(*)` titles = calculated; `describe: true` lists every column
+and writes nothing; `tactplan` and `4d` below), `report` (`action`: `list`, `run` (data, PDF or Excel), `create`), `close`.
+Schedule analysis: `check_schedule` (`standard`: `p6` (the default) is P6 Professional's 14 checks; `dcma14` the DCMA 14-point
+assessment (profiles, baseline, status date, contract finish, critical path test, CPLI decided by the contract finish with the
+baseline figure beside it, BEI); `decm`; `lint` (with fixes as edit operations; `thresholds` overrides any band, count or
+ladder setting per call, and the answer names those it applied); `import` is what real P6 would do on import, plus saved dates
+P6 would change on F9), `float_paths` (P6 multiple float paths, near-critical, paths between two activities), `usage` (`of`:
+`activities` (the default) or `resources`; `period` `week` (the default) or `month` gives the curves (PV, EV, AC, remaining
+early and late, SPI/CPI per period; Earned Schedule ES, AT, SPI(t), SV(t) in the totals; units cost, hours or duration, the
+last for a schedule with no costs or resources) and the Resource Usage Profile, `none` the totals at the data date (earned
+value per project and WBS; each resource's assignments)), `compare` (`view`: `changes` (the default; `mode: computed` per
+activity duration delta, start / finish shift, float delta, became / no longer critical; `baseline` compares with a baseline
+in the same file and renumbered activities are matched by name), `variance` (planned against as it stands: slip classes,
+delay drivers and chains, responsibility), `tracking` (the changes over a run of updates)). The desktop app's own analyses
+(time impact analysis, windows analysis, crashing, the embedded optimiser, the planning reviewer) are its Tools menu's and
+are not offered to agents. Read-only tools carry
 the `readOnlyHint` annotation. Results come back as JSON (`structuredContent` as well as text).
 
 **4D** (an IFC model linked to the schedule; see `docs/4d-extension-plan.md` and `docs/4d-switch-over.md`): `open_model`
@@ -385,45 +395,44 @@ the 4D video (the user's 2016 project, concrete: 325 of 325 Revit volumes matche
 under Revit's figure); read as it is, with no IFC in between: the reader runs in a process of its own (`nwdWorker.ts`,
 shipped as `ifc/nwdWorker.mjs`), a federated `.nwf`'s models one at a time, the geometry a 64 KB stream at a time
 through a file on disk, and `open_model`'s `source.peak_memory_mb` says what it took; an IFC4 of the model is written,
-an element at a time, only for the `export_4d` targets that deliver one; a mesh that is open (a surface, a
+an element at a time, only for the `save {format: 4d}` targets that deliver one; a mesh that is open (a surface, a
 fitting open at its ends: holes over a thousandth of its surface) gives no derived volume, and `open_model` counts them
 as `meshed_without_volume`; a SYNCHRO project `.sp` (5.1 to 6.5) read without SYNCHRO (`core/bim/synchroModel.ts`) and made
 into IFC4 in the 4D reader's process: its 3D objects drawn from what SYNCHRO keeps for them (meshes, and shapes made in
 SYNCHRO itself, a profile extruded), placed, in the file's own unit and facing outwards (each
-resource drawn in 3D, with its own GUID as GlobalId so `import_4d` of the same file links its tasks to it, and the parts
+resource drawn in 3D, with its own GUID as GlobalId so `import_file {kind: 4d}` of the same file links its tasks to it, and the parts
 of the scene no resource draws, such as a context model), checked against the design IFC a SYNCHRO project was made from
 (Schependomlaan: 3,504 of 3,504 boxes within 2 mm, the volumes within 1%); `length_unit` (mm, cm, m, in, ft): the unit the
 caller says the model's lengths are in, measured from an element of known size, in place of what the file states (none, or
 a wrong one), for any model: the geometry, derived volumes, length labels, 3D view and video, compare and relink, the IFC
-`export_4d` delivers (stated in its copy) and a SYNCHRO project's paths follow it; it is another model in the cache, the
+`save {format: 4d}` delivers (stated in its copy) and a SYNCHRO project's paths follow it; it is another model in the cache, the
 project's model row keeps it, and `open_model`'s `length_unit` says it was the caller's and what the file states; while a model's
 unit is only assumed (its file states none the reader can read), every answer that gives sizes carries `unit_note`, telling the agent
-to measure an element of known size and give `length_unit`; the TimeLiner inside an `.nwf` / `.nwd` comes in through `import_4d`: tasks with planned and
+to measure an element of known size and give `length_unit`; the TimeLiner inside an `.nwf` / `.nwd` comes in through `import_file {kind: 4d}`: tasks with planned and
 actual dates and type, their selection sets and explicit selections resolved to the model's elements (an `.nwf` names
 items by path in the models it lists), and `link: false` lists the tasks for review),
-`list_elements`, `element_info`, `quantities` (per group: totals, and for the asked `kind` the elements quantified and
+`list_elements` (with `guids`: those elements' properties), `quantities` (per group: totals, and for the asked `kind` the elements quantified and
 unquantified; each figure with its kind, unit and source: base quantity and its set, geometry, or property set),
-`link_elements` (built / removed / temporary), `link_by_rules`
-(property, scope and selection-set rules, `dry_run` first), `link_status`, `set_4d_keys`, `export_4d` (Navisworks
-search sets + TimeLiner CSV, SYNCHRO, IFC4 4D in the Bonsai style, links CSV), `import_4d` (IFC 4D, Navisworks search
+`link_elements` (`links`: built / removed / temporary; `rules`: property, scope and selection-set rules, `dry_run` first;
+neither: the link status), the `edit` operation `set_4d_keys`, `save {format: 4d}` (Navisworks
+search sets + TimeLiner CSV, SYNCHRO, IFC4 4D in the Bonsai style, links CSV), `import_file {kind: 4d}` (IFC 4D, Navisworks search
 sets, TimeLiner CSV / xlsx, the TimeLiner inside .nwf / .nwd, SYNCHRO .sp 5.1-6.5, read without those programs: a .sp's
 tasks link to its own objects when that .sp is the model, else to the design model by the "(#id)" SYNCHRO names them
 with; its 3D paths, equipment moved along keyframes during a task, come back in the answer: who follows each in which
 task, each keyframe's share of the task, place and rotation; not animated),
-`simulate_4d` and `compare_4d` (by date, against any saved baseline, with PV / EV by zone), `set_element_status`,
+`simulate_4d` (by date; with `against`, compared with any saved baseline, with PV / EV by zone), `set_element_status`,
 `render_4d` (a viewer page, PNGs or an MP4 / WebM; the page renders on the GPU of whoever opens it, so a GPU-less
 server needs no Chromium: the platform's client render drives its `WHIQ4D_EXPORT` hooks; a model with nothing linked has
 the viewer only, the model as it is with just the view buttons — the platform's preview pane; a `path` ending in `.html`
-names the page itself), `relink_model` (links survive a
-model revision that changes GlobalIds). The links travel with the schedule in `<file>.4d.json`. Optional: `synchro_cloud`
-(Bentley iTwin Schedules API, dormant until `BENTLEY_CLIENT_ID` / `BENTLEY_CLIENT_SECRET` are set) and a Navisworks add-in
+names the page itself), `open_model {relink: true}` (links survive a
+model revision that changes GlobalIds). The links travel with the schedule in `<file>.4d.json`. Optional: a Navisworks add-in
 in `addins/navisworks` (source and build script; needs a Navisworks licence, untested without one).
 Server settings for 4D: `P6CLONE_CHROMIUM` (a Chromium or Chrome for `render_4d` images and video on the server; a
 tool argument never names a program), `P6CLONE_FFMPEG` (turns a WebM recording into MP4), `P6CLONE_MODEL_CACHE`
 (the parsed-model cache, default the OS temp folder; a cached model not used for more than 24 hours is deleted, checked
 at most once an hour, with no size limit: the owner's own choice, 2026-11-11, for aggressive cleaning). Models count in the memory budget, estimated before a model is read (the index, and one geometry run) and
 refused in words naming what it needs and the budget. The index streams and is compact (a 2.5 million element model
-in about 0.5 GB); linking, rules, keys and every `export_4d` package need only the index (the tagged IFC is streamed
+in about 0.5 GB); linking, rules, keys and every `save {format: 4d}` package need only the index (the tagged IFC is streamed
 from the model file), so a model too big to mesh still links and exports in full. Meshing runs chunk by chunk in its
 own processes: a model bigger than `P6CLONE_GEOM_CHUNK_MB` (300), or than the memory left beside its index, is cut
 into chunks, and each chunk's meshes become display tiles on disk before the next is meshed, so meshing takes what
@@ -436,12 +445,12 @@ process a heap to match (`--max-old-space-size`,
 
 **LOB** (Line of Balance, location-based scheduling; see `docs/superpowers/specs/2026-10-21-lob-design.md` and
 `docs/lob-switch-over.md`): an LOB plan is its own project in the same file as the CPM projects, linked to them either
-way. `lob_create` (a location tree of up to 6 levels from a grid, a tree or a list; tasks with quantities, consumption,
+way. `lob_edit {op: create}` (a location tree of up to 6 levels from a grid, a tree or a list; tasks with quantities, consumption,
 crews and a driver; or `from_cpm`: a CPM project's activities grouped by a location code and a trade code),
-`lob_edit` (crews, rates, durations, quantities, production factors, split / merge at a location, manual starts,
+the other `lob_edit` operations (crews, rates, durations, quantities, production factors, split / merge at a location, manual starts,
 locations, tasks, order, links of all five Vico layers with buffers, takt), `lob_view` (dates, float, critical trades,
-collisions, crews waiting, the flowline as SVG), `lob_takt` (balance check, fit to the takt), `lob_forecast` (from actual
-production, alarms by days to react), `lob_import` (Vico `.dpp`, Tactplan CSVs), `lob_export` (Tactplan CSVs). Each
+collisions, crews waiting, the flowline as SVG; `takt: true` the balance check, fitted to the takt by `lob_edit {op: apply_takt}`; `forecast` from actual
+production, alarms by days to react), `import_file {kind: lob}` (Vico `.dpp`, Tactplan CSVs), `save {format: tactplan}` (Tactplan CSVs). Each
 task holds one value (crew, rate or duration) and every edit lists every value that moved. The plan expands into
 ordinary activities (`<task>-<location>`), relationships, the Location and Trade codes and LOB UDFs; F9 schedules
 everything and continuity (crews never waiting) is written as start-on-or-after constraints, so real P6 schedules the

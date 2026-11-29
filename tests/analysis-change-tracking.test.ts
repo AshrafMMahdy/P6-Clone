@@ -17,7 +17,7 @@ testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8'));
 const src = golden.gaming.change_tracking.data;
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -285,8 +285,8 @@ test('a baseline taken as an update: the project\'s own baseline copy as the ear
 // ------------------------------------------------------------------------------------------------ the tool
 
 test('change_tracking through the server: read-only, mode and updates, refusals, the list rule and the result files on a real pair', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
-  const t = (toolsList() as any[]).find((x) => x.name === 'change_tracking');
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const t = (engineToolsList() as any[]).find((x) => x.name === 'change_tracking');
   assert.ok(t, 'listed');
   assert.deepEqual(t.annotations, { readOnlyHint: true, openWorldHint: false });
   assert.deepEqual(Object.keys(t.inputSchema.properties), ['handle', 'export', 'export_name', 'project', 'mode', 'updates', 'caller', 'async']);
@@ -380,8 +380,8 @@ test('every update, the open project included, is ordered by data date: the open
   assert.equal(s.err, false, JSON.stringify(s.d).slice(0, 300));
   assert.deepEqual(s.d.updates.map((u: any) => [u.data_date.slice(0, 10), u.open_project]), [['2010-10-31', true], ['2010-11-10', false]]);
   // and the descriptions no longer say the open project is the latest (change_tracking, decm; windows_analysis says it is last only when its data date is)
-  const { toolsList } = await import('../mcp/server.ts');
-  const tools = Object.fromEntries((toolsList() as any[]).map((t) => [t.name, t]));
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const tools = Object.fromEntries((engineToolsList() as any[]).map((t) => [t.name, t]));
   for (const n of ['change_tracking', 'decm']) assert.doesNotMatch(tools[n].description + JSON.stringify(tools[n].inputSchema), /(project|handle) is the (LATEST|latest|last) update|this project is the (last|latest)/, n);
   assert.match(tools.windows_analysis.description, /every update, this handle included unless include_current is false, is put in data-date order \(this handle is the last only when its data date is the latest\)/);
   assert.match(tools.change_tracking.description, /every update, this open project included, is put in data-date order \(the open project is the last only when its data date is the latest; the answer's updates lists the order used and marks the open project\)/);
@@ -464,8 +464,8 @@ test('an update takes its own project: {path | handle, project}; the top-level p
   assert.equal(/Update 1|a series/.test(JSON.stringify(noOwn.d.error)), false);
   assert.match(noOwn.d.error.message, /^The as_planned file .* has \d+ projects/);
   // each tool says in its description that a file with several projects needs project and how an update gives it
-  const { toolsList } = await import('../mcp/server.ts');
-  const desc = (t: string) => (toolsList() as { name: string; description: string }[]).find((x) => x.name === t)!.description;
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const desc = (t: string) => (engineToolsList() as { name: string; description: string }[]).find((x) => x.name === t)!.description;
   for (const t of ['windows_analysis', 'change_tracking', 'decm']) assert.match(desc(t), /several projects needs project[^.]*\{path \| handle, project\}/, t);
   assert.match(desc('baseline_variance'), /as_planned: \{handle \| path, project\}[^.]*several projects needs project/);
 });

@@ -1,5 +1,7 @@
 # 4D switch-over: the platform's custom tools to the clone's MCP tools (M5)
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Status: mapping and comparison done 2026-10-21. The platform's custom 4D tools are not retired yet; this is the input for
 that step. Platform code read from White Hat IQ `origin/33-chat-only` (`03 Shared Platform Agents/app/server/tools/bim.ts`,
 `export_4d_video.ts`, `model_history.ts`, `shared/ifc`, `shared/schedule-core/cpm.ts`,

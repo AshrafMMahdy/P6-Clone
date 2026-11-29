@@ -16,7 +16,7 @@ process.env.P6CLONE_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-listed-'));
 setRoots(null, root);
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -141,8 +141,8 @@ test('R1: lists of lint fixes, windows, earned value and the other cut lists sho
 });
 
 test('R5: tools annotated as changing the project only with an option say which option in _meta', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
-  const list = toolsList() as { name: string; annotations: { readOnlyHint: boolean }; _meta?: Record<string, unknown> }[];
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const list = engineToolsList() as { name: string; annotations: { readOnlyHint: boolean }; _meta?: Record<string, unknown> }[];
   const meta = (n: string) => list.find((t) => t.name === n)!._meta?.['whiq/writes_when'];
   assert.deepEqual(meta('float_paths'), ['write']);
   assert.deepEqual(meta('crash_schedule'), ['apply']);
@@ -235,7 +235,7 @@ test('B7: export_default is not an argument a caller can send: an export outside
 });
 
 test('B2 (item 26, the platform\'s rule): an answer too large to return is cut by structure — exported, every note and arguments_not_used kept — with result_truncated naming the file and a hint that names only the tool\'s own arguments', async () => {
-  const { callTool, toolResult, toolsList } = await import('../mcp/server.ts') as any;
+  const { callEngineTool: callTool, toolResult, engineToolsList } = await import('../mcp/server.ts') as any;
   const h = await build('BIG', Array.from({ length: 60 }, (_, i) => ({ op: 'add_activity', id: `A${String(i).padStart(2, '0')}`, name: `A${i}`, duration_days: 2 })));
   const was = config.maxResponseChars;
   try {
@@ -253,7 +253,7 @@ test('B2 (item 26, the platform\'s rule): an answer too large to return is cut b
       assert.ok(t.exported.files.length > 1 && t.exported.folder, 'the result folder and files');
       assert.ok(t.notes.some((n: string) => new RegExp(`^${tool} has no argument "bogus"`).test(n)));
       // the hint names only arguments the tool has
-      const props = Object.keys((toolsList() as any[]).find((x) => x.name === tool).inputSchema.properties);
+      const props = Object.keys((engineToolsList() as any[]).find((x) => x.name === tool).inputSchema.properties);
       for (const named of /asking for less \(its ([\w, ]+)\)/.exec(t.result_truncated.note)?.[1].split(', ') ?? []) assert.ok(props.includes(named), `${tool}: ${named}`);
     }
     // a page of a paging tool larger than the rule: the rows that fit, and next_offset right after them — paging on reads each

@@ -11,7 +11,7 @@ import { testRoots } from './helpers.ts';
 testRoots(); // (the analysis tools' result files go to the run's temporary folder, never into the repository)
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -87,15 +87,18 @@ test('through an XER and back: the plan reopens from its notebook, a sidecar bes
 });
 
 test('P6CLONE_TOOLSETS lists only the groups asked for', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
+  const { toolsList, callTool, toolResult } = await import('../mcp/server.ts');
   const all = toolsList().map((t: { name: string }) => t.name);
-  assert.ok(all.includes('lob_edit') && all.includes('open_model') && all.includes('dcma_14'));
+  assert.ok(all.includes('lob_edit') && all.includes('open_model') && all.includes('check_schedule'));
   process.env.P6CLONE_TOOLSETS = 'core,lob';
   try {
     const some = toolsList().map((t: { name: string }) => t.name);
-    assert.ok(some.includes('lob_edit') && some.includes('edit') && !some.includes('open_model') && !some.includes('dcma_14'));
-    const hidden = await call('dcma_14', { handle: 'x' });
-    assert.equal(hidden.d.error?.code, 'unknown_tool', 'a hidden tool cannot be called either (L-8)');
+    assert.ok(some.includes('lob_edit') && some.includes('edit') && !some.includes('open_model') && !some.includes('check_schedule'));
+    for (const name of ['check_schedule', 'dcma_14']) {
+      const r = await callTool(name, { handle: 'x' });
+      assert.equal((toolResult(r.out, r.isError).structuredContent as any).error?.code, 'unknown_tool', `a hidden tool cannot be called either (L-8): ${name}`);
+    }
+    assert.equal((await call('dcma_14', { handle: 'x' })).d.error?.code, 'unknown_tool', 'nor its implementation');
   } finally { delete process.env.P6CLONE_TOOLSETS; }
 });
 

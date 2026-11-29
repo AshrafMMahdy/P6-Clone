@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
 import { SAMPLES_DIR } from './helpers.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ const rel = (pred: string, succ: string, extra: Record<string, unknown> = {}) =>
 const sampleHandle = async (name: string) => (await call('open_file', { path: join(SAMPLES_DIR, name), lenient: true })).handle as string;
 void sampleHandle;
 
-test('3: a constraint given as a bare date, met at 17:00 of the working day before, is not reported as unmet (schedule and compute_schedule)', async () => {
+test('3: a constraint given as a bare date, met at 17:00 of the working day before, is not reported as unmet (schedule)', async () => {
   // A5 must finish 2026-01-09 (stored 00:00): scheduled to finish Thursday 2026-01-08 17:00, the same working moment
   const h = await built('2026-01-05', [act('A5', 4, { constraint: { type: 'mandatory_finish', date: '2026-01-09' } })]);
   const s = await call('schedule', { handle: h });
@@ -37,35 +37,6 @@ test('3: a constraint given as a bare date, met at 17:00 of the working day befo
   const h2 = await built('2026-01-05', [act('A1', 10), act('A5', 2, { constraint: { type: 'finish_on_or_before', date: '2026-01-09' } }), rel('A1', 'A5')]);
   const s2 = await call('schedule', { handle: h2 });
   assert.match(JSON.stringify(s2.log.exceptions.find((x: any) => x.code === 'CONSTRAINT_UNMET')), /Finish On or Before 2026-01-09 00:00 is not met/);
-  // compute_schedule (the description, no handle)
-  const c = await call('compute_schedule', { start: '2026-01-05', activities: [{ id: 'A5', name: 'A5', duration_days: 4, constraint: { type: 'mandatory_finish', date: '2026-01-09' } }] });
-  assert.ok(!JSON.stringify(c).includes('is not met'), JSON.stringify(c).slice(0, 600));
-});
-
-test('4: compute_schedule with a loop says the links left out once, with no unmet sentence for them and no "saved logic" (it saves nothing)', async () => {
-  const c = await call('compute_schedule', { start: '2026-01-05', activities: [
-    { id: 'A', duration_days: 2 }, { id: 'B', duration_days: 2, predecessors: [{ id: 'A' }] }, { id: 'C', duration_days: 2, predecessors: [{ id: 'B' }] }, { id: 'D', duration_days: 2, predecessors: [{ id: 'C' }] },
-  ], relationships: [{ pred: 'D', succ: 'A' }], break_loops: true }); // (a loop is refused unless break_loops: true, as P6 refuses one: item 26)
-  assert.equal(c.ok, true, JSON.stringify(c).slice(0, 400));
-  const notes: string[] = c.notes;
-  const left = notes.filter((n) => /Left out of this schedule/.test(n));
-  assert.equal(left.length, 1, JSON.stringify(notes));
-  assert.doesNotMatch(left[0], /saved logic/);
-  const names = c.broken_links.map((x: any) => `${x.pred} ${x.type} ${x.succ}`);
-  assert.ok(names.length >= 1);
-  for (const n of names) assert.ok(!notes.some((x) => x.startsWith(`${n} is not met`)), `${n}: ${JSON.stringify(notes)}`);
-  // a project: schedule keeps the sentence (its dates are saved, the logic is not)
-  const db: Db = { tables: {} };
-  assert.equal(applyOps(db, [{ op: 'add_project', currency: 'USD', id: 'L', start: '2026-01-05' }, act('A', 2), act('B', 2), act('C', 2), rel('A', 'B'), rel('B', 'C')]).ok, true);
-  const T = rows(db, 'TASK'), id = (c: string) => T.find((t) => t.task_code === c)!.task_id;
-  db.tables.TASKPRED.rows.push({ ...db.tables.TASKPRED.rows[0], task_pred_id: '99', pred_task_id: id('C'), task_id: id('A') });
-  const path = join(W, 'loop.xer');
-  writeFileSync(path, writeXer(db, { version: '19.12' }));
-  const o = await call('open_file', { path, lenient: true }); const h = o.handle; assert.ok(h, JSON.stringify(o).slice(0, 300));
-  const s = await call('schedule', { handle: h, break_loops: true });
-  const text = JSON.stringify(s);
-  assert.match(text, /Left out of this schedule to break loops: .*the saved logic is unchanged\./);
-  assert.ok(!/ is not met by /.test(JSON.stringify(s.log.exceptions.find((x: any) => x.code === 'RELATIONSHIP_UNMET') ?? {})), text.slice(0, 600));
 });
 
 /** A built project with a data date and a planned start; `clear` blanks them as given. */
@@ -80,7 +51,7 @@ const stateOf = (notes: string[] | undefined) => (notes ?? []).filter((n) => /no
 
 test('5: no data date and no planned start: one sentence in every tool, a refusal with its next step where the tool calculates', async () => {
   const h = await datesBuilt({ start: true, dd: true });
-  for (const t of ['project_summary', 'dcma_14', 'decm', 'check_schedule', 'planning_horizon', 'critical_path', 'float_paths', 'schedule_index', 'schedule_health', 'progress_curves', 'earned_value']) {
+  for (const t of ['project_summary', 'dcma_14', 'decm', 'check_schedule', 'critical_path', 'float_paths', 'progress_curves', 'earned_value']) {
     const r = await call(t, { handle: h });
     const st = stateOf(r.notes);
     assert.equal(st.length, 1, `${t}: ${JSON.stringify(r.notes ?? r.error)}`);
@@ -172,7 +143,7 @@ test('8: edit changes are named as P6 names them, in the units the operation tak
   assert.doesNotMatch(all, /last_recalc|plan_end|rsrc_name|max_qty|PT_|PR_|TT_|TK_|CS_|clndr_data|\(hours\)/);
 });
 
-test('11: review, validate and schedule_health cut their lists by the one list rule: 25 shown, the true total, "N of M shown; all M in <file>", the file holds every one', async () => {
+test('11: review and validate cut their lists by the one list rule: 25 shown, the true total, "N of M shown; all M in <file>", the file holds every one', async () => {
   const o = await call('open_file', { path: join(SAMPLES_DIR, 'badra oil.xer'), lenient: true });
   const rv = await call('review', { handle: o.handle });
   const sd = rv.checks.find((c: any) => c.id === 'saved_dates');
@@ -183,9 +154,6 @@ test('11: review, validate and schedule_health cut their lists by the one list r
   assert.ok(readFileSync(m![1], 'utf8').length > 0);
   for (const c of rv.checks) if (c.examples.length < (c.examples_total ?? 0)) assert.ok(c.examples_note, `${c.id}: a cut list says so`);
   for (const c of rv.checks) assert.ok(c.examples.length <= 25, c.id);
-  const sh = await call('schedule_health', { handle: o.handle });
-  for (const [k, v] of Object.entries(sh) as [string, any][]) if (v && typeof v === 'object' && Array.isArray(v.examples)) { assert.ok(v.examples.length <= 25, k); if (v.count > 25) { assert.equal(v.examples_total, v.count, k); assert.match(v.examples_note, /^25 of \d+ shown; all \d+ in /, k); } }
-  assert.ok(sh.exported?.files?.length, 'the whole lists are in the result file');
   const va = await call('validate', { handle: o.handle });
   if (va.findings_total != null) { assert.equal(va.findings.length, 25); assert.match(va.findings_note, /^25 of \d+ shown; all \d+ in /); } else assert.ok(va.findings.length <= 25);
   assert.ok(va.exported?.files?.length);
@@ -220,11 +188,11 @@ test('12a: with no baseline assigned, progress_curves and earned_value both use 
   assert.ok(!JSON.stringify([pc.notes, ev.notes]).includes('only saved baseline'));
 });
 
-test('12b/c: review and schedule_health count the hard constraints of the DCMA set; "no data date" is the shared wording in review, schedule_health, the CPLI and the curves', async () => {
+test('12b/c: review counts the hard constraints of the DCMA set', async () => {
   const h = await built('2026-01-05', [act('A', 3, { constraint: { type: 'finish_on_or_before', date: '2026-02-01' } }), act('B', 3, { constraint: { type: 'start_on_or_before', date: '2026-02-01' } }), act('C', 3, { constraint: { type: 'start_on_or_after', date: '2026-01-06' } }), rel('A', 'B')]);
-  const rv = await call('review', { handle: h }), sh = await call('schedule_health', { handle: h });
-  assert.equal(rv.checks.find((c: any) => c.id === 'hard_constraints').count, sh.hard_constraints.count, 'one definition: the DCMA types (Start On, Finish On, Start On or Before, Finish On or Before, Mandatory)');
-  assert.equal(sh.hard_constraints.count, 2);
+  const rv = await call('review', { handle: h });
+  // one definition: the DCMA types (Start On, Finish On, Start On or Before, Finish On or Before, Mandatory)
+  assert.equal(rv.checks.find((c: any) => c.id === 'hard_constraints').count, 2);
 });
 
 test('13: updates are named by Project ID and data date (never a handle or a temp path); validate names no internal id or table for an empty project; grammar of one', async () => {

@@ -253,7 +253,7 @@ test('the paths as the agent reads them (import_4d): who follows each in which t
 test('length_unit on a SYNCHRO project: its objects and its paths placed by the caller’s unit, the assumed unit no longer said; and in place of the file’s own (owner, 2026-11-24)', { skip: none, timeout: 900_000 }, async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   // 3D Paths (millimetres) with its unit setting made 2: a unit the reader does not know
   const unit2 = join(mkdtempSync(join(tmpdir(), 'sp-lu-')), 'unit2.sp');

@@ -24,7 +24,7 @@ const root = mkdtempSync(join(tmpdir(), 'p6-export-'));
 process.env.P6CLONE_COMPUTE_WORKERS = '0'; // (Monte Carlo's test hook lives in this process)
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -315,7 +315,7 @@ test('lob_view: limit cuts the lists (their _totals say how many there are), the
   const all = (await call('lob_view', { handle: np.handle, project: 'TOWER' })).d;
   assert.ok(all.tasks.every((t: any) => t.locations.length === 8), JSON.stringify(all.tasks.map((t: any) => t.locations.length)));
   assert.equal(all.gaps.length, all.gaps_total); assert.equal(all.collisions.length, all.collisions_total);
-  assert.match((await import('../mcp/server.ts')).toolsList().find((t: any) => t.name === 'lob_view')!.description, /limit \(default: every one\)/);
+  assert.match((await import('../mcp/server.ts')).engineToolsList().find((t: any) => t.name === 'lob_view')!.description, /limit \(default: every one\)/);
 });
 
 test('optimize_schedule: the export lists every activity under CPM, P6 leveling and the reasoner, and the whole priority order', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
@@ -345,7 +345,7 @@ test('optimize_schedule: the export lists every activity under CPM, P6 leveling 
   assert.equal(act.get(r.biggest_changes[0].id)!.finish_delta_days, String(r.biggest_changes[0].finish_delta_days));
   // (item 26: the first 25, always; no max_changes)
   assert.equal(r.biggest_changes.length, Math.min(25, r.biggest_changes_total));
-  assert.match((await import('../mcp/server.ts')).toolsList().find((t: any) => t.name === 'optimize_schedule')!.description, /review biggest_changes[^]*undo takes the apply back[^]*better_than_p6_leveler: false means P6/);
+  assert.match((await import('../mcp/server.ts')).engineToolsList().find((t: any) => t.name === 'optimize_schedule')!.description, /review biggest_changes[^]*undo takes the apply back[^]*better_than_p6_leveler: false means P6/);
 });
 
 // (not on Windows: a folder that is a running process's working folder cannot be deleted there (EPERM), so a server whose start folder
@@ -372,7 +372,7 @@ test('kept runs of monte_carlo and evaluate_batch live at an absolute path: with
     const full = await tool('monte_carlo', mc);
     assert.equal(full.err, false, JSON.stringify(full.d).slice(0, 300));
     assert.ok(full.d.parts_removed.startsWith('/') || /^[A-Za-z]:/.test(full.d.parts_removed), `an absolute path: ${full.d.parts_removed}`);
-    const b = await tool('evaluate_batch', { ...H, scenarios: [{ name: 's', overrides: [{ op: 'update_activity', id: 'A', duration_days: 1 }] }] });
+    const b = await tool('evaluate', { ...H, scenarios: [{ name: 's', overrides: [{ op: 'update_activity', id: 'A', duration_days: 1 }] }] });
     assert.equal(b.err, false, JSON.stringify(b.d).slice(0, 300));
     assert.ok(/^(\/|[A-Za-z]:)/.test(b.d.parts_removed), b.d.parts_removed);
     // a run that is cancelled at once keeps nothing, and one cancelled later keeps its iterations at an absolute path it answers

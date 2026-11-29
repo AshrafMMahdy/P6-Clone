@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { applyOps } from '../core/project/ops.ts';
 import { addRelationship, checkRelationship } from '../core/project/edit.ts';
 import { exportSheets, planImport } from '../core/excel/p6sheets.ts';
@@ -17,7 +17,7 @@ import { setRoots } from '../mcp/runtime.ts';
 setRoots(null, tmpdir());
 
 const call = async (name: string, args: Record<string, unknown>, progress?: (d: number, t: number, m: string) => void) => { const r = await callTool(name, args, undefined, undefined, progress); return toolResult(r.out, r.isError).structuredContent as any; };
-afterEach(async () => { for (const h of (await call('list_open', {})).open) await call('close', { handle: h.handle, discard: true }); });
+afterEach(async () => { for (const h of (await call('server_status', {})).open) await call('close', { handle: h.handle, discard: true }); });
 const dir = mkdtempSync(join(tmpdir(), 'p6a5b-'));
 const two = (): Db => { const db: Db = { tables: {} }; assert.equal(applyOps(db, [{ op: 'add_project', currency: 'USD', id: 'P', start: '2026-03-02' }, { op: 'add_activity', id: 'A', name: 'A', duration_days: 5 }, { op: 'add_activity', id: 'B', name: 'B', duration_days: 5 }, { op: 'add_relationship', pred: 'A', succ: 'B' }]).ok, true); return db; };
 const bare = (ops: Record<string, unknown>[]) => ops.map(({ project: _p, ...o }) => o);
@@ -119,12 +119,12 @@ async function crew() {
 
 test('G-7 level_resources: dry_run answers leveled dates and peaks without a change; priority_by, activity_priority, resources, over_allocation_pct', async () => {
   const h = await crew();
-  const changesBefore = (await call('list_open', {})).open.find((x: any) => x.handle === h).changes;
+  const changesBefore = (await call('server_status', {})).open.find((x: any) => x.handle === h).changes;
   const dry = await call('level_resources', { handle: h, dry_run: true });
   assert.deepEqual([dry.dry_run, dry.delayed, dry.moved], [true, 1, [{ id: 'D', from: '2026-03-09 08:00', start: '2026-03-16 08:00', finish: '2026-03-18 17:00', delayed_by: 'resource' }]]);
   assert.deepEqual(dry.peaks, [{ resource: 'CREW', peak: 8, limit: 8, day: '2026-03-09', overallocated: false }]);
   assert.equal((await call('get_activity', { handle: h, activity_id: 'D' })).start, '2026-03-09 08:00', 'nothing committed');
-  assert.equal((await call('list_open', {})).open.find((x: any) => x.handle === h).changes, changesBefore, 'no undo entry');
+  assert.equal((await call('server_status', {})).open.find((x: any) => x.handle === h).changes, changesBefore, 'no undo entry');
   // D first: B (and C after it) wait instead
   assert.deepEqual((await call('level_resources', { handle: h, dry_run: true, activity_priority: ['D'] })).moved.map((m: any) => m.id), ['B', 'C']);
   assert.deepEqual((await call('level_resources', { handle: h, dry_run: true, priority_by: 'total_float' })).moved.map((m: any) => m.id), ['D']);
@@ -154,7 +154,7 @@ test('G-8 set_predecessors replaces every predecessor in one step; a loop or a d
 
 test('G-8 evaluate: a what-if on a scratch state (no undo entry, nothing kept) with its own data date; compare mode computed', async () => {
   const h = await crew();
-  const open = async () => (await call('list_open', {})).open.find((x: any) => x.handle === h);
+  const open = async () => (await call('server_status', {})).open.find((x: any) => x.handle === h);
   const before = await open();
   const ev = await call('evaluate', { handle: h, overrides: [{ op: 'update_activity', id: 'D', duration_days: 12 }] });
   assert.deepEqual([ev.ok, ev.base_finish, ev.finish, ev.finish_delta_days, ev.became_critical, ev.no_longer_critical], [true, '2026-03-20 17:00', '2026-03-24 17:00', 2, ['D'], ['B', 'C']]);

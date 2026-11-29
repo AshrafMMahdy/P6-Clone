@@ -105,7 +105,7 @@ test('move_activity and copy_activities between projects, with what belongs to t
 });
 
 test('through the MCP: the edit tool takes the new operations; read_table shows the change', { timeout: 120_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const o = await call('open_file', { path: join(SAMPLES_DIR, 'CfC.xer') });
   const H = { handle: o.d.handle, owner_key: o.d.owner_key };

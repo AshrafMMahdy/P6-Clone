@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 const FX = join(import.meta.dirname, 'fixtures', '4d', 'Duplex_A_20110907.ifc');
 process.env.P6CLONE_GEOM_CHUNK_MB = '0.1'; // (Duplex cut into many chunks)
 
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { onJobChange } = await import('../mcp/runtime.ts');
 const { releaseModels } = await import('../core/bim/model.ts');
 const { keptChunkKey, meshEngine, productIdsOf } = await import('../core/bim/parse.ts');

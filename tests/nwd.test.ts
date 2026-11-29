@@ -14,7 +14,7 @@ const FIX = join(import.meta.dirname, 'fixtures', 'navisworks');
 /** an element's placed vertices, as [x, y, z] */
 const points = (e: { shape?: { positions: number[] } }) => { const p = e.shape?.positions ?? [], out: number[][] = []; for (let k = 0; k < p.length; k += 3) out.push([p[k], p[k + 1], p[k + 2]]); return out; };
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

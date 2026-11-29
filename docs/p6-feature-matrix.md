@@ -1,5 +1,7 @@
 # P6 Clone vs Primavera P6 Professional: feature matrix
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Audit date: 2026-10-17, at commit `ed16126`. Read-only audit: nothing was fixed in this pass.
 
 ## How this was done

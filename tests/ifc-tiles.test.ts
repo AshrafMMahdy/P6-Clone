@@ -15,7 +15,7 @@ const FX = join(import.meta.dirname, 'fixtures', '4d');
 const CHROME = [process.env.P6CLONE_CHROMIUM, '/opt/pw-browsers/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find((p) => p && existsSync(p));
 if (CHROME) process.env.P6CLONE_CHROMIUM = CHROME;
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

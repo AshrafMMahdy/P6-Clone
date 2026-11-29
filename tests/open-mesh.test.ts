@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 test('Duplex: walls, slabs and windows keep their derived volumes; the open railings give none', { timeout: 300_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => toolResult((await callTool(name, args)).out, false).structuredContent as any;
   const o = await call('open_model', { path: join(import.meta.dirname, 'fixtures', '4d', 'Duplex_A_20110907.ifc') });
   assert.ok(o.meshed_without_volume > 0 && o.meshed_without_volume < 20, JSON.stringify(o.meshed_without_volume));

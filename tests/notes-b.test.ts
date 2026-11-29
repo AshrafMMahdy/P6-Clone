@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { config, sessions } from '../mcp/runtime.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 import { rows, type Db } from '../core/db.ts';
@@ -32,8 +32,6 @@ test('12: an actual finish (and start) later than the data date is reported, com
   assert.ok(sec, JSON.stringify(s.log.warnings.map((x: any) => x.code)));
   assert.match(sec.activities[0].detail, /^A3 has an actual finish 2026-01-30 17:00 after the data date 2026-01-14 \d\d:\d\d\.$/);
   assert.equal(s.warnings, undefined, 'the log is P6\'s own content: no second list of it in the answer');
-  const c = await call('compute_schedule', { start: '2026-01-05', data_date: '2026-01-20', activities: [{ id: 'D', duration_days: 2, actual_start: '2026-01-19 08:00', actual_finish: '2026-01-28 17:00' }] });
-  assert.match(c.notes.join('\n'), /^D has an actual finish 2026-01-28 17:00 after the data date 2026-01-20/);
 });
 
 test('12 on the sample: 130 TRIAL names BTAB77 (actual finish 2010-12-30, data date 2010-11-10)', async () => {
@@ -70,30 +68,14 @@ test('13: a file with no data date says the planned start was used, in every ans
   assert.equal(r.error.hint, 'Set one with edit set_project (planned start) or pass data_date.');
 });
 
-test('16: compute_schedule gives every warning as a note (the first 25, the total, the cut note, the whole list in a file), with negative float, a missed must-finish-by, an unmet mandatory constraint and unmet relationships', async () => {
-  const acts: any[] = [{ id: 'A', duration_days: 10 }];
-  for (let i = 0; i < 60; i++) acts.push({ id: `C${i}`, duration_days: 2, predecessors: [{ id: 'A' }], constraint: { type: 'finish_on_or_before', date: '2026-01-06' } });
-  const r = await call('compute_schedule', { start: '2026-01-05', activities: acts });
-  assert.equal(r.notes.length, 25);
-  assert.ok(r.notes_total >= 60, `notes_total ${r.notes_total}`);
-  assert.match(r.notes_note, new RegExp(`^25 of ${r.notes_total} shown; all ${r.notes_total} in .*compute_schedule_notes-result-.*\\.csv\\.$`));
-  const file = /in (.+\.csv)\.$/.exec(r.notes_note)![1];
-  assert.equal(readFileSync(file, 'utf8').trim().split(/\r?\n/).length, r.notes_total + (/^(note|notes)\r?\n/i.test(readFileSync(file, 'utf8')) ? 1 : 0));
-  // a finish past must_finish_by, a mandatory finish that breaks the logic
-  const m = await call('compute_schedule', { start: '2026-01-05', must_finish_by: '2026-01-07', activities: [{ id: 'A', duration_days: 5 }, { id: 'D', duration_days: 3, predecessors: [{ id: 'A' }], constraint: { type: 'mandatory_finish', date: '2025-12-31' } }] });
-  const w = m.notes.join('\n');
-  assert.doesNotMatch(w, /Mandatory Finish 2025-12-31/); // a bare date is 00:00, the same working moment as 17:00 of the working day before: met
-  assert.match(w, /A FS D is not met by 11 days\./);
-  assert.match(w, /A has -11 days of total float\./);
-  assert.doesNotMatch(w, / h /);
-});
-
 test('22: a calendar with no work time is named, with the way out; not an internal error', async () => {
-  const r = await call('compute_schedule', { start: '2026-01-05', calendars: [{ name: 'Dead', work_week: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] } }], activities: [{ id: 'A', duration_days: 3, calendar: 'Dead' }] });
-  assert.equal(r.error.code, 'bad_input');
+  // (compute_schedule is gone: the same project built with edit is refused at the operation that puts an activity on the dead calendar)
+  const p = await call('new_project', { currency: 'USD', id: 'P', start: '2026-01-05' });
+  const r = await call('edit', { handle: p.handle, operations: [{ op: 'add_calendar', name: 'Dead', work_week: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] } }, act('A', 3, { calendar: 'Dead' })] });
+  assert.equal(r.error.code, 'op_failed');
   assert.equal(r.error.message, 'Refused: calendar Dead has no work time (used by A); give it work hours or move those activities to another calendar.');
   assert.doesNotMatch(JSON.stringify(r), /Internal error/);
-  assert.equal(r.error.where, 'activities[0] (A)');
+  assert.equal(r.error.index, 1);
 });
 
 test('5, 30: a lenient open names save repair for what it repairs, ignores an identical duplicate row, and lists each fatal finding once', async () => {
@@ -209,8 +191,6 @@ test('23: a missing baseline is said the same way by every tool, naming the clon
   const c = await call('check_schedule', { handle: h });
   assert.ok(c.notes.includes(`Late activities and Baseline Execution Index (BEI) not assessed: ${reason}.`), JSON.stringify(c.notes));
   assert.equal(c.checks.find((x: any) => x.id === 'bei').result, 'not_assessed');
-  const ph = await call('planning_horizon', { handle: h });
-  assert.ok(ph.notes.includes(`Forecast stability not assessed: ${reason}, or pass baseline.`), JSON.stringify(ph.notes));
   const bv = await call('baseline_variance', { handle: h });
   assert.match(bv.error.next_step, /assign a baseline to the project \(edit assign_baseline; baseline then names project, bl1, bl2, bl3/);
   assert.doesNotMatch(JSON.stringify([d, c, bv]), /Project > Assign Baselines/);
@@ -274,26 +254,6 @@ test('40: grammar for 1 and for the suggestion', () => {
   assert.equal(datesNotCurrent(st.proj, st.differ, st.open), 'The saved dates of G are not what a recalculation gives (1 of 4 open activities differs); run schedule to recalculate them.');
   const fu = f.find((x) => x.code === 'FIELD_UNKNOWN' && x.field === 'def_qty_per_hrx')!;
   assert.equal(fu.message, 'RSRC.def_qty_per_hrx is not a P6 field: its values are lost on import (did you mean def_qty_per_hr?).');
-});
-
-test('32, 37: schedule_index says each reason once and without internal words', async () => {
-  const h = await built('2026-01-05', [act('A', 5), act('B', 3), rel('A', 'B')]);
-  await call('schedule', { handle: h });
-  const si = await call('schedule_index', { handle: h });
-  const text = JSON.stringify({ ...si, exported: undefined });
-  assert.equal(count(text, 'no project baseline is assigned to P'), 1, 'the baseline reason is said once, in notes');
-  assert.doesNotMatch(text, /Bellator|the source|healthScore|scheduleRiskIndex|\.ts:\d/);
-  assert.equal(si.method, undefined, 'the weights and the logic definitions are in the tool description');
-  assert.deepEqual(si.notes, ['Baseline drift risk not assessed: no project baseline is assigned to P; assign one with edit assign_baseline, or pass baseline.', 'Resource risk not assessed: no resource is assigned to an activity.']);
-  assert.deepEqual(si.summary.risk.left_out, ['baseline_drift', 'resource']);
-  const e = await call('new_project', { currency: 'USD', id: 'EMPTY', start: '2026-01-05' });
-  const es = await call('schedule_index', { handle: e.handle });
-  assert.equal(es.summary.health.note, undefined);
-  assert.equal(es.summary.risk.note, undefined);
-  assert.equal(es.progress_summary.note, undefined, 'the reason of a part left out is in notes only');
-  assert.ok(Object.values(es.risk.sub_metrics).every((m: any) => m.reason === undefined), 'a sub-metric left out has its reason once, in notes');
-  assert.ok(es.health.breakdown.density.reason === undefined && es.health.left_out.length === 4);
-  assert.ok(es.notes.includes('Health score not assessed: no part of the health score could be assessed.'), JSON.stringify(es.notes));
 });
 
 test('41, 42: the counts of each tool are facts: a constraint is named by P6, a late activity by its baseline, and no answer carries a definition', async () => {

@@ -17,7 +17,7 @@ import { setRoots } from '../mcp/runtime.ts';
 setRoots(null, tmpdir());
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -150,7 +150,7 @@ test('a long Monte Carlo on one handle does not delay another handle’s calls (
 test('cancelling a call ends its worker at once and leaves the project, and every other project, as they were', { timeout: 120_000 }, async () => {
   const a = await open(), keep = await open();
   await call('edit', { ...keep, operations: [{ op: 'update_activity', id: (await call('activity_table', { ...keep, limit: 1 })).d.rows?.[0]?.id ?? 'A1000', name: 'Unsaved edit' }] }).catch(() => undefined);
-  const before = await dates(a), keepBefore = await dates(keep), unsaved = (await call('list_open', {})).d.open.find((p: any) => p.handle === keep.handle).unsaved_changes;
+  const before = await dates(a), keepBefore = await dates(keep), unsaved = (await call('server_status', {})).d.open.find((p: any) => p.handle === keep.handle).unsaved_changes;
   const job = (await call('monte_carlo', { ...a, iterations: 20000, default_estimates: { min_pct: 90, max_pct: 125 }, async: true })).d;
   await new Promise((r) => setTimeout(r, 1500));
   const t = Date.now();
@@ -161,7 +161,7 @@ test('cancelling a call ends its worker at once and leaves the project, and ever
   assert.equal(st.status, 'cancelled', JSON.stringify(st).slice(0, 300));
   assert.equal(await dates(a), before);
   assert.equal(await dates(keep), keepBefore);
-  assert.equal((await call('list_open', {})).d.open.find((p: any) => p.handle === keep.handle).unsaved_changes, unsaved, 'another project’s unsaved edits are as they were');
+  assert.equal((await call('server_status', {})).d.open.find((p: any) => p.handle === keep.handle).unsaved_changes, unsaved, 'another project’s unsaved edits are as they were');
   // the server goes on: the next run starts a worker again
   const again = await call('monte_carlo', { ...a, iterations: 20, default_estimates: { min_pct: 90, max_pct: 125 } });
   assert.equal(again.err, false, JSON.stringify(again.d).slice(0, 200));
@@ -270,7 +270,7 @@ test('workers running together never add up past the budget: each reserves its e
   const { spawnSync } = await import('node:child_process');
   const sample = sampleCopy('DHBL-24FEB13_VER-7.0.xer');
   const code = `
-    const { callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
+    const { callEngineTool: callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
     const { usedMemory, config } = await import(${JSON.stringify(new URL('../mcp/runtime.ts', import.meta.url).href)});
     const { workerPeak } = await import(${JSON.stringify(new URL('../mcp/compute.ts', import.meta.url).href)});
     const call = async (n, a) => { const r = await callTool(n, a); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent }; };
@@ -306,7 +306,7 @@ test('workers running together never add up past the budget: each reserves its e
 test('server_status does not load the reasoner model on the server\'s main thread: it answers at once (checking), and the worker that loaded it has told by the next call', { timeout: 60_000 }, async () => {
   const { spawnSync } = await import('node:child_process');
   const code = `
-    const { callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
+    const { callEngineTool: callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
     const status = async () => { const t = Date.now(); const r = await callTool('server_status', {}); return { ms: Date.now() - t, reasoner: toolResult(r.out, r.isError).structuredContent.reasoner }; };
     const first = await status();
     let later = first;

@@ -4,7 +4,7 @@
 // Winter (a chain leveled in Activity ID order, the successor delayed by its predecessor) and a planners' forum (use equal to the limit fits).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { getSession } from '../mcp/runtime.ts';
 import { testRoots } from './helpers.ts';
 
@@ -195,11 +195,11 @@ test('a loop in the logic: leveling is refused and nothing is changed, as schedu
   // (the edit tools refuse a loop, so it is put in the rows: a file from another tool can hold one)
   const db = getSession(h).db;
   db.tables.TASKPRED.rows.push({ ...db.tables.TASKPRED.rows[0], task_pred_id: '999', task_id: row(h, 'A').task_id, pred_task_id: row(h, 'B').task_id });
-  const before = JSON.stringify(db.tables.TASK.rows), changes = (await call('list_open', {})).open.find((x: any) => x.handle === h).changes;
+  const before = JSON.stringify(db.tables.TASK.rows), changes = (await call('server_status', {})).open.find((x: any) => x.handle === h).changes;
   for (const dry_run of [true, false]) {
     const l = await call('level_resources', { handle: h, dry_run });
     assert.equal(l.error.message, 'Not leveled: the logic has a loop (A, B): a schedule with a loop is not leveled; change or delete one relationship of the loop.');
   }
   assert.equal(JSON.stringify(db.tables.TASK.rows), before);
-  assert.equal((await call('list_open', {})).open.find((x: any) => x.handle === h).changes, changes, 'no undo entry is left');
+  assert.equal((await call('server_status', {})).open.find((x: any) => x.handle === h).changes, changes, 'no undo entry is left');
 });

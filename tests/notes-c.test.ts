@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { callTool, toolResult, toolsList } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult, toolsList } from '../mcp/server.ts';
 import { readXerFile } from '../core/xer/parseFile.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 import { config } from '../mcp/runtime.ts';
@@ -44,7 +44,7 @@ test('a project baseline that is assigned but not in the file (an export without
   assert.ok(pc.notes.includes(gone) && !pc.notes.some((n: string) => /No budgeted cost/.test(n)), JSON.stringify(pc.notes));
   assert.ok(Math.abs(pc.totals.bac - budget) < 1);
   const reason = `the project baseline of ${id} is not in this file (the file was exported without it); export the file with its baselines`;
-  for (const [tool, part, arg] of [['dcma_14', 'Missed tasks and Baseline execution index (BEI)', true], ['check_schedule', 'Late activities and Baseline Execution Index (BEI)', false], ['planning_horizon', 'Forecast stability', true]] as const) {
+  for (const [tool, part, arg] of [['dcma_14', 'Missed tasks and Baseline execution index (BEI)', true], ['check_schedule', 'Late activities and Baseline Execution Index (BEI)', false]] as const) {
     const a = await call(tool, { handle: h });
     assert.ok(a.notes.includes(`${part} not assessed: ${reason}${arg ? ', or pass baseline to name one that is in it' : ''}.`), `${tool}: ${JSON.stringify(a.notes)}`);
     assert.ok(!a.notes.some((n: string) => /no project baseline is assigned/.test(n)), `${tool}: one IS assigned`);
@@ -93,8 +93,8 @@ test('review grades a check it could not assess "not_assessed" (not "pass") and 
   assert.ok(s.notes.includes(`Calendar ${cal!.clndr_name} has no work week in the file: the default 5-day week (no holidays) is used.`), JSON.stringify(s.notes));
   assert.equal(JSON.stringify(s).split('has no work week in the file').length - 1, 1, 'once in the answer');
   // afterwards the tools that judge against the data date say which date that is
-  const r2 = await call('review', { handle: h }), sh = await call('schedule_health', { handle: h });
-  assert.ok(r2.notes.includes(used) && sh.notes.includes(used), JSON.stringify([r2.notes, sh.notes]));
+  const r2 = await call('review', { handle: h });
+  assert.ok(r2.notes.includes(used), JSON.stringify(r2.notes));
   assert.notEqual(r2.checks.find((c: any) => c.id === 'invalid_dates').grade, 'not_assessed');
 });
 
@@ -132,18 +132,12 @@ test('over-allocation is judged by one rule: a resource has over-allocated perio
   for (const r of all) assert.equal(r.over_allocated_periods > 0, r.severity !== 'none', `${r.resource}: ${r.over_allocated_periods} periods, severity ${r.severity}`);
   const over = all.filter((r) => r.over_allocated_periods > 0).map((r) => r.resource).sort();
   assert.ok(over.length > 0);
-  const si = await call('schedule_index', { handle: h, export: 'si' });
-  const res = JSON.parse(readFileSync(si.exported.files.find((f: any) => f.path.endsWith('.json')).path, 'utf8'));
-  const flat = JSON.stringify(res);
-  const rowsOf = (v: any): any[] => (Array.isArray(v) && v.length && v[0] && typeof v[0] === 'object' && 'over_allocated' in v[0] && 'resource' in v[0] ? v : v && typeof v === 'object' ? Object.values(v).flatMap(rowsOf) : []);
-  const siOver = [...new Set(rowsOf(res).filter((r) => r.over_allocated).map((r) => r.resource))].sort();
-  assert.deepEqual(siOver, over, flat.slice(0, 200));
 });
 
 test('projects with different data dates: review, earned_value and monte_carlo say it in the one sentence the other tools use', async () => {
   const o = await open('Enppi.xer'), h = o.handle;
   const said = 'Master Rev.F-N-4 and 4229 update 2-6-12 have different data dates (2011-11-30, 2012-06-02): each project’s own date was used; pass project to work on one.';
-  for (const tool of ['review', 'earned_value', 'dcma_14', 'schedule_health']) { const a = await call(tool, { handle: h }); assert.ok(a.notes.includes(said), `${tool}: ${JSON.stringify(a.notes)}`); }
+  for (const tool of ['review', 'earned_value', 'dcma_14']) { const a = await call(tool, { handle: h }); assert.ok(a.notes.includes(said), `${tool}: ${JSON.stringify(a.notes)}`); }
   const mc = await call('monte_carlo', { handle: h, iterations: 10, seed: 3, sampler: { type: 'ratio_normal', mean: 1.1, std: 0.2, min_ratio: 0.5, max_ratio: 3 } });
   assert.ok(mc.notes.includes(said), JSON.stringify(mc.notes));
   const one = await call('review', { handle: h, project: 'Master Rev.F-N-4' });
@@ -155,7 +149,7 @@ test('one wording for "no resource is assigned": the reason of a part not assess
   await call('schedule', { handle: n });
   assert.deepEqual((await call('resource_histogram', { handle: n })).notes, ['No resource is assigned to an activity: nothing to chart.']);
   assert.deepEqual((await call('level_resources', { handle: n, dry_run: true })).notes, ['No resource is assigned to an activity: nothing to level.']);
-  for (const [tool, part] of [['schedule_index', 'Resource risk'], ['planning_horizon', 'Resources'], ['review', 'Activities without resources']] as const) {
+  for (const [tool, part] of [['review', 'Activities without resources']] as const) {
     const a = await call(tool, { handle: n });
     assert.ok((a.notes ?? []).some((x: string) => x.startsWith(`${part} not assessed: no resource is assigned to an activity`) || new RegExp(`${part}.* not assessed: no resource is assigned to an activity`).test(x)), `${tool}: ${JSON.stringify(a.notes)}`);
   }
@@ -193,7 +187,7 @@ test('save as P6 XML: the note says the kinds and names a file that lists every 
 });
 
 test('every analysis that judges from the saved dates says when they are not what a recalculation gives, once, in the sentence that does not order a recalculation; not on a file whose dates are current, and not after schedule', async () => {
-  const TOOLS = ['critical_path', 'float_paths', 'dcma_14', 'check_schedule', 'decm', 'schedule_health', 'lint', 'schedule_index', 'planning_horizon', 'earned_value', 'progress_curves', 'resource_histogram', 'review'];
+  const TOOLS = ['critical_path', 'float_paths', 'dcma_14', 'check_schedule', 'decm', 'lint', 'earned_value', 'progress_curves', 'resource_histogram', 'review'];
   // verify_fidelity_schedule.xer: 6 open activities whose saved early dates are not the ones its own logic gives (a file written by a tool, never calculated in P6)
   const o = await open('verify_fidelity_schedule.xer'), h = o.handle;
   const said = 'The saved dates of verify_fidelity are not what a recalculation gives (6 of 6 open activities differ): these figures are of the saved dates; run schedule to recalculate them.';
@@ -369,7 +363,7 @@ test('a loop in the logic (owner 2026-11-13): every analysis that reads the save
   const named = (s: string) => pair.every((c) => s.includes(c));
   const sentenceOf = (figures: boolean) => `${proj} has a loop in its logic (${[codeOf(first[col('pred_task_id')]), codeOf(first[col('task_id')])].join(', ')}): schedule stops on it${figures ? ', so these figures are of the saved dates' : ''}; change or delete one relationship of the loop.`;
   const sentence = (figures: boolean) => ({ test: (n: string) => n === sentenceOf(figures) || n === sentenceOf(figures).replace(/\(([^ ,]+), ([^)]+)\)/, '($2, $1)') });
-  for (const tool of ['critical_path', 'float_paths', 'dcma_14', 'check_schedule', 'decm', 'schedule_health', 'lint', 'schedule_index', 'planning_horizon', 'baseline_variance', 'earned_value', 'progress_curves', 'resource_histogram', 'project_summary']) {
+  for (const tool of ['critical_path', 'float_paths', 'dcma_14', 'check_schedule', 'decm', 'lint', 'baseline_variance', 'earned_value', 'progress_curves', 'resource_histogram', 'project_summary']) {
     const a = await call(tool, { handle: h, ...(tool === 'lint' ? { simulate: false } : {}) });
     if (tool === 'baseline_variance') { assert.equal(a.error?.code, 'bad_input', 'no baseline in this file: its own refusal stands'); continue; }
     assert.ok(!a.error, `${tool} still answers: ${JSON.stringify(a.error)}`);
@@ -455,7 +449,7 @@ test('loops, the harder cases: two loops are one sentence; a loop in one project
   let a = await call('critical_path', { handle: h, project: 'LP' });
   assert.equal(loopsSaid(a).length, 1, JSON.stringify(a.notes));
   assert.match(loopsSaid(a)[0], /^LP has 2 loops in its logic \((?:[AB], [AB]; [CD], [CD]|[CD], [CD]; [AB], [AB])\): schedule stops on them, so these figures are of the saved dates; change or delete one relationship of each loop\.$/);
-  for (const tool of ['dcma_14', 'decm', 'schedule_index', 'planning_horizon']) assert.equal(loopsSaid(await call(tool, { handle: h, project: 'LP' })).length, 1, tool);
+  for (const tool of ['dcma_14', 'decm']) assert.equal(loopsSaid(await call(tool, { handle: h, project: 'LP' })).length, 1, tool);
   // LQ has no loop: its saved dates are still judged (they are not current), and its lint check passes. The dates sentence sends the agent to schedule, which
   // calculates every project of the file and stops on LP's loops: so those are said with it, once, and not as a matter of LQ's figures
   a = await call('critical_path', { handle: h, project: 'LQ' });
@@ -472,7 +466,7 @@ test('loops, the harder cases: two loops are one sentence; a loop in one project
   // a loop that runs through both projects (B of LP to X of LQ, Y of LQ back to A of LP): ONE sentence that names both projects, each activity with its Project ID,
   // whether one project is asked for or the whole file (the call an agent makes first)
   h = await openIt(withLinks('cross-loop.xer', [['B', 'X'], ['Y', 'A']]));
-  for (const tool of ['critical_path', 'dcma_14', 'check_schedule', 'schedule_health', 'project_summary', 'schedule_index', 'lint']) {
+  for (const tool of ['critical_path', 'dcma_14', 'check_schedule', 'project_summary', 'lint']) {
     a = await call(tool, { handle: h, ...(tool === 'lint' ? { simulate: false } : {}) });
     assert.equal(loopsSaid(a).length, 1, `${tool}, the whole file: ${JSON.stringify(a.notes)}`);
   }

@@ -21,7 +21,7 @@ import { REVIT_MEMORY_PER_BYTE, revitMaxBytes, revitNeed, RevitDiskFull, RevitTo
 const ROOT = join(import.meta.dirname, '..');
 const FX = join(ROOT, 'tests', 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   let d = toolResult(r.out, r.isError).structuredContent as any, err = r.isError;
   while (!err && d?.job_id && d.status === 'running' && !args.async && !/^(job_status|cancel_job)$/.test(name)) {

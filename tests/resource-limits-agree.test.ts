@@ -1,9 +1,9 @@
-// One predicate for "this resource has no limit" (core/resource/usage.ts resourceLimits): resource_histogram, schedule_index and level_resources agree on which resources they do not judge, and say so in the one sentence.
+// One predicate for "this resource has no limit" (core/resource/usage.ts resourceLimits): resource_histogram and level_resources agree on which resources they do not judge, and say so in the one sentence.
 // Built project: one limited resource, one with Max Units/Time 0, one with it blank, one Material; and a copy of Detailed Program.xer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 import { config } from '../mcp/runtime.ts';
 // (these tests read the tools' whole notes; the answer-size rule has its own tests: analysis-listed, notes-b, large-files)
@@ -42,14 +42,11 @@ test('a limited, a 0, a blank and a Material resource: the three tools judge the
   await call('schedule', { handle: p.handle });
 
   const hist = await call('resource_histogram', { handle: p.handle });
-  const idx = await call('schedule_index', { handle: p.handle });
   const lev = await call('level_resources', { handle: p.handle, dry_run: true });
   // the limited one is judged: over-allocated in the histogram; the other three are not judged, none of them over-allocated
   const over = (hist.resources as any[]).filter((r) => r.over_allocated_periods > 0).map((r) => r.id ?? r.resource);
   assert.deepEqual(over, ['LIM'], JSON.stringify((hist.resources as any[]).map((r) => [r.id ?? r.resource, r.over_allocated_periods])));
   assert.deepEqual(notJudged(hist.notes), { material: ['MAT'], noLimit: ['BLANK', 'ZERO'] }, 'a Material is said as Material, never as having no limit');
-  assert.deepEqual(notJudged(idx.notes), notJudged(hist.notes), 'schedule_index says the same two sentences');
-  assert.equal(idx.resource_summary.over_allocated, 1);
   // level_resources levels the limited one and leaves the others as they are (it names the same ones)
   assert.ok(lev.delayed > 0, JSON.stringify(lev).slice(0, 400));
   assert.deepEqual(notJudged(lev.notes), notJudged(hist.notes), 'level_resources says the same two sentences');
@@ -76,11 +73,10 @@ for (const [file, mat, none] of [['Detailed Program.xer', 123, 0], ['130 TRIAL.x
     const want = await expected(o.handle);
     if (mat != null) { assert.equal(want.material.length, mat); assert.equal(want.noLimit.length, none); }
     const hist = await call('resource_histogram', { handle: o.handle });
-    const idx = await call('schedule_index', { handle: o.handle });
     // (a leveling goes on from calculated dates: on a file whose saved dates are not what the calculation gives it is refused, so the file is scheduled first)
     assert.equal((await call('schedule', { handle: o.handle, log: false })).ok, true);
     const lev = await call('level_resources', { handle: o.handle, dry_run: true });
-    for (const [name, notes] of [['resource_histogram', hist.notes], ['schedule_index', idx.notes], ['level_resources', lev.notes]] as [string, string[]][]) {
+    for (const [name, notes] of [['resource_histogram', hist.notes], ['level_resources', lev.notes]] as [string, string[]][]) {
       assert.equal(count(notes, MAT), want.material.length, `${name}: Material count`);
       assert.equal(count(notes, NO_LIMIT), want.noLimit.length, `${name}: no-limit count`);
       const got = notJudged(notes), cutOf = (l: string[]) => l.filter((x) => !x.startsWith('+'));

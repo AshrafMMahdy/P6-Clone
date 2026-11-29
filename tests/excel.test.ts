@@ -205,7 +205,7 @@ test('assignment codes are kept in an XER as P6 writes them (ASGNMNTCATTYPE, ASG
 });
 
 test('MCP: export_excel describe / sheets / columns, import_excel skips a refused row and applies the rest as one undo step', { timeout: 120_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const dir = mkdtempSync(join(tmpdir(), 'xl-mcp-'));
   copyFileSync(join(SAMPLES_DIR, 'cairo festival city.xer'), join(dir, 'c.xer'));
@@ -249,7 +249,7 @@ test('a 32,000-relationship programme re-imports unchanged in seconds (relations
 });
 
 test('MCP: import_excel dry run refuses a new activity under a WBS that does not exist, as the real run does; a relationship type written out names the accepted values', { timeout: 120_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const dir = mkdtempSync(join(tmpdir(), 'xl-dry-'));
   copyFileSync(join(SAMPLES_DIR, 'cairo festival city.xer'), join(dir, 'c.xer'));

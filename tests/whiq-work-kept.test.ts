@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -20,7 +20,7 @@ test('a failed call on an open project says the earlier calls are kept and only 
   const bad = await call('edit', { handle: h, owner_key, operations: [{ op: 'add_relationship', pred: 'A1', succ: 'NOPE' }] });
   assert.equal(bad.err, true);
   assert.match(String(bad.d.error.project_state), /earlier calls on this project are kept/);
-  const open = (await call('list_open', {})).d.open.find((o: any) => o.handle === h);
+  const open = (await call('server_status', {})).d.open.find((o: any) => o.handle === h);
   assert.ok(open && open.changes >= 1, 'the first edit is still there');
   await call('close', { handle: h, owner_key, discard: true });
 });
@@ -29,7 +29,7 @@ test('a job the server no longer knows says to read the project before starting 
   const r = await call('job_status', { job_id: 'job-gone-after-restart' });
   assert.equal(r.err, true);
   assert.equal(r.d.error.code, 'unknown_job');
-  assert.match(String(r.d.error.hint), /list_open and read the project .* BEFORE starting a changing tool again/);
+  assert.match(String(r.d.error.hint), /server_status and read the project .* BEFORE starting a changing tool again/);
   assert.equal(r.d.error.project_state, undefined, 'no project is named: no "kept" note');
 });
 

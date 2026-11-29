@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult, toolsList } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult, engineToolsList as toolsList } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
 
 // the result files every analysis writes go to a temporary write root, never into the repository; the samples are read from the repository

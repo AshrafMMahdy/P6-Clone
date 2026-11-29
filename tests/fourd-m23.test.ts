@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   let d = toolResult(r.out, r.isError).structuredContent as any, err = r.isError;
   // past the server's soft timeout (a slow runner) the call becomes a job: follow it to its answer

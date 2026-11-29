@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -57,11 +57,11 @@ test('links made on the RVT hold when Revit\u2019s own IFC export of it replaces
 test('a file named .rvt that is not a Revit file is refused in words; the model-only workspace goes with it', async () => {
   const p = join(mkdtempSync(join(tmpdir(), 'p6-rvt-')), 'fake.rvt');
   writeFileSync(p, 'not a revit file');
-  const before = (await call('list_open', {})).d.open.length;
+  const before = (await call('server_status', {})).d.open.length;
   const o = await call('open_model', { path: p });
   assert.equal(o.err, true);
   assert.equal(o.d.error.code, 'model_unreadable');
-  assert.equal((await call('list_open', {})).d.open.length, before, 'no empty workspace left behind');
+  assert.equal((await call('server_status', {})).d.open.length, before, 'no empty workspace left behind');
 });
 
 // rvt-rs with p6clone.patch (core/bim/rvt/README.md): the same IFC, written a piece at a time, in less memory

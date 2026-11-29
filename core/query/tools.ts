@@ -65,7 +65,7 @@ const pageOf = <T,>(list: T[], args: Record<string, any>) => {
   const rows = list.slice(offset, offset + limit);
   return { rows, offset, next_offset: offset + rows.length < list.length ? offset + rows.length : null };
 };
-for (const t of TOOLS) if (t.name !== 'list_projects') (t.parameters as { properties: Record<string, unknown> }).properties.project = { type: 'string', description: 'project ID to read instead of the open project(s), e.g. a past project from list_projects' };
+for (const t of TOOLS) if (t.name !== 'list_projects') (t.parameters as { properties: Record<string, unknown> }).properties.project = { type: 'string', description: 'project ID to read instead of the open project(s), e.g. a past project from project_summary {projects}' };
 
 /** find_activities answers the matching TASK rows themselves, in its order (activity_table's filters: item 29.4). */
 export const ROWS = Symbol('rows');
@@ -83,7 +83,7 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
   let open = new Set(projIds.length ? projIds : all.map((p) => p.proj_id));
   if (args.project != null && args.project !== '') {
     const p = all.find((x) => x.proj_short_name.toLowerCase() === String(args.project).toLowerCase());
-    if (!p) return { error: `No project "${args.project}". list_projects shows the IDs.` };
+    if (!p) return { error: `No project "${args.project}". project_summary {projects} shows the IDs.` };
     open = new Set([p.proj_id]);
   }
   const tasks = rows(db, 'TASK').filter((t) => open.has(t.proj_id));

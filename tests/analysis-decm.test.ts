@@ -22,7 +22,7 @@ const srcChecks = (fixture: string, section: string): Record<string, any> => Obj
 const by = (r: ReturnType<typeof decm>) => Object.fromEntries(r.checks.map((c) => [c.id, c]));
 const ids = (c: { activities: { id: string }[] }) => c.activities.map((a) => a.id);
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -387,8 +387,8 @@ test('Tower-A (a baseline in the file) and the series Tower-A -> Tower-A_edited:
 // ------------------------------------------------------------------------------------------------ the tool
 
 test('decm through the server: read-only, summary first, 25 activities per check with the true total and the note, the whole list in the result file; arguments refused or named', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
-  const t = (toolsList() as any[]).find((x) => x.name === 'decm');
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const t = (engineToolsList() as any[]).find((x) => x.name === 'decm');
   assert.ok(t, 'listed');
   assert.deepEqual(t.annotations, { readOnlyHint: true, openWorldHint: false });
   assert.deepEqual(Object.keys(t.inputSchema.properties), ['handle', 'export', 'export_name', 'project', 'baseline', 'status_date', 'updates', 'caller', 'async']);

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SAMPLES_DIR } from './helpers.ts';
 
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); const d = toolResult(r.out, r.isError).structuredContent as any; return { err: r.isError, d }; };
 const ok = async (name: string, args: Record<string, unknown>) => { const r = await call(name, args); assert.equal(r.err, false, `${name}: ${JSON.stringify(r.d).slice(0, 400)}`); assert.ok(!r.d?.error, `${name}: ${JSON.stringify(r.d).slice(0, 400)}`); return r.d; };
 const rowsOf = async (handle: string, table: string, columns: string[]) => (await ok('read_table', { handle, table, columns })).rows as string[][];

@@ -8,7 +8,7 @@ import { dayHours } from '../project/units.ts';
 
 export const TABLE_COLUMNS = ['id', 'status', 'type', 'start', 'finish', 'early_start', 'early_finish', 'late_start', 'late_finish', 'rem_late_start', 'rem_late_finish',
   'orig_days', 'rem_days', 'total_float_days', 'free_float_days', 'critical', 'driving', 'start_wd', 'finish_wd'] as const;
-export const TABLE_GUIDE = 'id (Activity ID), status (NS, IP, CO), type (task, rsrc, start_mile, finish_mile, loe, wbs), start / finish (actual, else early; "YYYY-MM-DD HH:MM"), early_*, late_*, rem_late_* (remaining late dates), orig_days, rem_days, total_float_days, free_float_days (working days of the activity\'s own calendar; null when finished or not scheduled), critical, driving (on the longest path), start_wd / finish_wd (working days from the project\'s data date to start / finish on the project\'s default calendar: a common day axis; negative before it)';
+export const TABLE_GUIDE = 'id (Activity ID), status (NS, IP, CO), type (task, rsrc, start_mile, finish_mile, loe, wbs), start / finish (actual, else early; "YYYY-MM-DD HH:MM"), early_*, late_*, rem_late_* (remaining late dates), orig_days, rem_days, total_float_days, free_float_days (working days of the activity\'s own calendar; null when finished or not scheduled), critical, driving (on the longest path), start_wd / finish_wd (working days from the project\'s data date to start / finish on the project\'s default calendar: a common day axis; negative before it); source_uid (last, only for a file read from Microsoft Project: the task UID, which get_activity takes as "uid:<UID>")';
 
 const TYPE: Record<string, string> = { TT_Task: 'task', TT_Rsrc: 'rsrc', TT_Mile: 'start_mile', TT_FinMile: 'finish_mile', TT_LOE: 'loe', TT_WBS: 'wbs' };
 const d = (s?: string) => (s ? s.slice(0, 16) : null);
@@ -28,13 +28,19 @@ export function activityTable(db: Db, projIds: string[] | null, opts: { offset?:
   const axis = new Map([...projs.values()].map((p) => { const cal = cals.fallback(p.clndr_id); return [p.proj_id, { cal, dd: parseP6Date(p.last_recalc_date) ?? parseP6Date(p.plan_start_date), h: dh.cal(p.clndr_id) * 60 }]; }));
   const wd = (t: Row, s: string | undefined) => { const a = axis.get(t.proj_id)!, x = parseP6Date(s); return x == null || a.dd == null ? null : r2(a.cal.workBetween(a.dd, x) / a.h); };
   const days = (t: Row, h: string | undefined) => (h === '' || h == null ? null : r2(Number(h) / dh.task(t)));
-  const columns: string[] = [...TABLE_COLUMNS.slice(0, 1), ...(opts.names ? ['name'] : []), ...TABLE_COLUMNS.slice(1)];
+  // names: the activity's name and its WBS path (what find_activities and critical_path answered beside the ID); source_uid when the file came
+  // from Microsoft Project (its task UID, which get_activity takes as "uid:<UID>")
+  const wbsById = new Map(rows(db, 'PROJWBS').map((w) => [w.wbs_id, w]));
+  const wbsPath = (id: string) => { const out: string[] = []; for (let w = wbsById.get(id), n = 0; w && n < wbsById.size; w = wbsById.get(w.parent_wbs_id), n++) if (w.proj_node_flag !== 'Y') out.unshift(w.wbs_short_name); return out.join('.'); };
+  const uids = page.some((t) => t._msp_uid);
+  const columns: string[] = [...TABLE_COLUMNS.slice(0, 1), ...(opts.names ? ['name', 'wbs'] : []), ...TABLE_COLUMNS.slice(1), ...(uids ? ['source_uid'] : [])];
   const out = page.map((t) => {
     const start = t.act_start_date || t.restart_date || t.early_start_date || t.target_start_date, finish = t.act_end_date || t.reend_date || t.early_end_date || t.target_end_date;
     const row: unknown[] = [t.task_code, t.act_end_date ? 'CO' : t.act_start_date ? 'IP' : 'NS', TYPE[t.task_type] ?? t.task_type, d(start), d(finish), d(t.early_start_date), d(t.early_end_date), d(t.late_start_date), d(t.late_end_date),
       d(t.rem_late_start_date), d(t.rem_late_end_date), days(t, t.target_drtn_hr_cnt), days(t, t.remain_drtn_hr_cnt), t.act_end_date ? null : days(t, t.total_float_hr_cnt), t.act_end_date ? null : days(t, t.free_float_hr_cnt),
       isCritical(t, ctx), t.driving_path_flag === 'Y', wd(t, start), wd(t, finish)];
-    if (opts.names) row.splice(1, 0, t.task_name ?? '');
+    if (opts.names) row.splice(1, 0, t.task_name ?? '', wbsPath(t.wbs_id));
+    if (uids) row.push(t._msp_uid ?? null);
     return row;
   });
   const end = offset + out.length;

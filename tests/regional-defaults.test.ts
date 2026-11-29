@@ -22,7 +22,7 @@ process.env.P6CLONE_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-regional-'));
 setRoots(null, root);
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -248,7 +248,7 @@ test('the base currency survives every format the clone writes: P6 XML (separato
   assert.doesNotMatch(writeMspdi(none), /<CurrencyCode>/);
 });
 
-test('set_currency is undone and redone like any change; compute_schedule says the calendar it ran on; get_activity names the currency', async () => {
+test('set_currency is undone and redone like any change; get_activity names the currency', async () => {
   const np = (await call('new_project', { id: 'UNDO', start: '2026-03-02', currency: 'SAR' })).d;
   const h = { handle: np.handle, owner_key: np.owner_key };
   assert.equal((await call('edit', { ...h, operations: [{ op: 'add_activity', id: 'A1', name: 'Dig', duration_days: 2 }] })).err, false);
@@ -281,6 +281,4 @@ test('set_currency is undone and redone like any change; compute_schedule says t
   assert.equal(repaired.d.error?.code, 'no_currency', 'undone: no currency again, and a repaired copy is refused before any repair is made');
   assert.equal((await call('redo', o)).err, false, 'the refused save made no change: set_currency is still there to redo');
   assert.equal((await call('save', { ...o, path: join(root, 'UndoCur.xer') })).err, false, 'redone: written');
-  const c = (await call('compute_schedule', { start: '2026-03-02', activities: [{ id: 'A', duration_days: 3 }] })).d;
-  assert.ok(c.notes.some((n: string) => /^No calendar was named: computed on the default calendar "Standard 5 Day Workweek" \(Mon 8 h, Tue 8 h, Wed 8 h, Thu 8 h, Fri 8 h\)/.test(n)), JSON.stringify(c.notes));
 });

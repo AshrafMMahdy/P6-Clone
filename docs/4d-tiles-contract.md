@@ -1,5 +1,7 @@
 # 4D display tiles: the contract with the White Hat IQ platform
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Status: built in the clone (INDEX_FORMAT 11, tiles format `p6c-4d-tiles` version 1). This is what the platform serves
 and listens for; the platform side is not changed by the clone. Code: `core/bim/tiles.ts` (layout),
 `core/bim/geomTiles.mjs` (writer), `viewer4d/viewer.ts` (the page), `core/bim/render4d.ts` (what render_4d writes),

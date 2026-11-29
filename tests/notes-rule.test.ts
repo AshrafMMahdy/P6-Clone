@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
 testRoots();
@@ -116,9 +116,8 @@ function check(tool: string, answer: any, label: string, tools: Set<string>) {
 
 const OPS = (c: (tool: string, args: Record<string, unknown>) => Promise<any>, h: string, h2: string) => [
   ['validate', { handle: h }], ['schedule', { handle: h }], ['dcma_14', { handle: h }], ['check_schedule', { handle: h }], ['decm', { handle: h }], ['lint', { handle: h }],
-  ['progress_curves', { handle: h }], ['earned_value', { handle: h }], ['monte_carlo', { handle: h, seed: 7, iterations: 20 }], ['schedule_index', { handle: h }], ['planning_horizon', { handle: h }],
-  ['baseline_variance', { handle: h }], ['resource_histogram', { handle: h }], ['level_resources', { handle: h, dry_run: true }], ['critical_path', { handle: h }], ['float_paths', { handle: h }],
-  ['schedule_health', { handle: h }], ['review', { handle: h }], ['project_summary', { handle: h }], ['compare', { handle: h, other_handle: h2 }], ['windows_analysis', { handle: h, updates: [{ handle: h2 }] }],
+  ['progress_curves', { handle: h }], ['earned_value', { handle: h }], ['monte_carlo', { handle: h, seed: 7, iterations: 20 }], ['baseline_variance', { handle: h }], ['resource_histogram', { handle: h }], ['level_resources', { handle: h, dry_run: true }], ['critical_path', { handle: h }], ['float_paths', { handle: h }],
+  ['review', { handle: h }], ['project_summary', { handle: h }], ['compare', { handle: h, other_handle: h2 }], ['windows_analysis', { handle: h, updates: [{ handle: h2 }] }],
   ['change_tracking', { handle: h, updates: [{ handle: h2 }] }], ['crash_schedule', { handle: h, target_days: 2 }], ['evaluate_batch', { handle: h, scenarios: [{ name: 'same', overrides: [] }] }],
 ] as [string, Record<string, unknown>][];
 
@@ -130,7 +129,6 @@ const MORE = async (c: (tool: string, args: Record<string, unknown>) => Promise<
     ['list_wbs', { handle: h }], ['list_dictionaries', { handle: h }], ['resource_summary', { handle: h }], ['list_projects', { handle: h }], ['list_tables', { handle: h }], ['read_table', { handle: h, table: 'TASK', limit: 3 }],
     ['run_report', { handle: h, report: 'Schedule Report (by WBS)' }], ['export_excel', { handle: h, path: `${dir}/rules.xlsx` }], ['evaluate', { handle: h, overrides: [{ op: 'update_activity', id: first, duration_days: 3 }] }],
     ['transfer_progress', { handle: h, other_handle: h2, dry_run: true }], ['import_file', { handle: h, other_handle: h2, action: 'update', dry_run: true }],
-    ['compute_schedule', { start: '2026-03-02', activities: [{ id: 'A', duration_days: 2 }, { id: 'B', duration_days: 3 }], relationships: [{ pred: 'A', succ: 'B' }] }],
   ] as [string, Record<string, unknown>][];
 };
 /** Not walked, and why: tia (needs a fragnet built for the case), optimize_schedule (runs the embedded reasoner model for minutes; its notes are walked in tests/analysis-hrm.test.ts), export_pdf (renders pages; its notes are those of export_excel's family), undo / redo /
@@ -163,7 +161,7 @@ test('the contract of the notes holds for the answers on a built project, and ea
   check('save', await call('save', { handle: p.handle, owner_key: p.owner_key, path: sampleCopy('Tower-A.xer').replace(/Tower-A\.xer$/, 'built-out.xer') }), 'built', seenTools);
   const u = await call('update_progress', { handle: p.handle, data_date: '2026-03-04' });
   check('update_progress', u, 'built', seenTools);
-  for (const t of ['find_activities', 'get_activity', 'trace_logic', 'evaluate', 'transfer_progress', 'import_file', 'compute_schedule', 'schedule', 'dcma_14', 'decm', 'check_schedule', 'schedule_index', 'planning_horizon', 'resource_histogram', 'level_resources', 'baseline_variance']) assert.ok(seenTools.has(t), `${t} was walked`);
+  for (const t of ['find_activities', 'get_activity', 'trace_logic', 'evaluate', 'transfer_progress', 'import_file', 'schedule', 'dcma_14', 'decm', 'check_schedule', 'resource_histogram', 'level_resources', 'baseline_variance']) assert.ok(seenTools.has(t), `${t} was walked`);
 });
 
 /** The edge cases of the data date, the loop, the stale dates and the baseline: built, and every tool's answer walked. */

@@ -166,7 +166,7 @@ const INDEX_WORKER = pathToFileURL(join(ROOT, 'core', 'bim', 'indexWorker.ts')).
 const copyIfcFixture = () => { const f = join(mkdtempSync(join(tmpdir(), 'p6-review-ifc-')), 'm.ifc'); writeFileSync(f, Buffer.concat([readFileSync(IFC_FIXTURE), Buffer.from(`\n/* ${Math.random()} */\n`)])); return f; }; // its own content hash: no cached model
 
 test('6: the IFC index runs in a worker of its own: a stuck one ends only that call, with the reason; another project’s unsaved edits and the server are untouched', { timeout: 120_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const restore = env({ ...SHORT, P6CLONE_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-review-cache-')) });
   try {
@@ -202,7 +202,7 @@ test('6: the IFC index runs in a worker of its own: a stuck one ends only that c
       assert.ok(err.stuck.tried && err.stuck.alternatives && err.stuck.silent_ms > 0);
     } finally { r2(); }
     // the server is up and the other project's unsaved edit is there, still unsaved
-    const open = await call('list_open', {});
+    const open = await call('server_status', {});
     const mine = open.d.open.find((p: any) => p.handle === np.handle);
     assert.ok(mine, 'the other project is still open');
     assert.equal(mine.unsaved_changes, true, JSON.stringify(mine));
@@ -214,7 +214,7 @@ test('6: the IFC index runs in a worker of its own: a stuck one ends only that c
 });
 
 test('6: import_4d reads the file in a worker of its own: a stuck reader ends only that call, with the reason', { timeout: 60_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const stuckDir = mkdtempSync(join(tmpdir(), 'p6-review-r4d-')), stuck = join(stuckDir, 'w.mjs');
   writeFileSync(stuck, `import { startHeartbeat } from ${JSON.stringify(HB)};\nstartHeartbeat();\nawait new Promise((r) => setTimeout(r, 60000));`);
@@ -269,7 +269,7 @@ test('7: stuckData has the facts for a frozen job and for one with no reading', 
 
 test('7: a Revit read ended as frozen is an error of the open_model tool with the facts in the error (reason "stuck", stuck{step, silent_ms, tried, alternatives})', { timeout: 120_000 }, async () => {
   const restore = env({ ...SHORT });
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   try {
     // Revit: a stand-in reader that never answers
     const dir = mkdtempSync(join(tmpdir(), 'p6-review-rvt2-')), w = join(dir, 'w.mjs'), rvt = join(dir, 'T.rvt'), cache = join(dir, 'cache');

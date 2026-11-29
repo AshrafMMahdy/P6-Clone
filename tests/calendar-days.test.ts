@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult, toolsList } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult, toolsList } from '../mcp/server.ts';
 import { applyOps } from '../core/project/ops.ts';
 import { runTool } from '../core/query/tools.ts';
 import { exportSheets, planImport } from '../core/excel/p6sheets.ts';

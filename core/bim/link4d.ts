@@ -179,7 +179,7 @@ export function linkByRules(db: Db, projId: string, ix: IfcIndex, rules: Rule[],
         }
       }
     } else if (rule.type === 'set_name') {
-      if (!sets.length) problems.push('No selection sets: import a Navisworks search-set XML (import_4d) first.');
+      if (!sets.length) problems.push('No selection sets: import a Navisworks search-set XML (import_file {kind: 4d}) first.');
       for (const s of sets) {
         const hit = tasks.filter((t) => norm(activityValue(db, t, rule.equals ?? 'name')) === norm(s.name) || norm(t.task_code) === norm(s.name));
         for (const t of hit) for (const g of JSON.parse(s.guids || '[]') as string[]) push(t.task_code, g);

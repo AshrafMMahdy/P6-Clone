@@ -129,7 +129,7 @@ test('M2: set_fields and add_row refuse an ID used twice, a parent cycle, an act
 });
 
 test('M2: a changed project holding what P6 rejects is not saved (allow_invalid writes it), through the MCP', { timeout: 60_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const dir = mkdtempSync(join(tmpdir(), 'p6-invalid-'));
   const np = (await call('new_project', { currency: 'USD', id: 'INV', start: '2026-03-02' })).d;
@@ -230,7 +230,7 @@ test('read_table keeps P6 XML elements with children, every repeated tag, and un
 });
 
 test('get_activity does not cut notes; list_wbs goes as deep as the tree does', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'DEEP', start: '2026-03-02' })).d;
   const H = { handle: np.handle, owner_key: np.owner_key };
@@ -325,7 +325,7 @@ test('a stand-in Java that never answers: the .mpp is refused as stuck, with the
   const fakeHome = join(dir, 'mpxj'); (await import('node:fs')).mkdirSync(join(fakeHome, 'lib'), { recursive: true });
   const script = join(dir, 'run.mjs');
   writeFileSync(script, `
-    const { callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
+    const { callEngineTool: callTool, toolResult } = await import(${JSON.stringify(new URL('../mcp/server.ts', import.meta.url).href)});
     const r = await callTool('open_file', { path: ${JSON.stringify(mpp)} });
     console.log('RESULT ' + JSON.stringify(toolResult(r.out, r.isError).structuredContent));
     process.exit(0);`);
@@ -370,7 +370,7 @@ test('a baseline saved from a project does not add a second EPS node, so a chang
 });
 
 test('save refuses only what this session\'s edits added: what the file already had is saved as it was and listed in the answer', { timeout: 60_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const { writeXer } = await import('../core/xer/write.ts');
   const { sessions } = await import('../mcp/runtime.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
@@ -438,7 +438,7 @@ test('an imported EPS node whose ID matches an existing one takes the existing n
 
 // ------------------------------------------------------------------ the leftovers of the save check
 const openBroken = async (mutate: (db: Db) => void) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const { writeXer } = await import('../core/xer/write.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const db = load();
@@ -560,13 +560,13 @@ test('the server runs every tool when the folder it was started in is deleted (w
     const np = (await tool('new_project', { currency: 'USD', id: 'P', start: '2026-03-02' })).d;
     const H = { handle: np.handle, owner_key: np.owner_key };
     assert.equal((await tool('edit', { ...H, operations: [{ op: 'add_activity', id: 'A', name: 'a', duration_days: 3 }, { op: 'add_activity', id: 'B', name: 'b', duration_days: 4 }, { op: 'add_relationship', pred: 'A', succ: 'B' }] })).err, false);
-    for (const [name, a] of [['schedule', {}], ['monte_carlo', { iterations: 50, default_estimates: { min_pct: 90, max_pct: 125 } }], ['review', {}], ['export_pdf', { path: join(tmp, 'r.pdf') }], ['export_excel', { path: join(tmp, 'r.xlsx') }], ['run_report', { report: 'Schedule Report (by WBS)', path: join(tmp, 'rep.pdf') }], ['save', { path: join(tmp, 'p.xer') }]] as const) {
+    for (const [name, a] of [['schedule', {}], ['monte_carlo', { iterations: 50, default_estimates: { min_pct: 90, max_pct: 125 } }], ['check_schedule', {}], ['save', { format: 'pdf', path: join(tmp, 'r.pdf') }], ['save', { format: 'xlsx', path: join(tmp, 'r.xlsx') }], ['report', { action: 'run', report: 'Schedule Report (by WBS)', path: join(tmp, 'rep.pdf') }], ['save', { path: join(tmp, 'p.xer') }]] as const) {
       const r = await tool(name, { ...H, ...a });
       assert.equal(r.err, false, `${name}: ${JSON.stringify(r.d).slice(0, 300)}`);
     }
     assert.ok(existsSync(join(tmp, 'p.xer')) && existsSync(join(tmp, 'r.pdf')));
     // a relative path has nothing to be taken from now: refused in words (never saved to the temp folder the server moved to), in the server's own tools and in a worker's
-    for (const [name, a2] of [['save', { path: 'plan.xer' }], ['export_pdf', { path: 'plan.pdf' }], ['export_excel', { path: 'sub/plan.xlsx' }], ['open_file', { path: 'plan.xer' }]] as const) {
+    for (const [name, a2] of [['save', { path: 'plan.xer' }], ['save', { format: 'pdf', path: 'plan.pdf' }], ['save', { format: 'xlsx', path: 'sub/plan.xlsx' }], ['open_file', { path: 'plan.xer' }]] as const) {
       const r = await tool(name, { ...H, ...a2 });
       assert.equal(r.err, true, `${name} refused`);
       assert.match(r.d.error.reason, /is a relative path, and the folder this server was started in \(.+\) was removed, so there is nothing to take it from/, name);
@@ -689,7 +689,7 @@ test('a percentage or elapsed lag converted to hours keeps the file\'s own value
 });
 
 test('list_wbs gives each summary its original duration (project calendar, first start to last finish) and least total float', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'SUMD', start: '2026-03-02' })).d;   // a Monday; 8-hour Monday-Friday week
   const H = { handle: np.handle, owner_key: np.owner_key };

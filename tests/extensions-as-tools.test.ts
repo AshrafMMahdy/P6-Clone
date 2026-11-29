@@ -14,7 +14,7 @@ import { tiaBaseline, timeImpact } from '../core/analysis/delay.ts';
 import { sessions, setRoots } from '../mcp/runtime.ts';
 
 setRoots(null, tmpdir());
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
 const HPD = 8; // the app's hours-per-day preference (the Export passes it to the tool's session too)
 /** the engine's answer as JSON carries it (no undefined fields) */

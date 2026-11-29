@@ -16,7 +16,7 @@ import { setRoots } from '../mcp/runtime.ts';
 setRoots(null, tmpdir());
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -173,7 +173,7 @@ test('the job end pulse says cancelled when the job returns a partial result (no
     for (let i = 0; i < 60; i++) ops.push({ op: 'add_activity', id: `A${i}`, name: `A${i}`, duration_days: 5 }, ...(i ? [{ op: 'add_relationship', pred: `A${i - 1}`, succ: `A${i}` }] : []));
     await c('edit', { handle: np.handle, owner_key: np.owner_key, operations: ops });
     await c('schedule', { handle: np.handle, owner_key: np.owner_key });
-    for (const [tool, args] of [['monte_carlo', { iterations: 20000, default_estimates: est }], ['evaluate_batch', { scenarios: batchOf(4000, 60) }]] as const) {
+    for (const [tool, args] of [['monte_carlo', { iterations: 20000, default_estimates: est }], ['evaluate', { scenarios: batchOf(4000, 60) }]] as const) {
       const job = await c(tool, { handle: np.handle, ...args, async: true });
       await new Promise((r) => setTimeout(r, 1500));
       await c('cancel_job', { job_id: job.job_id });

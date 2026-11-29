@@ -1,5 +1,7 @@
 # Plan: 4D in the P6 clone, MCP first
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Status: built (M1–M7, whiq-v0.1.21). M7 is optional: the Navisworks add-in in `addins/navisworks` is untested without a
 Navisworks licence; `synchro_cloud` is dormant until Bentley credentials are set. The switch-over map and comparison are
 in `docs/4d-switch-over.md`. Decisions of 2026-10-21 below override the rest of this plan.

@@ -275,7 +275,6 @@ export function exportAfterChange(make: () => Exported): { exported: Exported } 
 export const exportNameProp = { type: 'string', description: 'a short name for this run\u2019s files (e.g. "option-a"): they are <tool>-<name>.json and <tool>-<name>-<table>.csv, kept beside the others in the result folder, and a re-run with the same name (in any case) replaces only that name\u2019s files; without it the files are <tool>.json and <tool>-<table>.csv, replaced on a re-run. Letters, digits, . _ - are kept, anything else becomes - (export_name_used says so). File names must be 250 characters or less: a longer name is cut off at that automatically, with a short code of the whole name added so two long names stay apart (export_name_used says so)' };
 /** The `export` argument of a tool's input schema. */
 export const exportProp = { type: 'string', description: 'a folder (inside the write root) for the result files instead of the default analysis/<project short name>/<tool>: <tool>.json and <tool>-<table>.csv for each table' };
-/** The sentence a tool's description gains for its result files, naming its CSV files. */
 /** The result files of one analysis, named in its description; how every analysis writes them is said once, in RESULT_FILES_DOC (the
  *  server's instructions: item 29.4, it was repeated in 22 descriptions). */
 export const exportDoc = (tool: string, csvs: string[]) => ` Result files (see "Result files" in the server's instructions): ${tool}.json and ${csvs.map((c) => c.replace(/^\w+/, (n) => `${tool}-${n}.csv`)).join(', ')}.`;

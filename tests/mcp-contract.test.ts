@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { join, basename } from 'node:path';
 import { mkdtempSync, mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult, outsideRoute } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult, outsideRoute } from '../mcp/server.ts';
 import { applyOps } from '../core/project/ops.ts';
 import { writeXer } from '../core/xer/write.ts';
 import { parseXer } from '../core/xer/parse.ts';
@@ -254,7 +254,7 @@ test('a file that is no schedule is told for what it is: an Office file, a PDF, 
   const put = (name: string, bytes: number[] | string) => { const p = join(dir, name); writeFileSync(p, typeof bytes === 'string' ? bytes : Buffer.from(bytes)); return p; };
   const nextStep = async (path: string, lenient = false) => { const r = await call('open_file', { path, ...(lenient ? { lenient } : {}) }); assert.equal(r.isError, true, path); return r.data.error.next_step as string; };
   const xlsx = await nextStep(put('plan.xlsx', [0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0, 1, 2, 3, 4]));
-  assert.match(xlsx, /zip-packed Office file/); assert.match(xlsx, /import_excel tool/);
+  assert.match(xlsx, /zip-packed Office file/); assert.match(xlsx, /import_file \{kind: spreadsheet\} tool/);
   const pdf = await nextStep(put('plan.pdf', '%PDF-1.7\n%âãÏÓ\n1 0 obj'));
   assert.match(pdf, /^.*the file is a PDF: a document, not a schedule file/); assert.match(pdf, /document reader/);
   const empty = await nextStep(put('empty.xer', ''));

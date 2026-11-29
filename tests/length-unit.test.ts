@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-unit-cache-'));
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { ifcWriter } = await import('../core/bim/nwd/toIfc.ts');
 const { stepIndex } = await import('../core/bim/stepIndex.ts');
 const { releaseModels } = await import('../core/bim/model.ts');

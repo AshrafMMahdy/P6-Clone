@@ -26,7 +26,7 @@ test('a failed job says the same reason as the call would have: the error\'s own
   assert.equal(a.error.message, 'The page lost its WebGL context.');
   assert.equal(b.error.reason, 'The page stopped drawing.');
   // and through the tool, as an agent reads it
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool('job_status', { job_id: withReason.id });
   const d = toolResult(r.out, r.isError).structuredContent as { error: Record<string, unknown> };
   assert.equal(r.isError, true);

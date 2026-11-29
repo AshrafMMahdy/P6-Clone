@@ -97,7 +97,7 @@ test('compare computed: two updates with different project IDs match by Activity
 });
 
 test('MCP windows_analysis (baseline and progress updates), tia with keep, compare against a baseline', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'WIN', start: '2026-03-02' })).d;
   const h = np.handle, owner_key = np.owner_key;

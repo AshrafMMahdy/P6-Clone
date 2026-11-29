@@ -7,7 +7,7 @@
 //     {"progress": {done, total, message}}, before the answer
 //     scope:  Project IDs the session holds (default: the whole database)
 //     others: { key: Project IDs }: more sessions, each with only those projects; a string "@key" in args is that session's handle
-//   answer on stdout, the last line: { out, isError } as callTool answers
+//   answer on stdout, the last line: { out, isError } as callEngineTool answers (the engine's implementations by name: the panels' tools)
 // Run on Electron's Node (ELECTRON_RUN_AS_NODE), started with -e so that mcp/server.ts does not take this file for its own entry (it
 // starts its stdio server when process.argv[1] names it).
 import { isMainThread } from 'node:worker_threads';
@@ -15,7 +15,7 @@ import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { DbReader } from '../core/db-file.ts';
 import { onlyProjects } from '../renderer/analysisDb.ts';
-import { callTool } from '../mcp/server.ts';
+import { callEngineTool } from '../mcp/server.ts';
 import { config, createSession, estimateBytes } from '../mcp/runtime.ts';
 
 export interface ExportRequest { file: string; tool: string; args: Record<string, unknown>; hoursPerDay: number; scope?: string[]; others?: Record<string, string[]>; progress?: boolean }
@@ -58,7 +58,7 @@ async function main(): Promise<{ out: unknown; isError: boolean }> {
   const handles = new Map<string, string>();
   for (const [key, ids] of Object.entries(req.others ?? {})) { const o = onlyProjects(db, ids); handles.set(key, createSession(o, { path: null, format: 'xer', hpd: req.hoursPerDay, bytes: held(o), dirty: false }).handle); }
   const progress = req.progress ? (done: number, total: number, message: string) => { process.stdout.write(`${JSON.stringify({ progress: { done, total, message } })}\n`); } : undefined;
-  return callTool(req.tool, { ...(swap(req.args, handles) as Record<string, unknown>), handle: base.handle }, undefined, abort.signal, progress);
+  return callEngineTool(req.tool, { ...(swap(req.args, handles) as Record<string, unknown>), handle: base.handle }, undefined, abort.signal, progress);
 }
 
 if (isMainThread) {

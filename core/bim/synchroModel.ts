@@ -322,7 +322,7 @@ export function writeSynchroIfc(bytes: Uint8Array, ifcPath: string, file: string
     w.finish();
     return {
       format: 'SYNCHRO', version: m.file.version, units: m.units, ...(m.file.unitNote ? { unit_note: m.file.unitNote } : {}), objects: k, resources, scene_only: k - resources, without_geometry: empty,
-      note: 'each object drawn from what SYNCHRO keeps for it (its meshes, and the shapes made in SYNCHRO itself: a profile extruded), placed, in the file’s own unit (its IFC states it), facing outwards; resources carry their own GUID as GlobalId, so import_4d of the same file links its tasks to them',
+      note: 'each object drawn from what SYNCHRO keeps for it (its meshes, and the shapes made in SYNCHRO itself: a profile extruded), placed, in the file’s own unit (its IFC states it), facing outwards; resources carry their own GUID as GlobalId, so import_file {kind: 4d} of the same file links its tasks to them',
       warnings: [...m.file.notes, ...m.notes],
     };
   } catch (e) { w.drop(); throw e; }
@@ -342,7 +342,7 @@ export async function spToIfc(path: string): Promise<{ ifc: string; source: Sync
   }
   const worker = read4dWorkerPath();
   const source = worker
-    ? await inWorker({ script: worker, job: { path, ifc: `${base}.ifc`, file: basename(path) }, heapMb: Math.ceil(synchroNeed(path).heap / 1048576), what: 'The SYNCHRO reader', tried: 'one pass of the reader over the file in a process of its own', next: 'open the design model the SYNCHRO project was made from, and import_4d the .sp against it (its objects carry that model\'s "(#id)")' },
+    ? await inWorker({ script: worker, job: { path, ifc: `${base}.ifc`, file: basename(path) }, heapMb: Math.ceil(synchroNeed(path).heap / 1048576), what: 'The SYNCHRO reader', tried: 'one pass of the reader over the file in a process of its own', next: 'open the design model the SYNCHRO project was made from, and import_file {kind: 4d} the .sp against it (its objects carry that model\'s "(#id)")' },
       (d) => JSON.parse(readFileSync(join(d, 'result.json'), 'utf8')) as SynchroSource)
     : writeSynchroIfc(new Uint8Array(readFileSync(path)), `${base}.ifc`, basename(path));
   writeFileSync(`${base}.json`, JSON.stringify(source));

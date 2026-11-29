@@ -357,7 +357,7 @@ test('grades and bands: the source\'s tables, against the numbers it produced', 
 // ------------------------------------------------------------------------------------------------ the update loader
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -406,7 +406,7 @@ test('registration: one entry in the registry gives a tool its definition, files
   assert.equal(defs.length, 1);
   assert.equal(defs[0].name, 'forensic_probe');
   assert.deepEqual(defs[0].annotations, { readOnlyHint: true, openWorldHint: false });
-  assert.match(defs[0].description, /^A probe of the registration wiring\. The whole result is written to files every time/);
+  assert.match(defs[0].description, /^A probe of the registration wiring\. Result files \(see \"Result files\" in the server's instructions\)/);
   assert.match(defs[0].description, /forensic_probe\.json/);
   assert.match(defs[0].description, /forensic_probe-rows\.csv/);
   assert.deepEqual(Object.keys((defs[0].inputSchema as any).properties), ['export', 'export_name', 'project', 'n', 'mode']);
@@ -420,8 +420,8 @@ test('registration: one entry in the registry gives a tool its definition, files
 });
 
 test('registration, end to end through the server: listed read-only, run on a project, whole result in files by default, 25 listed, arguments_not_used, enum checked, no handle refused', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
-  const t = (toolsList() as any[]).find((x) => x.name === 'forensic_probe');
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const t = (engineToolsList() as any[]).find((x) => x.name === 'forensic_probe');
   assert.ok(t, 'the registry\'s tool is in the server\'s list');
   assert.equal(t.annotations.readOnlyHint, true);
   assert.deepEqual(t._meta, { 'whiq/files': { read: ['updates[].path'], opens: false } });

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { sessions } from '../mcp/runtime.ts';
 import type { Row } from '../core/db.ts';
 import { SAMPLES_DIR } from './helpers.ts';

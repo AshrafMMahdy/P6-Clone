@@ -1,5 +1,7 @@
 # Plan: schedule analysis tools for the MCP server
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Status: built 2026-10-21 (commits 8ca4597, 62539aa, 5fd2244, 06357f9, 28ecde7, 2d311f2), MCP and desktop
 (Tools > Check Schedule Report, Schedule Options > Advanced, Activity Usage Profile, Tools > Extensions). Where the
 build differs from this plan:

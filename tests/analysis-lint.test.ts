@@ -209,9 +209,9 @@ test('lint max_targets N simulates the first N critical ladders by size (the mos
 });
 
 test('MCP lint: cancelled while simulating every critical ladder it answers what it has, partial; the description says every critical ladder is simulated by default and simulate: false skips it', async () => {
-  const { callTool, toolResult, toolsList } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult, engineToolsList } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>, signal?: AbortSignal, progress?: (d: number, t: number, m: string) => void) => { const r = await callTool(name, args, undefined, signal, progress); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
-  const desc = String((toolsList() as any[]).find((t) => t.name === 'lint').description);
+  const desc = String((engineToolsList() as any[]).find((t) => t.name === 'lint').description);
   assert.match(desc, /by default every critical ladder is simulated/); assert.match(desc, /simulate: false skips/); assert.match(desc, /first N critical ladders, the largest by number of activities first/);
   assert.doesNotMatch(desc, /save most/);
   const np = (await call('new_project', { currency: 'USD', id: 'LTC', start: '2026-03-02' })).d;

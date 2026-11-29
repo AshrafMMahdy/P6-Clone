@@ -11,7 +11,7 @@ import { applyOps } from '../core/project/ops.ts';
 import { checkRelationship } from '../core/project/edit.ts';
 import { runMonteCarlo } from '../core/risk/montecarlo.ts';
 import { calendarResolver, scheduleProjects } from '../core/schedule/cpm.ts';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { dbLines } from '../core/db-file.ts';
 import { rows, type Db } from '../core/db.ts';
 
@@ -117,7 +117,7 @@ test('a restart brings every handle back with its unsaved edits, under its old o
   const g = await s2.tool('get_activity', { handle: x.handle, activity_id: 'A1' });
   assert.equal(g.name, 'before the restart');
   assert.match(g._notice, /restarted/);
-  assert.equal((await s2.tool('list_open')).open[0].unsaved_changes, true);
+  assert.equal((await s2.tool('server_status')).open[0].unsaved_changes, true);
   const sv = await s2.tool('save', { handle: x.handle, owner_key: x.owner_key, path: join(w.at('a'), 'rs.xer') });
   assert.equal(sv.saved, join(w.at('a'), 'rs.xer'));
   s2.p.stdin.end(); await s2.exited;
@@ -150,12 +150,12 @@ test('two live servers without a storage root stay isolated: one exiting never s
   const x = await A.tool('new_project', { currency: 'USD', id: 'XA', start: '2026-03-02' });
   await A.tool('edit', { handle: x.handle, operations: [{ op: 'add_activity', id: 'A1', name: 'unsaved in A', duration_days: 1 }] });
   await A.tool('new_project', { currency: 'USD', id: 'YA', start: '2026-03-02' }); // XA moves out (one slot)
-  const moved = (await A.tool('list_open')).moved_out;
+  const moved = (await A.tool('server_status')).moved_out;
   assert.equal(moved.length, 1);
   const fileA = moved[0].recovery_file as string;
   const z = await B.tool('new_project', { currency: 'USD', id: 'ZB', start: '2026-03-02' });
   await B.tool('edit', { handle: z.handle, operations: [{ op: 'add_activity', id: 'B1', name: 'unsaved in B', duration_days: 1 }] });
-  assert.equal((await B.tool('list_open')).moved_out.length, 0, 'B does not see A\'s moved-out project');
+  assert.equal((await B.tool('server_status')).moved_out.length, 0, 'B does not see A\'s moved-out project');
   B.p.stdin.end(); await B.exited;
   assert.deepEqual(files(w.at('b')).map((n) => n.replace(/\d{8}-\d{6}/, 'T')), ['ZB.recovered-T.xer'], 'B saved only its own work');
   assert.ok(existsSync(fileA), 'A\'s moved-out project is untouched');

@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { deflateSync } from 'node:zlib';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { sessions, setRoot } from '../mcp/runtime.ts';
 import { readNavisworks, readNavisworksTimeliner } from '../core/bim/nwd.ts';
 import { readImport4d } from '../core/bim/read4d.ts';
@@ -163,10 +163,13 @@ test('stdio: server_status answers within seconds while a long step holds the ma
   send({ id: 2, method: 'tools/call', params: { name: 'server_status', arguments: {} } }); // the server is up
   for (let i = 0; i < 600 && !got.has(2); i++) await new Promise((r) => setTimeout(r, 50));
   await new Promise((r) => setTimeout(r, 3000)); // its state has been posted to the front (every second)
-  // a long synchronous step: computing a schedule of 60,000 chained activities
-  const activities = Array.from({ length: 60000 }, (_, i) => ({ id: `A${i}`, duration_days: 1, ...(i ? { predecessors: [{ id: `A${i - 1}` }] } : {}) }));
+  // a long synchronous step: one edit adding 60,000 chained activities (item 29.4: compute_schedule is gone)
+  send({ id: 5, method: 'tools/call', params: { name: 'new_project', arguments: { id: 'LONG', start: '2026-03-02', currency: 'USD' } } });
+  for (let i = 0; i < 600 && !got.has(5); i++) await new Promise((r) => setTimeout(r, 50));
+  const handle = body.get(5)?.result?.structuredContent?.handle;
+  const operations = Array.from({ length: 60000 }, (_, i) => ({ op: 'add_activity', id: `A${i}`, name: `A${i}`, duration_days: 1, ...(i ? { predecessors: [{ id: `A${i - 1}` }] } : {}) }));
   const t0 = Date.now();
-  send({ id: 3, method: 'tools/call', params: { name: 'compute_schedule', arguments: { start: '2026-03-02', activities } } });
+  send({ id: 3, method: 'tools/call', params: { name: 'edit', arguments: { handle, operations } } });
   await new Promise((r) => setTimeout(r, 300));
   const asked = Date.now();
   send({ id: 4, method: 'tools/call', params: { name: 'server_status', arguments: {} } });

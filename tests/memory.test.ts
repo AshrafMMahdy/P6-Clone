@@ -71,7 +71,7 @@ test('a 31,000-operation edit (20,000 assign_code) stays linear in time and memo
 
 // ---- the server: what a call leaves behind, what projects_mb says, how the answers are sent (clone memory on a 68 MB XER)
 test('server: a call leaves nothing behind (the soft-timeout timer held every answer for 30 s), pages carry their rows as compact JSON, a big file is measured', { timeout: 120_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const rt = await import('../mcp/runtime.ts');
   const { sampleCopy } = await import('./helpers.ts');
   const path = sampleCopy('DHBL-24FEB13_VER-7.0.xer'); // 12 MB

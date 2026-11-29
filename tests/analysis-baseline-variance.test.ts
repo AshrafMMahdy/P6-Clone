@@ -22,7 +22,7 @@ process.env.P6CLONE_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8')).delayed;
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -316,13 +316,13 @@ test('as_planned: another schedule (Tower-A as planned, Tower-A_edited as it sta
 // ------------------------------------------------------------------------------------------------ the tool
 
 test('baseline_variance through the server: arguments, refusals in words, responsibility_code, as_planned by path and by handle', async () => {
-  const { toolsList } = await import('../mcp/server.ts');
-  const t = (toolsList() as any[]).find((x) => x.name === 'baseline_variance');
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const t = (engineToolsList() as any[]).find((x) => x.name === 'baseline_variance');
   assert.ok(t, 'listed');
   assert.deepEqual(t.annotations, { readOnlyHint: true, openWorldHint: false });
   assert.deepEqual(Object.keys(t.inputSchema.properties), ['handle', 'export', 'export_name', 'project', 'baseline', 'as_planned', 'responsibility_code', 'caller', 'async']);
   assert.deepEqual(t._meta['whiq/files'], { read: ['as_planned.path'], opens: false });
-  assert.match(t.description, /Concurrent delay is not assessed here: windows_analysis apportions delay between causes/);
+  assert.match(t.description, /Concurrent delay is not assessed here: every driver keeps its own variance type and the responsibility table sums each party’s driver days in full/);
   assert.equal(/concurrent_days|concurrent_with|of_which_concurrent/.test(t.description), false);
   assert.equal(JSON.stringify(t.inputSchema).includes('methodology'), false);
   // no baseline and no other schedule: refused, with the two ways

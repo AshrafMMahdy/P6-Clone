@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { getSession } from '../mcp/runtime.ts';
 import { describeChanges } from '../core/project/changes.ts';
 import { OP_NAMES } from '../core/project/ops.ts';

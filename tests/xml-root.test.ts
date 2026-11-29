@@ -45,7 +45,7 @@ test('open_file opens a Microsoft Project XML whose root element stands beyond t
   const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const dir = mkdtempSync(join(tmpdir(), 'p6-xmlroot-'));
   try {
     const body = '<Project xmlns="http://schemas.microsoft.com/project"><Name>Far root</Name><StartDate>2026-03-02T08:00:00</StartDate><Tasks><Task><UID>1</UID><ID>1</ID><Name>Dig</Name><Duration>PT40H0M0S</Duration><Start>2026-03-02T08:00:00</Start><Finish>2026-03-06T17:00:00</Finish></Task></Tasks></Project>';

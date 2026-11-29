@@ -30,7 +30,7 @@ import { floatPathText, criticalityCell, impactText, priorityShown, probabilityT
 
 setRoots(null, tmpdir());
 config.screens = true; // (this file plays the app's screens: the Export's child process sets it, main/analysis-export.ts)
-const { callTool } = await import('../mcp/server.ts');
+const { callEngineTool: callTool } = await import('../mcp/server.ts');
 /** the tool's answer as the child gives it to the screen */
 const run = async (tool: string, args: Record<string, unknown>, signal?: AbortSignal, progress?: (done: number, total: number, message: string) => void): Promise<ToolAnswer> => callTool(tool, args, undefined, signal, progress) as Promise<ToolAnswer>;
 const ok = (r: ToolAnswer) => { assert.equal(r.isError, false, JSON.stringify(r.out).slice(0, 400)); return r.out; };

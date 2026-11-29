@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
@@ -91,16 +91,4 @@ test('4D: a SYNCHRO project (.sp) opened as the model itself: its 3D objects are
   assert.equal((await call('open_model', { handle: np2.handle, owner_key: np2.owner_key, path: (await spToIfc(paths3d)).ifc, geometry: false })).err, false);
   const again = await call('import_4d', { handle: np2.handle, owner_key: np2.owner_key, path: paths3d, create_activities: true });
   assert.equal(again.d.added, 4, JSON.stringify(again.d).slice(0, 300));
-});
-
-test('4D M7 (optional): the SYNCHRO cloud connector stays dormant without Bentley credentials', async () => {
-  const saved = [process.env.BENTLEY_CLIENT_ID, process.env.BENTLEY_CLIENT_SECRET];
-  delete process.env.BENTLEY_CLIENT_ID; delete process.env.BENTLEY_CLIENT_SECRET;
-  try {
-    const np = (await call('new_project', { currency: 'USD', id: 'SC', start: '2026-03-02' })).d;
-    const r = await call('synchro_cloud', { handle: np.handle, owner_key: np.owner_key, action: 'push_tasks', schedule_id: 'x' });
-    assert.equal(r.err, false);
-    assert.equal(r.d.configured, false);
-    assert.equal(r.d.optional, true);
-  } finally { if (saved[0] != null) process.env.BENTLEY_CLIENT_ID = saved[0]; if (saved[1] != null) process.env.BENTLEY_CLIENT_SECRET = saved[1]; }
 });

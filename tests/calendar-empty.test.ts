@@ -12,7 +12,7 @@ import { applyOps } from '../core/project/ops.ts';
 import { scheduleProjects } from '../core/schedule/cpm.ts';
 import { defaultCalendarDef, parseClndrData, standardCalendar } from '../core/calendar/clndr-data.ts';
 import { formatP6Date, parseP6Date } from '../core/dates.ts';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { rows, type Db } from '../core/db.ts';
 
 const SEEDS = ['seed-polaris.xer', 'seed-aurora.xer'].map((f) => join(import.meta.dirname, 'fixtures', f));

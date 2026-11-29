@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 // this process's recovery folders in a temp folder of its own (read when used)
 const TMP = mkdtempSync(join(tmpdir(), 'p6keep-'));
 process.env.TMPDIR = TMP; process.env.TMP = TMP; process.env.TEMP = TMP;
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const rt = await import('../mcp/runtime.ts');
 const { applyOps } = await import('../core/project/ops.ts');
 const { dbLines } = await import('../core/db-file.ts');

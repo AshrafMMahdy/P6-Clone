@@ -8,7 +8,7 @@ import { rows, type Db } from '../core/db.ts';
 import { applyOps } from '../core/project/ops.ts';
 import { scheduleProjects } from '../core/schedule/cpm.ts';
 import { computeFloatPaths, storedFloatPathOptions } from '../core/schedule/floatPaths.ts';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
 
 // the result files every analysis writes go to a temporary write root, never into the repository; the samples are read from the repository

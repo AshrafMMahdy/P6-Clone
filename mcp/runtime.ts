@@ -512,7 +512,7 @@ export function getSession(h: unknown): Session {
   const s = sessions.get(handle);
   if (s) { s.lastUsed = Date.now(); return s; }
   const e = evicted.get(handle);
-  if (!e) fail('unknown_handle', handle ? `No open project with handle "${handle}".` : 'Give "handle".', 'Open the file again with open_file (or list_open to see the open handles). Handles come back after a server restart or crash (from the recovery folder) unless the project was closed.');
+  if (!e) fail('unknown_handle', handle ? `No open project with handle "${handle}".` : 'Give "handle".', 'Open the file again with open_file (or server_status to see the open handles). Handles come back after a server restart or crash (from the recovery folder) unless the project was closed.');
   const bytes = Math.round(statSync(e!.file).size * 1.5) + 8 * 1048576;
   admit(bytes, handle);
   const { db } = readDbFile(e!.file);
@@ -728,7 +728,7 @@ export function followJob(id: string, ok: (r: unknown) => unknown, failed: () =>
 }
 export function getJob(id: unknown): Job {
   const j = jobs.get(String(id ?? ''));
-  if (!j) fail('unknown_job', `No job "${id}".`, 'Jobs are kept for an hour after they finish, and a restart of the server forgets them. The job may have finished its change before it was forgotten: call list_open and read the project (its activities, its unsaved_changes) BEFORE starting a changing tool again, so the change is not made twice; a read-only job (a report, an analysis) can simply be run again.');
+  if (!j) fail('unknown_job', `No job "${id}".`, 'Jobs are kept for an hour after they finish, and a restart of the server forgets them. The job may have finished its change before it was forgotten: call server_status and read the project (its activities, its unsaved_changes) BEFORE starting a changing tool again, so the change is not made twice; a read-only job (a report, an analysis) can simply be run again.');
   return j!;
 }
 export function sweepJobs(): void { const limit = Date.now() - 3600000; for (const [id, j] of jobs) if (j.done && j.done < limit) jobs.delete(id); }

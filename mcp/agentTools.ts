@@ -9,7 +9,9 @@ export interface ToolDef { name: string; annotations: { readOnlyHint: boolean; [
 type Props = Record<string, Record<string, unknown>>;
 /** One job of a tool: the implementation it runs, the selector value that picks it, the arguments of the implementation the agent may not
  *  send (hidden), and how the agent's arguments become the implementation's (rename: agent name → implementation name). */
-interface Part { impl: string; value?: string; hide?: string[]; rename?: Record<string, string>; fixed?: Record<string, unknown>; label: string }
+interface Part { impl: string; value?: string; hide?: string[]; rename?: Record<string, string>; fixed?: Record<string, unknown>; label: string;
+  /** the implementation's description as the agent reads it, where it describes what the agent may not use (lint's platform profile) */
+  describe?: (d: string) => string }
 interface Section { key: string; impl: string; label: string; asIs?: boolean }
 interface Spec {
   name: string; set: 'core' | 'analysis' | '4d' | 'lob'; lead: string;
@@ -42,7 +44,9 @@ export const SPECS: Spec[] = [
       { impl: 'check_schedule', value: 'p6', label: "P6's Tools > Check Schedule Report (the default)" },
       { impl: 'dcma_14', value: 'dcma14', label: 'the DCMA 14-Point Assessment' },
       { impl: 'decm', value: 'decm', label: 'the DCMA DECM schedule checks' },
-      { impl: 'lint', value: 'lint', hide: ['profile'], label: 'loops in the logic and what P6 schedules without complaint, with the fixes as edit operations' },
+      { impl: 'lint', value: 'lint', hide: ['profile'], label: 'loops in the logic and what P6 schedules without complaint, with the fixes as edit operations',
+        // (C5: the network metrics of the "platform" profile are the desktop app's; the agent judges network quality itself, from the company's thresholds)
+        describe: (d) => d.replace(/ profile: platform adds [^.]*\./, '').replace(/, small_network_below, connectivity, start_anchored, serialization, criticality, single_file, longest_chain, non_fs_share, edges_per_activity, redundant_links, ss_abuse, weights, grades,/, ',') },
       { impl: 'validate', value: 'import', label: 'what real P6 would accept, warn about or refuse on import, and saved dates P6 would change' },
     ] },
   { name: 'get_activity', set: 'core', lead: 'Everything about one activity or many; trace follows their logic further (P6 Trace Logic).',
@@ -169,7 +173,7 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     const base = engine.get(s.parts[0].impl)!;
     const single = s.parts.length === 1;
     const desc = [s.lead,
-      ...s.parts.map((p) => `${single ? '' : `${s.selector ? `${s.selector.key} "${p.value}"` : p.label}: `}${engine.get(p.impl)!.description}`),
+      ...s.parts.map((p) => `${single ? '' : `${s.selector ? `${s.selector.key} "${p.value}"` : p.label}: `}${(p.describe ?? ((d: string) => d))(engine.get(p.impl)!.description)}`),
       ...(s.sections ?? []).map((x) => `${x.label}: ${engine.get(x.impl)!.description}`)].join('\n\n');
     const readOnly = s.parts.every((p) => engine.get(p.impl)!.annotations.readOnlyHint);
     const ann = s.annotations ?? (readOnly ? base.annotations : s.parts.map((p) => engine.get(p.impl)!.annotations).find((a) => !a.readOnlyHint) ?? base.annotations);
@@ -178,9 +182,11 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
   }
 
   /** The agent's call routed: null when the tool is not one of the merged ones (it runs as it is). */
-  function route(name: string, a: Record<string, any>): Routed | null {
+  function route(name: string, a: Record<string, any>): Routed | { refused: string } | null {
     const s = specFor.get(name);
     if (!s) return null;
+    const enums: [string, unknown[]][] = [...(s.selector ? [[s.selector.key, s.parts.map((p) => p.value)] as [string, unknown[]]] : []), ...Object.entries(s.extra ?? {}).filter(([, d]) => Array.isArray(d.enum)).map(([k, d]) => [k, d.enum as unknown[]] as [string, unknown[]])];
+    for (const [k, values] of enums) if (a[k] != null && a[k] !== '' && !values.includes(a[k])) return { refused: `${name}: ${k} ${JSON.stringify(a[k])} is not an accepted value. ${k} is one of: ${values.join(', ')}.` };
     let part: Part;
     if (s.selector) {
       const v = a[s.selector.key] == null || a[s.selector.key] === '' ? s.selector.default! : String(a[s.selector.key]);

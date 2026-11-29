@@ -10,7 +10,7 @@ import { xmlText } from '../core/bim/read4d.ts';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

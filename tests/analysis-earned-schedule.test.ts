@@ -193,7 +193,7 @@ test('real samples with progress: ES within the planned span, SPI(t) = ES / AT, 
 });
 
 test('through the tool: units duration is accepted, the answer and the result file carry the Earned Schedule columns, a bad units is refused', async () => {
-  const { callTool, toolResult, toolsList } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult, engineToolsList } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const o = await call('open_file', { path: sampleCopy('129 trial.xer') });
   assert.equal(o.err, false, JSON.stringify(o.d).slice(0, 200));
@@ -208,7 +208,7 @@ test('through the tool: units duration is accepted, the answer and the result fi
   const bad = await call('progress_curves', { handle: o.d.handle, units: 'weeks' });
   assert.equal(bad.err, true);
   assert.equal(bad.d.error.message, 'units must be cost, hours or duration.');
-  const desc = String((toolsList() as any[]).find((t) => t.name === 'progress_curves').description);
+  const desc = String((engineToolsList() as any[]).find((t) => t.name === 'progress_curves').description);
   for (const w of ['Earned Schedule (Lipke)', 'es = the time at which the cumulative planned value equals the earned value now', 'spi_t = es / at', 'sv_t = es - at', 'SPI(t) stays meaningful to the end of a project', 'units: cost (default), hours (resource units) or duration']) assert.ok(desc.includes(w), w);
 });
 

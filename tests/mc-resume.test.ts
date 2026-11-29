@@ -20,7 +20,7 @@ setRoots(null, root);
 process.env.P6CLONE_COMPUTE_WORKERS = '0'; // the test hooks live in this process (one test below starts its own servers)
 
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

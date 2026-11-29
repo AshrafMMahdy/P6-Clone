@@ -14,7 +14,7 @@ setRoots(null, root);
 process.env.P6CLONE_COMPUTE_WORKERS = '0';
 
 const call = async (name: string, args: Record<string, unknown>, progress?: (d: number, t: number, m: string) => void, signal?: AbortSignal) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args, undefined, signal, progress);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

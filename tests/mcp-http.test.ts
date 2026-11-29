@@ -92,7 +92,7 @@ test('MCP HTTP: token, origin, sessions as callers, owner keys, root, per-caller
     assert.ok(mc1.data.criticality.length > 0 && mc1.data.sensitivity.length > 0);
     const mc2 = await bob('monte_carlo', { handle: h, iterations: 300, seed: 7, default_estimates: { min_pct: 90, max_pct: 140 } });
     assert.deepEqual(mc2.data.finish, mc1.data.finish);
-    const est = await alice('list_dictionaries', { handle: h, only: 'baselines' });
+    const est = await alice('project_summary', { handle: h, dictionaries: { only: 'baselines' } });
     assert.equal(est.isError, false);
 
     // async job
@@ -121,7 +121,7 @@ test('MCP HTTP: at the handle limit the idlest project is moved to a recovery fi
     await a('edit', { handle: p1.handle, operations: [{ op: 'add_activity', id: 'X1', name: 'Kept', duration_days: 3 }] });
     const p2 = (await a('new_project', { currency: 'USD', id: 'E2', start: '2026-03-02' })).data;
     assert.ok(p2.handle, JSON.stringify(p2));
-    const lo = (await a('list_open')).data;
+    const lo = (await a('server_status')).data;
     assert.equal(lo.moved_out.length, 1);
     assert.ok(existsSync(lo.moved_out[0].recovery_file));
     const back = await a('get_activity', { handle: p1.handle, activity_id: 'X1' });

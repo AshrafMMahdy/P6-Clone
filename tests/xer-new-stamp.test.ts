@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
 import { sampleCopy } from './helpers.ts';
 
 setRoots(null, tmpdir());
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return toolResult(r.out, r.isError).structuredContent as any; };
-afterEach(async () => { for (const h of (await call('list_open', {})).open) await call('close', { handle: h.handle, discard: true }); });
+afterEach(async () => { for (const h of (await call('server_status', {})).open) await call('close', { handle: h.handle, discard: true }); });
 const dir = mkdtempSync(join(tmpdir(), 'p6stamp-'));
 const head = (p: string) => readFileSync(p, 'latin1').split(/\r?\n/)[0].split('\t');
 

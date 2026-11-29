@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
 import { SAMPLES_DIR } from './helpers.ts';
 
@@ -63,15 +63,6 @@ test('39: negative float is given in days, like every other answer', async () =>
   assert.equal(s.warnings, undefined);
 });
 
-test('3: a loop is described as a set of activities, not as a path', async () => {
-  const r = await call('compute_schedule', { start: '2026-01-05', break_loops: false, activities: [{ id: 'A', duration_days: 1 }, { id: 'B', duration_days: 1 }, { id: 'C', duration_days: 1 }, { id: 'D', duration_days: 1 }], relationships: [{ pred: 'A', succ: 'B' }, { pred: 'B', succ: 'C' }, { pred: 'B', succ: 'D' }, { pred: 'C', succ: 'A' }, { pred: 'D', succ: 'A' }] });
-  assert.equal(r.ok, false);
-  assert.equal(r.error.message, 'A, B, C, D are in a loop.');
-  assert.doesNotMatch(r.error.message, /→/);
-  assert.match(r.error.hint, /pass break_loops: true/);
-  assert.deepEqual(r.error.loops, [['A', 'B', 'C', 'D']]);
-});
-
 test('2 and 28: validate follows the scheduler on loops through a level of effort, and names Activity IDs', async () => {
   const h = await built('2026-01-05', [act('A', 2), act('B', 2), { op: 'add_activity', id: 'L', name: 'L', type: 'level_of_effort' }, rel('A', 'B')]);
   // a chain through a level of effort is no loop: the relationships are added around it
@@ -121,15 +112,6 @@ test('6: a schedule that cannot be calculated stops monte_carlo with a refusal, 
   if (r.error) { assert.equal(r.error.code, 'schedule_failed'); assert.doesNotMatch(JSON.stringify(r), /bug in the server/); assert.match(r.error.message, /loop/); }
 });
 
-test('7: schedule_health counts the hard constraints of the DCMA set, with no note of its own', async () => {
-  const h = await built('2026-01-05', [act('A', 2, { constraint: { type: 'finish_on_or_before', date: '2026-02-01' } }), act('B', 2)]);
-  await call('schedule', { handle: h }); // (calculated first: an analysis of saved dates that are not current says so, which is not what this test is about)
-  const r = await call('schedule_health', { handle: h });
-  assert.equal(r.hard_constraints.count, 1, 'Finish On or Before counts: it is in the DCMA set the tool description names');
-  assert.equal(r.note, undefined);
-  assert.equal(r.notes, undefined);
-});
-
 test('9: validate does not warn about the clone\'s own in-memory EPS table', async () => {
   const h = await built('2026-01-05', [act('A', 2)]);
   const v = await call('validate', { handle: h });
@@ -164,9 +146,6 @@ test('11: a resource with no limit is not judged: level_resources does not level
   assert.ok(hist.notes.includes('1 resource has no Max Units/Time, so its over-allocation is not assessed: R1.'), JSON.stringify(hist.notes));
   assert.equal(hist.resources_order_note, undefined);
   assert.equal(hist.resources[0].over_allocated_periods, 0);
-  const si = await call('schedule_index', { handle: h });
-  assert.ok(si.notes.includes('1 resource has no Max Units/Time, so its over-allocation is not assessed: R1.'), JSON.stringify(si.notes));
-  assert.equal(si.resource_summary.over_allocated, 0);
 });
 
 test('11: a resource added with no maximum says what limit it was given', async () => {

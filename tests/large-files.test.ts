@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { config, setRoots } from '../mcp/runtime.ts';
 import { readRaw, detectFormat } from '../renderer/io.ts';
 import { parseP6Xml, writeP6Xml, writeP6XmlTo } from '../core/xml/p6xml.ts';

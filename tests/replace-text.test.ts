@@ -223,7 +223,7 @@ test('an ID that would become the same as another is refused and nothing is chan
   refused(db, { pairs: [{ find: 'TGS', replace: 'ABC' }] }, /would make an ID the same/);
   assert.equal(a.task_code, 'TGS-1'); assert.equal(a.task_name, 'TGS first');
   // through the server: one undo takes the whole rename back
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const x = await callTool(name, args); return { err: x.isError, d: toolResult(x.out, x.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'RT', start: '2026-03-02' })).d;
   const H = { handle: np.handle, owner_key: np.owner_key };

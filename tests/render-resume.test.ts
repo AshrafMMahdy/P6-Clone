@@ -18,7 +18,7 @@ import { setRoots } from '../mcp/runtime.ts';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   let d = toolResult(r.out, r.isError).structuredContent as any, err = r.isError;
   while (!err && d?.job_id && d.status === 'running' && !args.async && !/^(job_status|cancel_job)$/.test(name)) {
@@ -989,7 +989,7 @@ test('an encoder whose new run still differs from the reference refuses the join
 
 test('a render the soft timeout turns into a job is named by that job: render_busy carries its job_id', { skip: !CHROME && 'no Chromium here', timeout: 600_000 }, async () => {
   const { config } = await import('../mcp/runtime.ts');
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const { h } = await duplex(), second = await duplex();
   const out = mkdtempSync(join(tmpdir(), 'p6-rr-promo-'));
   const args = { handle: h, path: out, kind: 'video', file_name: 'pr', ...small };
@@ -1011,7 +1011,7 @@ test('a render the soft timeout turns into a job is named by that job: render_bu
 
 test('a call the soft timeout turns into a job is that job for the tool: its progress goes to the job', { timeout: 120_000 }, async () => {
   const { config } = await import('../mcp/runtime.ts');
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const np = (await call('new_project', { currency: 'USD', id: 'PROMO', start: '2026-03-02' })).d;
   const ops: unknown[] = [];
   for (let i = 0; i < 60; i++) ops.push({ op: 'add_activity', id: `A${i}`, name: `A${i}`, duration_days: 3 }, ...(i ? [{ op: 'add_relationship', pred: `A${i - 1}`, succ: `A${i}` }] : []));

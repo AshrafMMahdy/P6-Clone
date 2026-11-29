@@ -9,7 +9,7 @@ import { applyOps } from '../core/project/ops.ts';
 import { parseXer } from '../core/xer/parse.ts';
 import { writeXer } from '../core/xer/write.ts';
 import { parseP6Xml, writeP6Xml } from '../core/xml/p6xml.ts';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { rows, type Db } from '../core/db.ts';
 import { SAMPLES_DIR } from './helpers.ts';
 
@@ -111,7 +111,7 @@ test('MCP: set_notebook with project on a new and an opened project, saved and o
   assert.equal(r.ok, false);
   assert.deepEqual([r.error.code, r.error.index, r.error.format], ['unsupported_for_format', 1, 'mspdi']);
   assert.match(r.error.message, /cannot be kept in a Microsoft Project XML file/);
-  assert.equal((await call('list_open', {})).open.find((h: any) => h.handle === m.handle).unsaved_changes, false);
+  assert.equal((await call('server_status', {})).open.find((h: any) => h.handle === m.handle).unsaved_changes, false);
 });
 
 test('the edit guide names set_notebook\'s project form (the platform detects support from it); the save guide its encoding default', async () => {

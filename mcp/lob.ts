@@ -70,8 +70,8 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
   const side = () => lobSidecars.get(s.handle);
   const lobOf = (code?: string) => {
     const all = loadLobModels(s.db, side());
-    if (code) { const pid = h.projectIds(s.db, code)[0]; const x = all.get(pid) ?? fail('not_lob', `${code} is not an LOB project.`, 'lob_create makes one; lob_view lists the plan of an LOB project.'); return { projId: pid, ...x }; }
-    if (all.size !== 1) fail('bad_input', all.size ? `The file holds ${all.size} LOB projects; say which with project.` : 'The file holds no LOB project.', all.size ? 'Pass project (its Project ID).' : 'lob_create (or lob_import) makes one.');
+    if (code) { const pid = h.projectIds(s.db, code)[0]; const x = all.get(pid) ?? fail('not_lob', `${code} is not an LOB project.`, 'lob_edit {op: create} makes one; lob_view lists the plan of an LOB project.'); return { projId: pid, ...x }; }
+    if (all.size !== 1) fail('bad_input', all.size ? `The file holds ${all.size} LOB projects; say which with project.` : 'The file holds no LOB project.', all.size ? 'Pass project (its Project ID).' : 'lob_edit {op: create} (or import_file {kind: lob}) makes one.');
     const [projId, x] = [...all][0];
     return { projId, ...x };
   };
@@ -204,7 +204,7 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
 
 /** A CPM project's activities grouped into an LOB plan by a location code and a trade code. */
 function fromCpm(db: Db, projId: string, locType: string, tradeType: string, id: string, hpd: number): { model: LobModel; ungrouped: number } {
-  const type = (n: string) => rows(db, 'ACTVTYPE').find((t) => t.actv_code_type.toLowerCase() === n.toLowerCase()) ?? fail('bad_input', `No activity code type "${n}".`, 'Give the names of the location code and the trade code (list_dictionaries shows them).');
+  const type = (n: string) => rows(db, 'ACTVTYPE').find((t) => t.actv_code_type.toLowerCase() === n.toLowerCase()) ?? fail('bad_input', `No activity code type "${n}".`, 'Give the names of the location code and the trade code (project_summary {dictionaries} shows them).');
   const lt = type(locType), tt = type(tradeType);
   const codes = new Map(rows(db, 'ACTVCODE').map((c) => [c.actv_code_id, c]));
   const of = (taskId: string, t: Row) => rows(db, 'TASKACTV').filter((x) => x.task_id === taskId && x.actv_code_type_id === t.actv_code_type_id).map((x) => codes.get(x.actv_code_id)).find(Boolean);

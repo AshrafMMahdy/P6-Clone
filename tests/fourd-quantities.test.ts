@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const DUPLEX = join(import.meta.dirname, 'fixtures', '4d', 'Duplex_A_20110907.ifc');
 const FZK = join(import.meta.dirname, '..', 'sample 4D', 'ifc-models', 'ifcopenshell', 'AC20-FZK-Haus.ifc');
 const call = async (name: string, args: Record<string, unknown>) => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };

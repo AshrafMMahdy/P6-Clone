@@ -37,7 +37,7 @@ test('MCP: update_pobs renames and clears every performing organisation; saved, 
 
     const o = (await c.tool('open_file', { path: sampleCopy('el ezz warehouse.xer') })).data;
     const h = o.handle, k = o.owner_key;
-    const list = async (h2 = h) => (await c.tool('list_dictionaries', { handle: h2, only: 'pobs' })).data.pobs as { pobs_id: string; name: string; parent: string | null; description?: string; manager?: string }[];
+    const list = async (h2 = h) => (await c.tool('project_summary', { handle: h2, dictionaries: { only: 'pobs' } })).data.dictionaries.pobs as { pobs_id: string; name: string; parent: string | null; description?: string; manager?: string }[];
     const before = await list();
     assert.ok(before.length > 2, 'the file has POBS rows');
     const root = before.find((r) => r.parent == null)!;
@@ -68,7 +68,7 @@ test('MCP: update_pobs renames and clears every performing organisation; saved, 
     const path = join(dir, 'pobs.xer');
     assert.equal((await c.tool('save', { handle: h, owner_key: k, path })).isError, false);
     const re = (await c.tool('open_file', { path })).data;
-    const v = (await c.tool('validate', { handle: re.handle })).data;
+    const v = (await c.tool('check_schedule', { handle: re.handle, standard: 'import' })).data;
     assert.deepEqual([v.counts?.fatal ?? 0, v.counts?.error ?? 0], [0, 0], JSON.stringify(v).slice(0, 500));
     const reRows = await list(re.handle);
     assert.deepEqual(reRows.map((r) => [r.pobs_id, r.name, r.parent]), after.map((r) => [r.pobs_id, r.name, r.parent]));

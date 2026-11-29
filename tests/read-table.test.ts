@@ -102,7 +102,7 @@ test('P6 XML (a sample, and P6 XML of real XERs): every object a row, every valu
 });
 
 test('through the MCP: list_tables, read_table paged with next_offset and no cap, a calendar\u2019s week and exceptions, a baseline\u2019s rows, refusals in words', { timeout: 300_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const o = await call('open_file', { path: join(SAMPLES_DIR, 'CfC.xer') });
   assert.equal(o.err, false, JSON.stringify(o.d).slice(0, 300));
@@ -143,7 +143,7 @@ const MPPS = existsSync(MPP_DIR) ? ['Schedule 1 Gemma 1B Instruct.mpp', 'Granite
 test('.mpp through the MCP (MPXJ): opened without Microsoft Project, every element of every task, resource, assignment and calendar readable', { timeout: 600_000 }, async (t) => {
   const { mppReadable, mppToMspdi } = await import('../core/msp/mpp.ts');
   if (!mppReadable() || !MPPS.length) return t.skip('no MPXJ here (node scripts/build-cli.mjs fetches it)');
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   for (const f of MPPS) {
     const r = await callTool('open_file', { path: f });
     const d = toolResult(r.out, r.isError).structuredContent as any;
@@ -160,7 +160,7 @@ test('.mpp through the MCP (MPXJ): opened without Microsoft Project, every eleme
 });
 
 test('the clone’s own data is readable too (clone:<field>, CLONE:<TABLE>); get_activity and trace_logic take many activities in one call; lookups have no page cap', { timeout: 300_000 }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   // an answer too large for one reply is written whole to a JSON file the reply names: read from there
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); const d = toolResult(r.out, r.isError).structuredContent as any; return { err: r.isError, d: d.result_truncated?.full_result_path ? JSON.parse(readFileSync(d.result_truncated.full_result_path, 'utf8')) : d }; };
   const o = await call('open_file', { path: join(SAMPLES_DIR, 'CfC.xer') });

@@ -172,7 +172,7 @@ test('A4: with not one custom field of the tasks free, the save of an old writer
   // through the tool: open the file, save it as Microsoft Project XML: an error with a code, the message and the hint, and no file
   const dir = mkdtempSync(join(tmpdir(), 'p6stamp-')), src = join(dir, 'full.xml'), out = join(dir, 'out.xml');
   writeFileSync(src, full);
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const h = (await call('open_file', { path: src })).d.handle;
   const r = await call('save', { handle: h, path: out, format: 'mspdi' });

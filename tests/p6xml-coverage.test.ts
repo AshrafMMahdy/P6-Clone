@@ -275,7 +275,7 @@ test('an export to P6 XML says what it leaves out: fields, rows and the reason, 
   for (const r of empty.tables.PROJWBS?.rows ?? []) { r.ev_compute_type = ''; for (const f of ['est_wt', 'seq_num', 'guid', 'sum_data_flag']) if (r.proj_node_flag === 'Y') r[f] = ''; if (r.proj_node_flag === 'Y' && r.wbs_short_name !== undefined) { const p = empty.tables.PROJECT.rows.find((x) => x.proj_id === r.proj_id); r.wbs_short_name = p?.proj_short_name ?? ''; } }
   assert.deepEqual(p6xmlLosses(empty).filter((l) => !/^a column|^calendar|^user-defined|^ERMHDR/.test(l.reason)).map((l) => `${l.table}.${l.field}`), []);
   // the MCP save answer: structured, and plainly in notes; an XER save has none of it
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const dir = mkdtempSync(join(tmpdir(), 'p6-xmlloss-'));
   const np = (await call('new_project', { currency: 'USD', id: 'LOSS', start: '2026-03-02' })).d;

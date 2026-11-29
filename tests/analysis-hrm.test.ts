@@ -224,7 +224,7 @@ test('optimize_schedule runs the embedded model and checks its answer with the P
 });
 
 test('MCP optimize_schedule: proposal, apply as one undoable change, min_crash_cost, clear errors', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'OPT', start: '2026-06-01' })).d;
   const h = np.handle, owner_key = np.owner_key;
@@ -366,7 +366,7 @@ test('the answer says what won, and with no crash data why there was no mode to 
 // ---- apply writes down what it changed: user-defined fields beside each activity (owner 2026-11-10) ----
 
 test('apply writes the WHIQ fields beside each changed activity in the same undoable change: written, undone, replaced on a second apply, and kept by a saved XER', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const { mkdtempSync, readFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -583,7 +583,7 @@ test('A-L2: kept_from_earlier counts the values on the activities of the run’s
 });
 
 test('MCP optimize_schedule and crash_schedule apply: a field of another type with a WHIQ label refuses the apply before anything changes; a cancel just before the change applies nothing', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>, signal?: AbortSignal) => { const r = await callTool(name, args, undefined, signal); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'CL', start: '2026-06-01' })).d, h = np.handle, owner_key = np.owner_key;
   const ops: unknown[] = [{ op: 'add_resource', id: 'civil', name: 'Civil', max_units_per_hour: 20 }];

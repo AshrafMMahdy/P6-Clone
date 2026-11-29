@@ -1,12 +1,12 @@
 // What the platform needs to move its schedule computation to the clone (ledger A5 round 3(a)): activity_table (G-1),
-// compute_schedule (G-2), schedule options (G-3), one relationship per pair and type (G-4), duplicate assignments
+// schedule options (G-3), one relationship per pair and type (G-4), duplicate assignments
 // (G-5), break_loops and loops (G-9), and a big network built in seconds (G-13).
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 import { applyOps } from '../core/project/ops.ts';
 import { parseXer } from '../core/xer/parse.ts';
 import { writeXer } from '../core/xer/write.ts';
@@ -15,7 +15,7 @@ import { SAMPLES_DIR } from './helpers.ts';
 
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return toolResult(r.out, r.isError).structuredContent as any; };
 // close what each test opened (discarding): more than 8 open would move the oldest out to a recovery file
-afterEach(async () => { for (const h of (await call('list_open', {})).open) await call('close', { handle: h.handle, discard: true }); });
+afterEach(async () => { for (const h of (await call('server_status', {})).open) await call('close', { handle: h.handle, discard: true }); });
 const dir = mkdtempSync(join(tmpdir(), 'p6a5-'));
 const NET = [
   { id: 'S', type: 'start_milestone' }, { id: 'A', duration_days: 5, predecessors: [{ id: 'S' }] },
@@ -64,33 +64,6 @@ test('G-1 on a real file: activity_table rows follow the schedule of all its act
   assert.equal(t.rows.length, 50);
   const g = await call('get_activity', { handle: o.handle, activity_id: t.rows[10][0] });
   assert.deepEqual([t.rows[10][5], t.rows[10][13]], [g.early_start, g.total_float_days]);
-});
-
-test('G-2 compute_schedule: no handle; the same rows as a project built and scheduled with the same network; loops broken and listed', async () => {
-  const r = await call('compute_schedule', { start: '2026-03-02', activities: NET });
-  assert.equal(r.ok, true, JSON.stringify(r));
-  const h = await handleFor();
-  await call('schedule', { handle: h });
-  assert.deepEqual(r.rows, (await call('activity_table', { handle: h })).rows);
-  assert.deepEqual([r.finish, r.loops, r.broken_links], ['2026-03-10 17:00', [], []]);
-  // calendars, constraints, must finish by, progress and options
-  const c = await call('compute_schedule', {
-    start: '2026-03-02', data_date: '2026-03-04', must_finish_by: '2026-03-27', calendars: [{ name: 'Six', work_week: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, [['08:00', '16:00']]])) }],
-    activities: [{ id: 'A', duration_days: 6, calendar: 'Six', actual_start: '2026-03-02 08:00', remaining_days: 4 }, { id: 'B', duration_days: 2, constraint: { type: 'start_on_or_after', date: '2026-03-16' }, predecessors: [{ id: 'A', lag_hours: 24 }] }],
-    options: { lag_calendar: '24h' },
-  });
-  assert.equal(c.ok, true, JSON.stringify(c));
-  assert.deepEqual(c.rows.map((x: unknown[]) => [x[0], x[1], x[3], x[4]]), [['A', 'IP', '2026-03-02 08:00', '2026-03-07 16:00'], ['B', 'NS', '2026-03-16 08:00', '2026-03-17 17:00']]);
-  assert.equal(col(c, 'total_float_days').B, 7); // to must finish by 2026-03-27 00:00: late finish 03-26 17:00
-  // a loop: refused by default and named, as P6 refuses one (item 26); with break_loops: true the link that closes it is left out and named
-  const l = await call('compute_schedule', { break_loops: true, start: '2026-03-02', activities: [{ id: 'A', duration_days: 1, predecessors: [{ id: 'C' }] }, { id: 'B', duration_days: 1, predecessors: [{ id: 'A' }] }, { id: 'C', duration_days: 1, predecessors: [{ id: 'B' }] }] });
-  assert.deepEqual([l.ok, l.loops.map((x: string[]) => [...x].sort()), l.broken_links], [true, [['A', 'B', 'C']], [{ pred: 'C', succ: 'A', type: 'FS' }]]);
-  const nl = await call('compute_schedule', { start: '2026-03-02', activities: [{ id: 'A', duration_days: 1, predecessors: [{ id: 'B' }] }, { id: 'B', duration_days: 1, predecessors: [{ id: 'A' }] }] });
-  assert.deepEqual([nl.ok, nl.error.code, nl.error.loops.map((x: string[]) => [...x].sort())], [false, 'schedule_failed', [['A', 'B']]]);
-  // bad input says where
-  const bad = await call('compute_schedule', { start: '2026-03-02', activities: [{ id: 'A', duration_days: 1, predecessors: [{ id: 'Z' }] }] });
-  assert.deepEqual([bad.ok, bad.error.code, bad.error.where], [false, 'bad_input', 'activities[0].predecessors[0]']);
-  assert.equal((await call('compute_schedule', { start: '2026-03-02', activities: [{ id: 'A' }], options: { logic: 'sometimes' } })).error.where, 'options');
 });
 
 test('G-3 set_schedule_options writes P6\'s Schedule Options; schedule options override one run; new_project must_finish_by', async () => {

@@ -252,7 +252,7 @@ test('a numbered field of another type refuses the apply before anything is writ
 });
 
 // ---- the MCP tool: two real applies, undo, XER, and the refusal of a schedule in progress ----
-const { callTool, toolResult } = await import('../mcp/server.ts');
+const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { setRoots } = await import('../mcp/runtime.ts');
 setRoots(null, tmpdir());
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };

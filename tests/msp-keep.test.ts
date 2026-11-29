@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { parseMspdi, writeMspdi } from '../core/msp/mspdi.ts';
 import { parseXml, type XNode } from '../core/xml/p6xml.ts';
 import { applyOps } from '../core/project/ops.ts';
-import { callTool, toolResult } from '../mcp/server.ts';
+import { callEngineTool as callTool, toolResult } from '../mcp/server.ts';
 
 const FILE = join(import.meta.dirname, 'fixtures', 'rich-mspdi.xml');
 /** Every leaf as path=value, in document order (whitespace between elements is formatting, not content). */

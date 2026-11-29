@@ -1,5 +1,7 @@
 # Plan: an agentic layer for the AI assistant
 
+> Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
+
 Status: brainstorm plan, nothing built yet. Written 2026-10-20.
 
 ## Goal

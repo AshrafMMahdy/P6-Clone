@@ -94,7 +94,7 @@ test('evaluate_batch: many scenarios, base once, nothing kept, errors per scenar
 });
 
 test('MCP evaluate_batch and crash_schedule (apply is one undoable change)', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const { join } = await import('node:path');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const o = await call('open_file', { path: sampleCopy('cairo alex-road.xer') });
@@ -159,7 +159,7 @@ test('crash: an LOE ending at the finish does not block; LDs need a contract dat
 });
 
 test('MCP: long analyses report progress, stay cancellable and keep the server answering', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'LONG', start: '2026-03-02' })).d;
   const ops: unknown[] = [];
@@ -195,7 +195,7 @@ test('shutdown mid-crash: the trial durations are put back before anything is sa
 });
 
 test('platform review 2: crash ops name the project (replayable in a multi-project file); default crashing on JWM keeps going', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'N1', start: '2026-03-02' })).d;
   const h = np.handle, owner_key = np.owner_key;
@@ -283,7 +283,7 @@ test('crash: a cancellation between steps answers the steps done (CANCELLED, par
 });
 
 test('MCP crash_schedule: cancelled mid-crashing it answers the steps done, applies nothing even with apply: true, and max_steps is a whole number', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>, signal?: AbortSignal, progress?: (d: number, t: number, m: string) => void) => { const r = await callTool(name, args, undefined, signal, progress); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'CRC', start: '2026-03-02' })).d;
   const { ops } = chain(150);
@@ -316,7 +316,7 @@ test('MCP crash_schedule: cancelled mid-crashing it answers the steps done, appl
 });
 
 test('MCP crash_schedule: a cancel that lands after the last step applies nothing and answers CANCELLED; a cancelled crash job is cancelled, not done', async () => {
-  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>, signal?: AbortSignal) => { const r = await callTool(name, args, undefined, signal); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'CRL', start: '2026-03-02' })).d;
   const { ops } = chain(6);

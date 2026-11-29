@@ -1,0 +1,136 @@
+// Item 29.4 (owner 2026-11-29: "Yes to A and B. Remove all C"): the tools an agent is given — one tool per job, each running the engine's own
+// implementation of that job, so an agent's call answers what the implementation answers. The desktop app's panels call the
+// implementations themselves (callEngineTool), the agent the merged tools (callTool).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { callEngineTool, callTool, instructions, toolResult, toolsList } from '../mcp/server.ts';
+import { setRoots } from '../mcp/runtime.ts';
+
+const writeRoot = mkdtempSync(join(tmpdir(), 'p6-agent-tools-'));
+setRoots(join(import.meta.dirname, '..'), writeRoot);
+const SAMPLE = join(import.meta.dirname, '..', 'Sample XERs', 'cairo festival city.xer');
+
+const out = (r: { out: unknown; isError: boolean }) => toolResult(r.out, r.isError).structuredContent as any;
+const agent = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: out(r) }; };
+const engine = async (name: string, args: Record<string, unknown>) => { const r = await callEngineTool(name, args); return { err: r.isError, d: out(r) }; };
+/** An answer without what differs between two runs of the same work (where its result files went, the unsaved flag, the notes). */
+const core = (d: any) => { const { exported: _e, notes: _n, unsaved_changes: _u, ...rest } = d ?? {}; return JSON.parse(JSON.stringify(rest, (k, v) => (/_note$|^file$|^path$|^saved$|written_at/.test(k) ? undefined : v))); };
+const open = async () => (await agent('open_file', { path: SAMPLE })).d.handle as string;
+
+const AGENT_TOOLS = ['open_file', 'new_project', 'server_status', 'job_status', 'cancel_job', 'edit', 'activity_table', 'read_table', 'schedule', 'import_file',
+  'level_resources', 'monte_carlo', 'check_schedule', 'float_paths', 'open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d',
+  'set_element_status', 'render_4d', 'lob_edit', 'lob_view', 'project_summary', 'get_activity', 'undo', 'redo', 'save', 'compare', 'evaluate', 'close', 'usage', 'report'];
+
+test('the agent is given 33 tools, one a job; the removed and merged names are gone from its list and its calls', async () => {
+  const names = toolsList().map((t) => t.name);
+  assert.deepEqual([...names].sort(), [...AGENT_TOOLS].sort());
+  for (const gone of ['dcma_14', 'decm', 'lint', 'validate', 'review', 'schedule_health', 'compute_schedule', 'list_open', 'find_activities', 'critical_path', 'trace_logic',
+    'list_tables', 'list_projects', 'list_wbs', 'list_dictionaries', 'progress_curves', 'earned_value', 'resource_histogram', 'resource_summary', 'evaluate_batch',
+    'change_tracking', 'baseline_variance', 'update_progress', 'import_excel', 'lob_import', 'import_4d', 'transfer_progress', 'export_excel', 'export_pdf', 'lob_export',
+    'export_4d', 'list_reports', 'run_report', 'create_report', 'relink_model', 'element_info', 'link_by_rules', 'link_status', 'compare_4d', 'set_4d_keys', 'lob_create',
+    'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'optimize_schedule', 'synchro_cloud']) {
+    const r = await agent(gone, {});
+    assert.equal(r.d.error?.code, 'unknown_tool', gone);
+  }
+  // the desktop's panels still run the ones they show (C: removed for the agent, kept in the app)
+  const h = await open();
+  for (const panel of ['tia', 'windows_analysis', 'crash_schedule', 'review']) assert.notEqual((await engine(panel, { handle: h })).d.error?.code, 'unknown_tool', panel);
+  // removed everywhere: no implementation left
+  for (const gone of ['compute_schedule', 'schedule_health', 'synchro_cloud', 'schedule_index', 'planning_horizon', 'list_open']) assert.equal((await engine(gone, { handle: h })).d.error?.code, 'unknown_tool', gone);
+});
+
+test('the result-files paragraph is said once, in the instructions; no agent-visible description names a tool the agent does not have', () => {
+  const list = toolsList();
+  assert.match(instructions(), /Result files: an analysis writes its whole result to files every time/);
+  for (const t of list) assert.ok(!t.description.includes('The whole result is written to files every time'), t.name);
+  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|create_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|optimize_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
+  for (const t of list) { const m = old.exec(t.description); assert.equal(m, null, `${t.name}: ${m && t.description.slice(Math.max(0, m.index - 80), m.index + 40)}`); }
+  // no internal tags (a ledger item, an owner's date) in what the agent reads
+  for (const t of list) assert.equal(/item \d+\.\d|owner,? 20\d\d/.test(t.description), false, t.name);
+  for (const t of list) for (const [k, p] of Object.entries((t.inputSchema as { properties: Record<string, { description?: string }> }).properties)) { const m = old.exec(p.description ?? ''); assert.equal(m, null, `${t.name}.${k}`); }
+});
+
+test('check_schedule runs each standard as its implementation answers it; lint has no platform profile for the agent', async () => {
+  const h = await open();
+  for (const [standard, impl] of [['p6', 'check_schedule'], ['dcma14', 'dcma_14'], ['decm', 'decm'], ['lint', 'lint'], ['import', 'validate']] as const) {
+    const a = await agent('check_schedule', { handle: h, ...(standard === 'p6' ? {} : { standard }) }), e = await engine(impl, { handle: h });
+    assert.equal(a.err, false, `${standard}: ${JSON.stringify(a.d).slice(0, 300)}`);
+    assert.deepEqual(core(a.d), core(e.d), standard);
+  }
+  const l = await agent('check_schedule', { handle: h, standard: 'lint', profile: 'platform' });
+  assert.equal(l.d.profile ?? 'p6', 'p6', 'the platform profile is not the agent\'s');
+  assert.ok(l.d.notes.some((n: string) => /profile was not used/.test(n) || /profile/.test(n)), JSON.stringify(l.d.notes));
+  const bad = await agent('check_schedule', { handle: h, standard: 'nope' });
+  assert.equal(bad.d.error.code, 'bad_input');
+  assert.match(bad.d.error.reason ?? bad.d.error.message, /check_schedule.*standard.*p6, dcma14, decm, lint, import/);
+  const dc = await agent('check_schedule', { handle: h, standard: 'dcma14', profile: 'gao' });
+  assert.equal(dc.d.profile, 'gao', 'dcma14 keeps its profiles');
+});
+
+test('activity_table with a filter is the table of what find_activities finds; critical: true is what critical_path gave', async () => {
+  const h = await open();
+  await agent('schedule', { handle: h });
+  const f = await engine('find_activities', { handle: h, text: 'a', status: 'not_started', sort: 'finish' });
+  const t = await agent('activity_table', { handle: h, text: 'a', status: 'not_started', sort: 'finish', names: true });
+  assert.equal(t.d.total, f.d.total_matches);
+  assert.deepEqual(t.d.rows.map((r: unknown[]) => r[0]), f.d.activities.map((x: { id: string }) => x.id));
+  const cp = await engine('critical_path', { handle: h });
+  const c = await agent('activity_table', { handle: h, critical: true });
+  assert.deepEqual([...c.d.rows.map((r: unknown[]) => r[0])].sort(), [...cp.d.activities.map((x: { id: string }) => x.id)].sort());
+  assert.equal(c.d.longest_path_flags_present, cp.d.longest_path_flags_present);
+  // names: the name and the WBS path, as find_activities gave them
+  const nm = await agent('activity_table', { handle: h, text: 'a', status: 'not_started', sort: 'finish', names: true });
+  assert.deepEqual(nm.d.columns.slice(0, 3), ['id', 'name', 'wbs']);
+  assert.deepEqual(nm.d.rows.map((r: unknown[]) => [r[1], r[2]]), f.d.activities.map((x: { name: string; wbs: string }) => [x.name, x.wbs]));
+  assert.ok(!nm.d.columns.includes('source_uid'), 'source_uid only for a file read from Microsoft Project');
+  const all = await agent('activity_table', { handle: h });
+  assert.equal(all.d.rows.length, all.d.total);
+  const page = await agent('activity_table', { handle: h, status: 'not_started', limit: 3 });
+  assert.equal(page.d.rows.length, 3);
+  assert.equal(page.d.next_offset, 3);
+});
+
+test('read_table without table lists the tables; project_summary and get_activity add the parts asked for', async () => {
+  const h = await open();
+  assert.deepEqual((await agent('read_table', { handle: h })).d, (await engine('list_tables', { handle: h })).d);
+  const s = await agent('project_summary', { handle: h, projects: {}, wbs: { depth: 2 }, dictionaries: true });
+  assert.deepEqual(core(s.d.projects), core((await engine('list_projects', { handle: h })).d));
+  assert.deepEqual(core(s.d.wbs), core((await engine('list_wbs', { handle: h, depth: 2 })).d));
+  assert.deepEqual(core(s.d.dictionaries), core((await engine('list_dictionaries', { handle: h })).d));
+  assert.ok(s.d.projects_count ?? s.d.projects, 'the summary itself is there too');
+  const id = (await agent('activity_table', { handle: h, limit: 1 })).d.rows[0][0];
+  const g = await agent('get_activity', { handle: h, activity_id: id, trace: { predecessors: 2, successors: 2 } });
+  assert.deepEqual(core(g.d.trace), core((await engine('trace_logic', { handle: h, activity_id: id, predecessors: 2, successors: 2 })).d));
+  assert.equal(core(g.d).activity?.id ?? g.d.id ?? id, id);
+});
+
+test('usage, evaluate, compare, report and server_status route to the implementations', async () => {
+  const h = await open();
+  await agent('schedule', { handle: h });
+  for (const [args, impl] of [[{}, 'progress_curves'], [{ period: 'none' }, 'earned_value'], [{ of: 'resources' }, 'resource_histogram'], [{ of: 'resources', period: 'none' }, 'resource_summary']] as const) {
+    const a = await agent('usage', { handle: h, ...args }), e = await engine(impl, { handle: h });
+    assert.deepEqual(core(a.d), core(e.d), impl);
+  }
+  const id = (await agent('activity_table', { handle: h, status: 'not_started', limit: 1 })).d.rows[0][0];
+  const ov = [{ op: 'update_activity', id, duration_days: 40 }];
+  assert.deepEqual(core((await agent('evaluate', { handle: h, overrides: ov })).d), core((await engine('evaluate', { handle: h, overrides: ov })).d));
+  const sc = [{ name: 'longer', overrides: ov }];
+  assert.deepEqual(core((await agent('evaluate', { handle: h, scenarios: sc })).d), core((await engine('evaluate_batch', { handle: h, scenarios: sc })).d));
+  assert.deepEqual(core((await agent('report', { handle: h })).d), core((await engine('list_reports', { handle: h })).d));
+  const st = await agent('server_status', {});
+  assert.ok(st.d.open.find((o: { handle: string }) => o.handle === h).projects.length >= 1, 'server_status names each handle\'s projects, as list_open did');
+});
+
+test('edit and lob_edit run an operation that is its own implementation alone, and refuse it mixed with others', async () => {
+  const h = await open();
+  const mixed = await agent('edit', { handle: h, operations: [{ op: 'set_4d_keys', from: 'activity_id' }, { op: 'add_calendar', name: 'X' }] });
+  assert.equal(mixed.d.error.code, 'bad_input');
+  assert.match(mixed.d.error.reason, /set_4d_keys is an operation of its own: send it alone/);
+  const keys = await agent('edit', { handle: h, operations: [{ op: 'set_4d_keys', from: 'activity_id' }] });
+  assert.equal(keys.err, false, JSON.stringify(keys.d).slice(0, 300));
+  const unknownArg = await agent('usage', { handle: h, colour: 'red' });
+  assert.ok(unknownArg.d.notes.some((n: string) => /colour/.test(n)), 'an argument the tool does not have is said');
+});
