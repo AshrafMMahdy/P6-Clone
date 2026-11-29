@@ -49,7 +49,7 @@ test('several providers, tiers and seats; keys by id survive a rename; refusals 
   assert.equal(s.agentModels().providers[1].key, 'sk-or-2222bbbb');
 });
 
-test('item 26.2.4: an Anthropic provider\'s workspace ID is kept (trimmed), reaches the agent\'s models and the request; another kind keeps none', () => {
+test('item 26.2.5: an Anthropic provider\'s workspace ID is kept (trimmed), reaches the agent\'s models and the request; another kind keeps none', () => {
   const f = fresh(), s = new AiStore(f, box);
   s.saveModels({
     enabled: true, actions: true, encrypted: true, seats: {},

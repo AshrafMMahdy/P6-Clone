@@ -11,7 +11,7 @@ export interface AiConfig {
   enabled: boolean; provider: ProviderKind; baseUrl: string; model: string;
   /** let the assistant operate the app (visibly, undoable) */ actions?: boolean;
   /** JSON object merged into every request (max_tokens, ...; for Anthropic never temperature / top_p / top_k) */ extraBody?: string;
-  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills, sent as anthropic-workspace-id (item 26.2.4) */ workspaceId?: string;
+  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills, sent as anthropic-workspace-id (item 26.2.5) */ workspaceId?: string;
 }
 /** What the window may see: everything but the key. */
 export interface AiPublicConfig extends AiConfig { hasKey: boolean; keyHint: string; encrypted: boolean }
@@ -29,7 +29,7 @@ export const DEFAULTS: AiConfig = { enabled: false, provider: 'anthropic', baseU
 // agent's ladder for handovers and Researchers); seats pointing at tiers (an unset chat seat sits on the agent's tier).
 export type ModelKind = 'anthropic' | 'openai' | 'gemini';
 export interface PublicProvider { id: string; name: string; kind: ModelKind; baseUrl: string; extraBody: string; hasKey: boolean; keyHint: string; /** a saved key that cannot be decrypted here, in words */ problem?: string;
-  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills (item 26.2.4; the platform's AI Providers page has the same field) */ workspaceId?: string }
+  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills (item 26.2.5; the platform's AI Providers page has the same field) */ workspaceId?: string }
 export interface TierDef { name: string; provider: string; model: string; /** JSON object of request parameters (optional) */ params?: string }
 export interface PublicModels { enabled: boolean; actions: boolean; providers: PublicProvider[]; tiers: TierDef[]; seats: Record<string, string>; encrypted: boolean }
 interface StoredProvider { id: string; name: string; kind: ModelKind; baseUrl: string; key?: string; keyEnc?: boolean; keyHint?: string; extraBody?: string; workspaceId?: string }
