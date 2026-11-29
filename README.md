@@ -364,7 +364,8 @@ and is required for mspdi/mpx when the file holds several; `pdf` prints the sche
 `sheets` and `columns` {SHEET: [fields]} are P6's Modify Template, with code columns `actv_code_<type id>_id`,
 `rsrc_catg_<id>_id`, `asgnmnt_catg_<id>_id`, `proj_catg_<id>_id`, UDF columns `user_field_<udf id>`, wildcards `actv_code_*`
 / `user_field_*` / `*`; P6's required columns always written; `(*)` titles = calculated; `describe: true` lists every column
-and writes nothing; `tactplan` and `4d` below), `report` (`action`: `list`, `run` (data, PDF or Excel), `create`), `close`.
+and writes nothing; `tactplan` and `4d` below), `report` (`action`: `list`, `run` (data, PDF or Excel); a report definition of your own is the `edit` operation
+`create_report`, sent alone), `close`.
 Schedule analysis: `check_schedule` (`standard`: `p6` (the default) is P6 Professional's 14 checks; `dcma14` the DCMA 14-point
 assessment (profiles, baseline, status date, contract finish, critical path test, CPLI decided by the contract finish with the
 baseline figure beside it, BEI); `decm`; `lint` (with fixes as edit operations; `thresholds` overrides any band, count or

@@ -62,4 +62,4 @@ A merged tool runs the same code under its selector, so its answer is the same a
 | `import_excel` | path, project, dry_run | `import_file` kind: "spreadsheet" |
 | `list_reports` | — | `report` action: "list" |
 | `run_report` | report, definition, path, settings, project, weeks, max_rows, offset | `report` action: "run" |
-| `create_report` | name, subject, columns, filter, group_by, sort_by, sort_desc, title, group | `report` action: "create" |
+| `create_report` | name, subject, columns, filter, group_by, sort_by, sort_desc, title, group | `edit` operation {op: "create_report", …} (sent alone) |

@@ -46,7 +46,7 @@ test('the result-files paragraph is said once, in the instructions; no agent-vis
   const list = toolsList();
   assert.match(instructions(), /Result files: an analysis writes its whole result to files every time/);
   for (const t of list) assert.ok(!t.description.includes('The whole result is written to files every time'), t.name);
-  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|create_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|optimize_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
+  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|optimize_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
   for (const t of list) { const m = old.exec(t.description); assert.equal(m, null, `${t.name}: ${m && t.description.slice(Math.max(0, m.index - 80), m.index + 40)}`); }
   // no internal tags (a ledger item, an owner's date) in what the agent reads
   for (const t of list) assert.equal(/item \d+\.\d|owner,? 20\d\d/.test(t.description), false, t.name);
@@ -139,6 +139,12 @@ test('edit and lob_edit run an operation that is its own implementation alone, a
   assert.match(mixed.d.error.reason, /set_4d_keys is an operation of its own: send it alone/);
   const keys = await agent('edit', { handle: h, operations: [{ op: 'set_4d_keys', from: 'activity_id' }] });
   assert.equal(keys.err, false, JSON.stringify(keys.d).slice(0, 300));
+  // a report definition is a change to the project: the edit operation create_report; report itself only reads (listed, run), so Plan mode and review workers keep it
+  const made = await agent('edit', { handle: h, operations: [{ op: 'create_report', name: 'Mine', subject: 'activities', columns: ['task_code', 'finish'], group_by: 'none' }] });
+  assert.equal(made.err, false, JSON.stringify(made.d).slice(0, 300));
+  assert.ok((await agent('report', { handle: h })).d.result.some((e: { name: string }) => e.name === 'Mine'));
+  assert.equal(toolsList().find((t) => t.name === 'report')!.annotations.readOnlyHint, true);
+  assert.equal((await agent('report', { handle: h, action: 'create', name: 'X' })).d.error.code, 'bad_input');
   const unknownArg = await agent('usage', { handle: h, colour: 'red' });
   assert.ok(unknownArg.d.notes.some((n: string) => /colour/.test(n)), 'an argument the tool does not have is said');
 });

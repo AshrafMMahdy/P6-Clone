@@ -154,7 +154,7 @@ test('MCP: an agent lists, creates and runs reports (data, PDF, Excel) and reads
     const h = o.handle;
     const list = (await c.tool('report', { handle: h })).data.result;
     assert.ok(list.some((e: { name: string }) => e.name === 'Earned Value by WBS'));
-    const made = await c.tool('report', { handle: h, action: 'create', name: 'Critical by float', subject: 'activities', columns: ['task_code', 'task_name', 'finish', 'total_float'], filter: 'critical', group_by: 'none', sort_by: 'finish' });
+    const made = await c.tool('edit', { handle: h, operations: [{ op: 'create_report', name: 'Critical by float', subject: 'activities', columns: ['task_code', 'task_name', 'finish', 'total_float'], filter: 'critical', group_by: 'none', sort_by: 'finish' }] });
     assert.equal(made.isError, false, made.content?.[0]?.text);
     const run = await c.tool('report', { handle: h, action: 'run', report: 'Critical by float' });
     assert.equal(run.data.columns[0], 'Activity ID'); assert.equal(run.data.total_rows, 46);

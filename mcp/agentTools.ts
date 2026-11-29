@@ -103,12 +103,11 @@ export const SPECS: Spec[] = [
       { impl: 'lob_export', label: 'format tactplan: an LOB plan for Tactplan (a folder)' },
       { impl: 'export_4d', label: 'format 4d: a ready-linked 4D package (a folder)' },
     ] },
-  { name: 'report', set: 'core', lead: "Reports like P6's Tools > Reports and the Report Wizard.",
+  { name: 'report', set: 'core', lead: "Reports like P6's Tools > Reports: the reports available, and running one. A report definition of your own (the Report Wizard) is saved with the edit operation create_report.",
     selector: { key: 'action', default: 'list', text: 'What to do' },
     parts: [
       { impl: 'list_reports', value: 'list', label: 'the reports available (the default)' },
       { impl: 'run_report', value: 'run', label: 'run one' },
-      { impl: 'create_report', value: 'create', label: 'save a report definition' },
     ] },
   { name: 'open_model', set: '4d', lead: 'Attach a model to the project (4D); relink: true brings the 4D links over to a revised model.',
     pick: (a) => (a.relink === true ? 'relink_model' : 'open_model'),
@@ -136,7 +135,7 @@ export interface Routed { impl: string; args: Record<string, any>; label: string
 /** Operations of edit and lob_edit that are another implementation of the engine: sent alone, they run it (a list mixing them with other
  *  operations is refused in words, as it would not be one transaction). */
 export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Record<string, unknown> }>> = {
-  edit: { set_4d_keys: { impl: 'set_4d_keys' } },
+  edit: { set_4d_keys: { impl: 'set_4d_keys' }, create_report: { impl: 'create_report' } },
   lob_edit: { create: { impl: 'lob_create' }, apply_takt: { impl: 'lob_takt', fixed: { apply: true } } },
 };
 
