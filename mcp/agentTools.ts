@@ -139,8 +139,9 @@ export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Rec
   lob_edit: { create: { impl: 'lob_create' }, apply_takt: { impl: 'lob_takt', fixed: { apply: true } } },
 };
 
-/** The arguments that say where an analysis's result files go (said once in the server's instructions). */
-const RESULT_ARGS = ['export', 'export_name'];
+/** Arguments a caller (the platform) may set on every call of a tool, which apply to the parts that have them: where an analysis's result files go
+ *  (said once in the server's instructions) and overwrite, which only the project-file save refuses without (the other formats replace their file). */
+const RESULT_ARGS = ['export', 'export_name', 'overwrite'];
 
 export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => boolean) {
   const engine = new Map(engineList.map((t) => [t.name, t]));
@@ -169,9 +170,9 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
       if (def.description && def.description !== props[agent].description) props[agent].description = `${props[agent].description ?? ''}${from.has(agent) ? ` · ${where}: ${def.description}` : ''}`;
       from.set(agent, [...(from.get(agent) ?? []), where]);
     }
-    // export / export_name on a tool whose parts do not all write result files: they apply to the calls that do (a caller such as the platform
-    // names the folder of every call of an analysis tool; the parts without result files have nothing to put there)
-    for (const k of RESULT_ARGS) if (props[k] && s.parts.some((p) => !allowed(engine, p).has(k))) props[k] = { ...props[k], description: `${props[k].description ?? ''} (only for the calls that write result files: ${s.parts.filter((p) => allowed(engine, p).has(k)).map((p) => (s.selector ? `${s.selector.key} ${p.value}` : p.label)).join(', ')})` };
+    // export / export_name / overwrite on a tool whose parts do not all take them: they apply to the calls that do (a caller such as the platform
+    // names the folder of every call of an analysis tool, and sets overwrite on every save; the other parts have nothing to apply it to)
+    for (const k of RESULT_ARGS) if (props[k] && s.parts.some((p) => !allowed(engine, p).has(k))) props[k] = { ...props[k], description: `${props[k].description ?? ''} (only for the calls that take it: ${s.parts.filter((p) => allowed(engine, p).has(k)).map((p) => (s.selector ? `${s.selector.key} ${p.value}` : p.label)).join(', ')})` };
     for (const x of s.sections ?? []) props[x.key] = { type: x.key === 'dictionaries' ? ['boolean', 'object'] : 'object', description: x.label };
     Object.assign(props, s.extra ?? {});
     if (s.selector) props[s.selector.key] = { type: 'string', enum: s.parts.map((p) => p.value!), description: `${s.selector.text}: ${s.parts.map((p) => `${p.value} — ${p.label}`).join('; ')}.` };

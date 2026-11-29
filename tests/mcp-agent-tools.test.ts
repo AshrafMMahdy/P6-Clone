@@ -128,6 +128,10 @@ test('usage, evaluate, compare, report and server_status route to the implementa
   const imp = await agent('check_schedule', { handle: h, standard: 'import', export: 'mine/b' });
   assert.match(imp.d.exported.folder, /mine[\\/]b$/);
   assert.ok(imp.d.exported.files.some((f: { path: string }) => /validate-findings\.csv$/.test(f.path)));
+  // overwrite (the platform sets it on every save) applies to the project-file save; a spreadsheet replaces its file and says nothing of it
+  const xl = await agent('save', { handle: h, format: 'xlsx', path: join(writeRoot, 'ow.xlsx'), overwrite: true });
+  assert.equal(xl.err, false, JSON.stringify(xl.d).slice(0, 300));
+  assert.ok(!(xl.d.notes ?? []).some((n: string) => /overwrite/.test(n)), JSON.stringify(xl.d.notes));
   const st = await agent('server_status', {});
   assert.ok(st.d.open.find((o: { handle: string }) => o.handle === h).projects.length >= 1, 'server_status names each handle\'s projects, as list_open did');
 });
