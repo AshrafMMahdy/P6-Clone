@@ -658,7 +658,7 @@ export function redo(s: Session, caller: string): { redone: string | null } {
 }
 
 // ---------------------------------------------------------------- jobs (long work the agent checks on)
-interface Job { id: string; tool: string; handle?: string; started: number; done?: number; result?: unknown; error?: ToolError | Error; progress?: string; abort?: AbortController; /** a partial answer (cancelled or failed part-way): the job ends with this status and keeps the result */ stopped?: 'cancelled' | 'failed'; settle?: { ok: (r: unknown) => unknown; failed: () => void }; /** the agent was woken once for a silence of this job (noteSilence) */ woke?: boolean; /** the agent asked to be woken again when no progress for ms (job_status wake_after_s), counted from at or the last progress after it */ wakeAfter?: { at: number; ms: number } }
+interface Job { id: string; tool: string; /** the implementation the job runs (tool is the agent's call as shown: "evaluate", "check_schedule {standard: lint}") */ impl?: string; handle?: string; started: number; done?: number; result?: unknown; error?: ToolError | Error; progress?: string; abort?: AbortController; /** a partial answer (cancelled or failed part-way): the job ends with this status and keeps the result */ stopped?: 'cancelled' | 'failed'; settle?: { ok: (r: unknown) => unknown; failed: () => void }; /** the agent was woken once for a silence of this job (noteSilence) */ woke?: boolean; /** the agent asked to be woken again when no progress for ms (job_status wake_after_s), counted from at or the last progress after it */ wakeAfter?: { at: number; ms: number } }
 const jobs = new Map<string, Job>();
 /** Told when a job starts, moves (its progress) and ends: the stdio front answers job_status from it while the main
  *  thread is busy in a long step (stdio.ts). */
@@ -668,8 +668,8 @@ export function onJobChange(f: typeof jobHook): void { jobHook = f; }
  *  is told instead of asking job_status again and again. */
 let jobPulse: ((view: ReturnType<typeof jobView>) => void) | null = null;
 export function onJobPulse(f: typeof jobPulse): void { jobPulse = f; }
-export function startJob(tool: string, handle: string | undefined, p: Promise<unknown>, abort?: AbortController): Job {
-  const job: Job = { id: token('job_', 12), tool, handle, started: Date.now(), abort };
+export function startJob(tool: string, handle: string | undefined, p: Promise<unknown>, abort?: AbortController, impl?: string): Job {
+  const job: Job = { id: token('job_', 12), tool, ...(impl && impl !== tool ? { impl } : {}), handle, started: Date.now(), abort };
   // progress is set as the work goes (often inside a long synchronous step): each change is passed on at once
   let progress: string | undefined;
   // a progress pulse at the rhythm the server already reports progress at (notifications/progress, 250 ms): Monte Carlo moves

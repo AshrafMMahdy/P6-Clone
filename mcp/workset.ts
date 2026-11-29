@@ -16,19 +16,19 @@ const MB = 1048576;
 /** The tools whose working set is larger than a few MB on a big schedule. per: bytes per byte of Session.bytes. */
 export const WORK: Record<string, Work> = {
   schedule: { per: 1.0, label: 'Scheduling', hint: 'close other projects first' },
-  lint: { per: 1.0, label: 'Lint', hint: 'pass checks to run fewer checks, or simulate: false' },
+  lint: { per: 1.0, label: 'The logic check (check_schedule standard lint)', hint: 'pass checks to run fewer checks, or simulate: false' },
   dcma_14: { per: 1.0, label: 'The DCMA 14-point check', hint: 'close other projects first' },
-  check_schedule: { per: 0.5, label: 'check_schedule', hint: 'close other projects first' },
-  review: { per: 1.0, label: 'review', hint: 'close other projects first' },
-  float_paths: { per: 0.5, label: 'float_paths', hint: 'close other projects first' },
-  crash_schedule: { per: 1.8, label: 'crash_schedule', hint: 'lower max_steps' },
+  check_schedule: { per: 0.5, label: 'The Check Schedule report', hint: 'close other projects first' },
+  review: { per: 1.0, label: 'The schedule review', hint: 'close other projects first' },
+  float_paths: { per: 0.5, label: 'The float paths', hint: 'close other projects first' },
+  crash_schedule: { per: 1.8, label: 'Crashing the schedule', hint: 'lower max_steps' },
   level_resources: { per: 1.2, label: 'Resource levelling', hint: 'pass resources to level fewer' },
-  evaluate_batch: { per: 1.8, label: 'evaluate_batch', hint: 'pass fewer scenarios' },
+  evaluate_batch: { per: 1.8, label: 'Evaluating the scenarios', hint: 'pass fewer scenarios' },
   // the reasoner: the model's runtime and one window of 512 activities (fixed), and beside the project the instance, two scratch copies
   // for the P6 leveler comparison and every activity's dates three ways. Measured through the tool (the whole process, less the 175 to
   // 196 MB it held with the file open): 129 trial (1,299 activities) 250 MB, Zone 2 (3,353) 270 MB, DHBL (5,608) 420 MB, JWM (11,425;
   // counted here as 23 MB) 400 to 420 MB. 1.0 x the project reserved 23 MB for JWM.
-  optimize_schedule: { per: 10, fixed: 350 * 1048576, label: 'optimize_schedule', hint: 'pass project to optimise one project' },
+  optimize_schedule: { per: 10, fixed: 350 * 1048576, label: 'Optimising the schedule', hint: 'pass project to optimise one project' },
   tia: { per: 1.8, label: 'The time impact analysis', hint: 'close other projects first' },
   // The three benchmark-derived tools (decm, change_tracking, baseline_variance), measured the same way, through the tool (called in process with the result files written; a node
   // with a tight heap so that full collections run during the call; --trace-gc; what the call holds live beyond the open project(s) = the largest heap left after a full collection less the heap after a full
@@ -38,19 +38,19 @@ export const WORK: Record<string, Work> = {
   // Files (Session.bytes; activities): Copy of JWM - Baseline Programme Rev 05A 22.7 MB (11,426), DHBL-24FEB13_VER-7.0 28.8 MB (5,608), CCA R03 dt 24Oct11SC 73.2 MB (16,143); the figure is the worst of the three
   // (per activity the tools hold about the same on JWM and CCA, 3.6 KB for decm; JWM has the fewest bytes a row, so its per-byte figure is the highest).
   // decm (measured when it ran the whole of dcma_14 inside with every activity listed, and the series compare; it now calls only the four checks it reuses, so it holds no more than this and the entry stands as the safe side): live JWM 41.3 MB (x1.5 = 2.7 x), DHBL 26.5 MB (1.4 x), CCA 57.7 MB (1.2 x).
-  decm: { per: 2.8, label: 'decm', hint: 'close other projects first, or leave updates out' },
+  decm: { per: 2.8, label: 'The DCMA DECM checks', hint: 'close other projects first, or leave updates out' },
   // change_tracking: live, every activity changed, JWM 33.9 MB (x1.5 = 2.2 x; 56,955 changes), DHBL 18.8 MB (1.0 x), CCA 28.5 MB (0.6 x); the other side identical: JWM 10.8 MB, CCA 38.7 MB (0.8 x).
-  change_tracking: { per: 2.3, label: 'change_tracking', hint: 'close other projects first, or pass mode latest (the last pair only)' },
+  change_tracking: { per: 2.3, label: 'Tracking the changes over the updates', hint: 'close other projects first, or compare the last pair only (compare {view: tracking, periods: latest})' },
   // baseline_variance: live, every activity delayed, JWM 30.5 MB (x1.5 = 2.0 x; 11,425 drivers), DHBL 19.0 MB (1.0 x), CCA 38.1 MB (0.8 x); the other side identical: CCA no full collection, grew 71 MB (1.0 x).
   //   Re-measured 2026-11-12 after the concurrency became a sweep over the periods (no pair list) and the variance one exact function, the same way (a ballast of live objects, counted in "before", that keeps the heap near its limit so that full collections run during the call; the largest of several runs; the other side held as a second
   //   open project with every activity of it ten days earlier, so every activity is a driver): JWM 31.6 MB (x1.5 / 22.7 MB = 2.09 x), DHBL 28.9 MB (1.5 x), CCA at least 21 MB (the heap limit I could give it was reached: 0.4 x or more). The old code measured
   //   the same way: JWM 33.1 MB, DHBL 23.8 MB. JWM is the worst: 2.088, which the neighbours' rule (round UP) records as 2.1, not 2.0.
   //   The concurrency sweep was removed afterwards (concurrent delay is not assessed by this tool): the working set can only be smaller, and the entry stands as the safe side.
-  baseline_variance: { per: 2.1, label: 'baseline_variance', hint: 'close other projects first' },
-  windows_analysis: { per: 1.2, label: 'windows_analysis', hint: 'pass fewer updates' },
-  export_excel: { per: 2.0, label: 'export_excel', hint: 'pass project to export one project' },
-  export_pdf: { per: 1.0, label: 'export_pdf', hint: 'print a filtered layout (fewer rows), or export to .html' },
-  run_report: { per: 1.0, label: 'run_report', hint: 'filter the report to fewer rows' },
+  baseline_variance: { per: 2.1, label: 'The baseline variance', hint: 'close other projects first' },
+  windows_analysis: { per: 1.2, label: 'The windows analysis', hint: 'pass fewer updates' },
+  export_excel: { per: 2.0, label: 'The spreadsheet export', hint: 'pass project to export one project' },
+  export_pdf: { per: 1.0, label: 'Printing the schedule to PDF', hint: 'print a filtered layout (fewer rows), or export to .html' },
+  run_report: { per: 1.0, label: 'The report', hint: 'filter the report to fewer rows' },
   monte_carlo: { per: 0.9, label: 'Monte Carlo', hint: 'run fewer iterations' },
 };
 /** save: by format (P6 XML and MSPDI are written as they are made). */

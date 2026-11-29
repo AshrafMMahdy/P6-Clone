@@ -65,7 +65,7 @@ const pageOf = <T,>(list: T[], args: Record<string, any>) => {
   const rows = list.slice(offset, offset + limit);
   return { rows, offset, next_offset: offset + rows.length < list.length ? offset + rows.length : null };
 };
-for (const t of TOOLS) if (t.name !== 'list_projects') (t.parameters as { properties: Record<string, unknown> }).properties.project = { type: 'string', description: 'project ID to read instead of the open project(s), e.g. a past project from project_summary {projects}' };
+for (const t of TOOLS) if (t.name !== 'list_projects') (t.parameters as { properties: Record<string, unknown> }).properties.project = { type: 'string', description: 'project ID to read instead of the open project(s), e.g. a past project from project_summary {all_projects}' };
 
 /** find_activities answers the matching TASK rows themselves, in its order (activity_table's filters: item 29.4). */
 export const ROWS = Symbol('rows');
@@ -83,7 +83,7 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
   let open = new Set(projIds.length ? projIds : all.map((p) => p.proj_id));
   if (args.project != null && args.project !== '') {
     const p = all.find((x) => x.proj_short_name.toLowerCase() === String(args.project).toLowerCase());
-    if (!p) return { error: `No project "${args.project}". project_summary {projects} shows the IDs.` };
+    if (!p) return { error: `No project "${args.project}". project_summary {all_projects: true} shows the IDs.` };
     open = new Set([p.proj_id]);
   }
   const tasks = rows(db, 'TASK').filter((t) => open.has(t.proj_id));
@@ -125,7 +125,8 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       const W = rows(db, 'PROJWBS');
       const roots = new Map(W.filter((w) => w.proj_node_flag === 'Y').map((w) => [w.proj_id, w.wbs_id]));
       const out = all.filter((p) => !q || p.proj_short_name.toLowerCase().includes(q) || projectName(db, p).toLowerCase().includes(q)).map((p) => ({
-        id: p.proj_short_name, name: projectName(db, p), open: projIds.includes(p.proj_id), status: p.status_code?.replace(/^PS_/, '') || undefined,
+        // (no open set given, as the MCP server calls it: the whole file is open, every project of it; the desktop app passes the projects open in its view)
+        id: p.proj_short_name, name: projectName(db, p), open: projIds.length ? projIds.includes(p.proj_id) : true, status: p.status_code?.replace(/^PS_/, '') || undefined,
         start: d(p.plan_start_date), data_date: d(p.last_recalc_date), finish: d(p.scd_end_date || p.plan_end_date), activities: count.get(p.proj_id) ?? 0,
         top_wbs: W.filter((w) => w.parent_wbs_id === roots.get(p.proj_id)).map((w) => w.wbs_name),
         calendar: rows(db, 'CALENDAR').find((c) => c.clndr_id === p.clndr_id)?.clndr_name,
@@ -315,7 +316,8 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
     case 'earned_value': {
       const costs = activityCosts(db, [...open]);
       const round = (v: number) => Math.round(v * 100) / 100;
-      const pack = (l: ReturnType<typeof sumLines>) => { const e = earnedValue(l); return { bac: round(e.bac), pv: round(e.pv), ev: round(e.ev), ac: round(e.ac), sv: round(e.sv), cv: round(e.cv), spi: round(e.spi), cpi: round(e.cpi), etc: round(e.etc), eac: round(e.eac), vac: round(e.vac), schedule_pct: round(e.schedulePct), performance_pct: round(e.performancePct) }; };
+      // no budget (no costs): SPI, CPI and EAC are not assessed (the note says so), never a 0 that reads as the worst performance
+      const pack = (l: ReturnType<typeof sumLines>) => { const e = earnedValue(l), none = e.bac === 0; return { bac: round(e.bac), pv: round(e.pv), ev: round(e.ev), ac: round(e.ac), sv: round(e.sv), cv: round(e.cv), spi: none ? null : round(e.spi), cpi: none ? null : round(e.cpi), etc: round(e.etc), eac: none ? null : round(e.eac), vac: round(e.vac), schedule_pct: round(e.schedulePct), performance_pct: round(e.performancePct) }; };
       const kids = new Map<string, Row[]>(); for (const w of rows(db, 'PROJWBS')) { const l = kids.get(w.parent_wbs_id); if (l) l.push(w); else kids.set(w.parent_wbs_id, [w]); }
       const under = (id: string): string[] => [id, ...(kids.get(id) ?? []).flatMap((k) => under(k.wbs_id))];
       const projects = [...open].map((pid) => {

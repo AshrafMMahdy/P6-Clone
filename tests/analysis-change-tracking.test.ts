@@ -384,7 +384,7 @@ test('every update, the open project included, is ordered by data date: the open
   const tools = Object.fromEntries((engineToolsList() as any[]).map((t) => [t.name, t]));
   for (const n of ['change_tracking', 'decm']) assert.doesNotMatch(tools[n].description + JSON.stringify(tools[n].inputSchema), /(project|handle) is the (LATEST|latest|last) update|this project is the (last|latest)/, n);
   assert.match(tools.windows_analysis.description, /every update, this handle included unless include_current is false, is put in data-date order \(this handle is the last only when its data date is the latest\)/);
-  assert.match(tools.change_tracking.description, /every update, this open project included, is put in data-date order \(the open project is the last only when its data date is the latest; the answer's updates lists the order used and marks the open project\)/);
+  assert.match(tools.change_tracking.description, /every update, this open project included, is put in data-date order \(the open project is the last only when its data date is the latest, and the first of those with its data date, as compare reads the open project as the earlier revision; the answer's updates lists the order used and marks the open project\)/);
 });
 
 test('a series on a file with several projects is refused, naming the Project IDs and "pass project" (change_tracking, decm 06A504, windows_analysis); a baseline stored in the file is not a second project', async () => {
@@ -478,4 +478,11 @@ test('windows_analysis marks the open project in its updates list, as change_tra
   assert.deepEqual(Object.keys(withCur.d.updates[0]), ['name', 'data_date', 'open_project']);
   const without = await call('windows_analysis', { handle: h, include_current: false, updates: [{ baseline: 'TOWER-A-BL1' }, { baseline: 'TOWER-A-BL1' }] });
   assert.equal(without.d.updates.every((u: { open_project: boolean }) => u.open_project === false), true);
+});
+
+test('two updates on the same data date: the open project comes first (as compare reads it, the earlier revision), the others in the order given', () => {
+  const g = B.gaming();
+  const a = copyOf(g.current), b = copyOf(g.current);
+  const r = changeTracking({ updates: [upd('the other', b), { ...upd('open', a), open: true }] });
+  assert.deepEqual(r.updates.map((u: { name: string }) => u.name), ['open', 'the other']);
 });

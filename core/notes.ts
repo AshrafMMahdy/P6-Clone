@@ -211,7 +211,7 @@ export const argumentNotUsed = (tool: string, arg: string, has: string[]): strin
 
 /** After a leveling that moved something: where the leveled dates are, in P6's terms. */
 export const leveledDatesNote = (preserve: boolean): string => (preserve
-  ? 'The leveled dates are the activities\' Start and Finish (their Remaining Early dates); Early Start, Early Finish, the late dates and Total Float are as they were before the leveling (Preserve scheduled early and late dates).'
+  ? 'The leveled dates are the activities\' Start and Finish (their Remaining Early dates), and the leveling\'s finish is the project\'s finish as leveled; Early Start, Early Finish, the late dates and Total Float are as they were before the leveling (Preserve scheduled early and late dates).'
   : 'Every date and float was recalculated with the leveling in it: the early dates are the leveled dates, and the late dates are brought forward where the resources do not allow them (Preserve scheduled early and late dates is off).');
 /** A schedule calculation works the dates out again from the logic alone: said with every leveling that moved something. */
 export const scheduleRemovesLeveling = 'schedule calculates the dates again without the resources\' limits, which removes this leveling; schedule with level_resources: true levels again after calculating.';

@@ -42,7 +42,7 @@ test('Preserve scheduled early and late dates, ticked (P6\'s default): the level
   const db = getSession(h).db, asg = db.tables.TASKRSRC.rows.find((a) => a.task_id === row(h, 'A1010').task_id)!;
   assert.deepEqual([day(asg.restart_date), day(asg.reend_date)], ['02-15', '02-19']);
   // what the answer tells the agent, each once: where the leveled dates are, and what removes them
-  assert.deepEqual(l.notes, ['The leveled dates are the activities\' Start and Finish (their Remaining Early dates); Early Start, Early Finish, the late dates and Total Float are as they were before the leveling (Preserve scheduled early and late dates).',
+  assert.deepEqual(l.notes, ['The leveled dates are the activities\' Start and Finish (their Remaining Early dates), and the leveling\'s finish is the project\'s finish as leveled; Early Start, Early Finish, the late dates and Total Float are as they were before the leveling (Preserve scheduled early and late dates).',
     'schedule calculates the dates again without the resources\' limits, which removes this leveling; schedule with level_resources: true levels again after calculating.']);
   // the readers of an activity's Start and Finish give the leveled dates, beside the scheduled early dates
   const a = await call('get_activity', { handle: h, activity_id: 'A1010' });
@@ -174,6 +174,13 @@ test('schedule removes a leveling; schedule with level_resources: true levels af
   assert.equal(dates(h, 'A1010').remaining, '02-15..02-19');
   assert.equal(s.notes.filter((n: string) => /^The leveled dates are the activities' Start and Finish/.test(n)).length, 1);
   assert.equal(s.notes.filter((n: string) => /removes this leveling/.test(n)).length, 0);
+  // the project's finish as leveled is said (the schedule's own finish is the one before the leveling, as Preserve scheduled dates keeps it)
+  const lastFinish = getSession(h).db.tables.TASK.rows.map((t) => t.reend_date || t.act_end_date || t.early_end_date).sort().at(-1);
+  assert.equal(s.leveling.finish, lastFinish);
+  assert.ok(s.leveling.finish > s.finish, `${s.leveling.finish} after the scheduled ${s.finish}`);
+  // a Monte Carlo run on the leveled project says that its iterations are not leveled, with the leveled finish
+  const mc = await call('monte_carlo', { handle: h, iterations: 20, seed: 1 });
+  assert.ok(mc.notes?.some((n: string) => n.startsWith(`The project is leveled: its activities finish at ${s.leveling.finish} as leveled`)), JSON.stringify(mc.notes));
   // the options of a leveling given with the calculation, for this run; a name that is no option is refused
   const w = await call('schedule', { handle: h, level_resources: { priority_by: 'activity_id descending' } });
   assert.deepEqual([w.leveling.settings.priority_by, w.leveling.moved.map((m: any) => m.id)], [['activity_id descending'], ['A1010', 'A1000']]);

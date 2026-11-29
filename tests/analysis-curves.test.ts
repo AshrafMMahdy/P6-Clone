@@ -100,3 +100,25 @@ test('a baseline saved in the file but not assigned (Tower-A: no sum_base_proj_i
   assert.ok(c.totals.ev > 0, 'the activity earned value: ' + c.totals.ev);
   assert.equal(lastEv, c.totals.ev, 'cum_ev at the data date equals the earned value');
 });
+
+test('planned value at the data date is in working time on the activity calendar, as P6 measures Schedule % Complete: the S-curve to that date and the earned value lookup give the same figure', async () => {
+  const { activityCosts } = await import('../core/cost/rollup.ts');
+  const db: Db = { tables: {} };
+  ok(db, [
+    { op: 'add_project', currency: 'USD', id: 'W', start: '2026-03-02' },
+    { op: 'add_resource', id: 'LAB', units_per_day: 8, max_units_per_day: 8, price_per_unit: 10 },
+    { op: 'add_activity', id: 'A', name: 'Ten working days over a weekend', duration_days: 10 },
+    { op: 'assign_resource', activity: 'A', resource: 'LAB' },
+  ]);
+  assert.ok(scheduleProjects(db, [pid(db)]).ok);
+  ok(db, [{ op: 'save_baseline', name: 'W BL', assign_as: 'project' }, { op: 'set_project', data_date: '2026-03-09' }]);
+  assert.ok(scheduleProjects(db, [pid(db)]).ok);
+  // Mon 2 March to Fri 13 March, 800 budgeted; at Mon 9 March five of the ten working days are behind: PV 400
+  // (elapsed clock time, the old reckoning, counted the weekend: 168 of 273 hours, 492.31)
+  const c = progressCurves(db, [pid(db)], { period: 'week' });
+  const before = c.periods.filter((p) => p.start < '2026-03-09');
+  assert.equal(before.at(-1)!.cum_pv, 400);
+  assert.equal(c.totals.pv, 400);
+  const pvLookup = [...activityCosts(db, [pid(db)]).values()].reduce((a, l) => a + l.pv, 0);
+  assert.equal(Math.round(pvLookup * 100) / 100, 400);
+});

@@ -160,7 +160,7 @@ test('R6: every tool of this server reports an argument it does not have; owner_
   const h = await build('ARG', [{ op: 'add_activity', id: 'A', name: 'A', duration_days: 2 }]);
   const v = (await call('validate', { ...h, bogus: 1 })).d;
   assert.equal(v.notes.length, 1);
-  assert.match(v.notes[0], /^validate has no argument "bogus"; the call ran without it\. Its arguments are: handle, caller, async\.$/);
+  assert.match(v.notes[0], /^validate has no argument "bogus"; the call ran without it\. Its arguments are: handle, export, export_name, caller, async\.$/);
   assert.equal((await call('validate', { ...h, owner_key: h.owner_key })).d.arguments_not_used, undefined);
   assert.equal((await call('validate', h)).d.arguments_not_used, undefined);
 });

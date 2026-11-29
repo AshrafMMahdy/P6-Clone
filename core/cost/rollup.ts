@@ -4,6 +4,8 @@
 // activity % complete); actual cost = actual total cost; ETC = remaining total cost; EAC = AC + ETC.
 import { groupBy, rows, type Db, type Row } from '../db.ts';
 import { parseP6Date } from '../dates.ts';
+import { calendarResolver } from '../schedule/cpm.ts';
+import type { WorkCalendar } from '../calendar/calendar.ts';
 
 export interface CostLine { bac: number; budget: number; actual: number; remaining: number; eac: number; pv: number; ev: number; ac: number }
 
@@ -51,12 +53,23 @@ export function baselineActivities(db: Db, projIds: string[]): Map<string, Row> 
   return bl;
 }
 
-/** The share of the activity's baseline (else planned) dates elapsed at its project's data date: planned value / BAC. */
-export function plannedShare(t: Row, baseline: Row | undefined, dataDate: number): number {
+/** P6's Schedule % Complete (planned value / BAC): the share of the activity's baseline (else planned) dates elapsed at its project's data
+ *  date, in working time on the activity's calendar, as P6 measures it (not elapsed clock time: a weekend before the data date earns nothing). */
+export function plannedShare(t: Row, baseline: Row | undefined, dataDate: number, cal: WorkCalendar): number {
   const b = baseline ?? t;
   const ps = parseP6Date(b.target_start_date || b.early_start_date), pf = parseP6Date(b.target_end_date || b.early_end_date);
   if (ps == null || pf == null) return 0;
-  return dataDate >= pf ? 1 : dataDate <= ps ? 0 : (dataDate - ps) / Math.max(1, pf - ps);
+  if (dataDate >= pf) return 1;
+  if (dataDate <= ps) return 0;
+  const total = cal.workBetween(ps, pf);
+  // (a span with no working time in it: all of it at its start, as the S-curves spread it)
+  return total > 0 ? cal.workBetween(ps, dataDate) / total : 1;
+}
+/** Each activity's calendar, as the schedule reads it (its own, else its project's). */
+export function activityCalendars(db: Db): (t: Row) => WorkCalendar {
+  const cals = calendarResolver(db, []);
+  const projCal = new Map(rows(db, 'PROJECT').map((p) => [p.proj_id, p.clndr_id]));
+  return (t) => cals.get(t.clndr_id) ?? cals.fallback(projCal.get(t.proj_id));
 }
 
 /** Cost line per activity. Planned value uses the baseline activity's dates when one is assigned, else planned dates. */
@@ -67,6 +80,7 @@ export function activityCosts(db: Db, projIds: string[]): Map<string, CostLine> 
   const costOf = (taskId: string) => (asgBy.get(taskId) ?? []).reduce((s, x) => s + n(x.target_cost), 0) + (expBy.get(taskId) ?? []).reduce((s, x) => s + n(x.target_cost), 0);
   const bl = baselineActivities(db, projIds);
   const hasBaseline = new Map(projIds.map((pid) => [pid, !!assignedBaselineId(db, projects.get(pid))]));
+  const calOf = activityCalendars(db);
   const out = new Map<string, CostLine>();
   for (const t of rows(db, 'TASK')) {
     if (!projIds.includes(t.proj_id)) continue;
@@ -77,7 +91,7 @@ export function activityCosts(db: Db, projIds: string[]): Map<string, CostLine> 
     const bac = hasBl ? (blt ? costOf(blt.task_id) : 0) : budget; // an activity added after the baseline has no baseline budget
     const actual = a.reduce((s, x) => s + n(x.act_reg_cost) + n(x.act_ot_cost), 0) + e.reduce((s, x) => s + n(x.act_cost), 0);
     const remaining = a.reduce((s, x) => s + n(x.remain_cost), 0) + e.reduce((s, x) => s + n(x.remain_cost), 0);
-    const frac = plannedShare(t, blt, parseP6Date(projects.get(t.proj_id)?.last_recalc_date) ?? 0);
+    const frac = plannedShare(t, blt, parseP6Date(projects.get(t.proj_id)?.last_recalc_date) ?? 0, calOf(t));
     const ev = bac * percentComplete(t, a);
     out.set(t.task_id, { bac, budget, actual, remaining, eac: actual + remaining, pv: bac * frac, ev, ac: actual });
   }

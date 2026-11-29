@@ -21,15 +21,21 @@ interface Spec {
   pick?: (a: Record<string, any>) => string;
   /** the arguments pick reads that are no part's own (save's format: the project-file save takes it, the spreadsheet or PDF does not) */
   pickKeys?: string[];
-  /** extra calls whose answers are added under their key (project_summary's projects, wbs, dictionaries; get_activity's trace) */
+  /** extra calls whose answers are added under their key (project_summary's all_projects, wbs, dictionaries; get_activity's trace) */
   sections?: Section[];
   extra?: Props;
   annotations?: { readOnlyHint: boolean; [k: string]: boolean };
   writesWhen?: string[];
   tail?: string;
+  /** a refusal the arguments call for before anything runs (save: a path whose extension names another format than the one asked) */
+  check?: (a: Record<string, any>) => string | null;
 }
 
 const SKIP = new Set(['handle', 'caller', 'async', 'owner_key']);
+/** save's format: as given (any case), else a spreadsheet or a PDF by the path's extension (the project formats the save itself reads from it). */
+const saveFormat = (a: Record<string, any>): string => (a.format != null && a.format !== '' ? String(a.format).toLowerCase() : (/\.(xlsx|pdf)$/i.exec(String(a.path ?? ''))?.[1] ?? '').toLowerCase());
+/** The arguments a section takes from the call itself, not from its own object. */
+const FROM_CALL = ['handle', 'caller', 'async', 'owner_key', 'project', 'activity_id', 'activity_ids'];
 const pick = (o: Props, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, o[k]]));
 
 /** A part's arguments the agent may send: the implementation's, less the hidden ones, under the agent's names. */
@@ -53,19 +59,19 @@ export const SPECS: Spec[] = [
     ] },
   { name: 'get_activity', set: 'core', lead: 'Everything about one activity or many; trace follows their logic further (P6 Trace Logic).',
     parts: [{ impl: 'get_activity', label: 'the activities' }],
-    sections: [{ key: 'trace', impl: 'trace_logic', label: 'trace: {predecessors, successors, driving_only, max_per_level} — Trace Logic, answered under trace' }] },
+    sections: [{ key: 'trace', impl: 'trace_logic', label: 'trace: true or {predecessors, successors, driving_only, max_per_level} — Trace Logic, answered under trace' }] },
   { name: 'project_summary', set: 'core', lead: 'Overview of the open project(s); with projects, wbs or dictionaries, those too.',
     parts: [{ impl: 'project_summary', label: 'the overview' }],
     sections: [
-      { key: 'projects', impl: 'list_projects', label: 'projects: {text, offset} — every project in the file, answered under projects' },
-      { key: 'wbs', impl: 'list_wbs', label: 'wbs: {under, depth, limit, offset} — the WBS tree, answered under wbs' },
+      { key: 'all_projects', impl: 'list_projects', label: 'all_projects: true or {text, offset} — every project in the file, answered under all_projects' },
+      { key: 'wbs', impl: 'list_wbs', label: 'wbs: true or {under, depth, limit, offset} — the WBS tree, answered under wbs' },
       { key: 'dictionaries', impl: 'list_dictionaries', label: 'dictionaries: true or {only} — the names edit operations take, answered under dictionaries' },
     ] },
   { name: 'usage', set: 'analysis', lead: "Time-phased units and costs as P6's Activity Usage and Resource Usage Spreadsheet / Profile.",
     pick: (a) => (a.of === 'resources' ? (a.period === 'none' ? 'resource_summary' : 'resource_histogram') : (a.period === 'none' ? 'earned_value' : 'progress_curves')),
     extra: {
       of: { type: 'string', enum: ['activities', 'resources'], description: 'activities (default) or resources.' },
-      period: { type: 'string', enum: ['week', 'month', 'none'], description: 'week or month: per period (default week); none: the totals at the data date.' },
+      period: { type: 'string', enum: ['week', 'month', 'none'], description: 'week or month: per period (default: month of activities, week of resources); none: the totals at the data date.' },
     },
     parts: [
       { impl: 'progress_curves', label: 'of activities, per period: S-curves (planned, earned, actual; SPI, CPI)' },
@@ -81,7 +87,9 @@ export const SPECS: Spec[] = [
     parts: [
       { impl: 'compare', value: 'changes', label: "the changes, like P6's Claim Digger (the default)" },
       { impl: 'baseline_variance', value: 'variance', label: 'the schedule as planned against as it stands, and what delayed it' },
-      { impl: 'change_tracking', value: 'tracking', rename: { periods: 'mode' }, label: 'what changed between each pair of a series of updates (periods: what mode was)' },
+      { impl: 'change_tracking', value: 'tracking', rename: { periods: 'mode' }, label: 'what changed between each pair of a series of updates',
+        // (its mode is periods here: the comparison of models has a mode of its own)
+        describe: (d) => d.replace(/\bmode: latest\b/, 'periods: latest') },
     ] },
   { name: 'schedule', set: 'core', lead: 'Schedule (F9) like P6; update_progress: true first moves the data date and statuses activities, as Tools > Update Progress.',
     pick: (a) => (a.update_progress === true ? 'update_progress' : 'schedule'),
@@ -97,7 +105,15 @@ export const SPECS: Spec[] = [
       { impl: 'import_4d', value: '4d', label: 'the 4D work of another tool (IFC 4D, Navisworks search sets or TimeLiner, SYNCHRO)' },
     ] },
   { name: 'save', set: 'core', lead: 'Write the project to a file: P6 and Microsoft Project formats, a spreadsheet, a printed PDF, an LOB plan or a 4D package.',
-    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[String(a.format ?? '')] ?? 'save', pickKeys: ['format'],
+    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[saveFormat(a)] ?? 'save', pickKeys: ['format'],
+    check: (a) => {
+      // a file is never written in one format under another's extension (a PDF into the project's .xer)
+      const ext = /\.(xer|xml|mpx|xlsx|pdf)$/i.exec(String(a.path ?? ''))?.[1]?.toLowerCase(), f = saveFormat(a);
+      const of: Record<string, string> = { xer: 'xer', p6xml: 'xml', mspdi: 'xml', mpx: 'mpx', xlsx: 'xlsx', pdf: 'pdf' };
+      return ext && f && of[f] && of[f] !== ext ? `save: format ${f} is written to a .${of[f]} file, and path ${JSON.stringify(a.path)} ends .${ext}. Give a path ending .${of[f]}, or the format of that file.` : null;
+    },
+    extra: { path: { type: 'string', description: 'The file (or folder) to write. The project file (xer, p6xml, mspdi, mpx): default the file it was opened from (overwrite: true to write over it). xlsx and pdf: the file to write, always given (a spreadsheet or a PDF is never written over the project file). tactplan and 4d: the folder to write into.' },
+      format: { type: 'string', enum: ['xer', 'p6xml', 'mspdi', 'mpx', 'xlsx', 'pdf', 'tactplan', '4d'], description: 'xer, p6xml, mspdi or mpx: the project file (default: the path\u2019s extension, .xer, .xml or .mpx); xlsx: a spreadsheet; pdf: the printed schedule (a path ending .xlsx or .pdf is that format); tactplan: an LOB plan for Tactplan; 4d: a 4D package.' } },
     parts: [
       { impl: 'save', label: 'format xer, xml, mspdi or mpx (the project file)' },
       { impl: 'export_excel', label: "format xlsx: P6's File > Export > Spreadsheet" },
@@ -126,13 +142,17 @@ export const SPECS: Spec[] = [
     pick: (a) => (a.against != null ? 'compare_4d' : 'simulate_4d'),
     parts: [{ impl: 'simulate_4d', label: 'the state' }, { impl: 'compare_4d', label: 'against: progress against a baseline on a date' }] },
   { name: 'lob_view', set: 'lob', lead: 'An LOB plan as scheduled; takt: true checks its takt, forecast its trades at the rates achieved.',
+    // (read-only: the takt check's apply is lob_edit's apply_takt, hidden here)
+    annotations: { readOnlyHint: true, openWorldHint: false },
     pick: (a) => (a.takt === true ? 'lob_takt' : a.forecast != null ? 'lob_forecast' : 'lob_view'),
     extra: { takt: { type: 'boolean', description: 'The takt check (set_takt first, with lob_edit).' }, forecast: { type: 'object', description: '{window_days}: each trade forecast at the rate it achieved (default 21 days).' } },
     parts: [{ impl: 'lob_view', label: 'the plan' }, { impl: 'lob_takt', label: 'takt: true', hide: ['apply'] }, { impl: 'lob_forecast', label: 'forecast', hide: ['window_days'] }] },
 ];
 
 /** The agent's call as the implementation's: the implementation, its arguments, and the agent's arguments it does not take. */
-export interface Routed { impl: string; args: Record<string, any>; label: string; unused: string[]; sections: { key: string; impl: string; args: Record<string, any> }[] }
+export interface Routed { impl: string; args: Record<string, any>; label: string; unused: string[]; sections: { key: string; impl: string; args: Record<string, any> }[];
+  /** the answer's note for each argument the call did not use: what it was not used by, which part of the tool takes it, what this part takes */
+  unusedNotes?: string[] }
 
 /** Operations of edit and lob_edit that are another implementation of the engine: sent alone, they run it (a list mixing them with other
  *  operations is refused in words, as it would not be one transaction). */
@@ -160,6 +180,12 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
   }
   for (const s of SPECS) if (!engine.has(s.name)) tools.push(compose(s));   // (usage, report: no implementation of that name)
 
+  /** A section's own arguments: its implementation's, less those the call gives it (the handle, project, the activities of get_activity). */
+  function sectionProps(x: Section): Props {
+    const p = ((engine.get(x.impl)!.inputSchema as { properties?: Props }).properties) ?? {};
+    return Object.fromEntries(Object.entries(p).filter(([k]) => !FROM_CALL.includes(k)));
+  }
+
   function compose(s: Spec): ToolDef {
     const props: Props = {};
     const from = new Map<string, string[]>();
@@ -175,7 +201,7 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     // export / export_name / overwrite on a tool whose parts do not all take them: they apply to the calls that do (a caller such as the platform
     // names the folder of every call of an analysis tool, and sets overwrite on every save; the other parts have nothing to apply it to)
     for (const k of RESULT_ARGS) if (props[k] && s.parts.some((p) => !allowed(engine, p).has(k))) props[k] = { ...props[k], description: `${props[k].description ?? ''} (only for the calls that take it: ${s.parts.filter((p) => allowed(engine, p).has(k)).map((p) => (s.selector ? `${s.selector.key} ${p.value}` : p.label)).join(', ')})` };
-    for (const x of s.sections ?? []) props[x.key] = { type: x.key === 'dictionaries' ? ['boolean', 'object'] : 'object', description: x.label };
+    for (const x of s.sections ?? []) props[x.key] = { type: ['boolean', 'object'], properties: sectionProps(x), description: x.label };
     Object.assign(props, s.extra ?? {});
     if (s.selector) props[s.selector.key] = { type: 'string', enum: s.parts.map((p) => p.value!), description: `${s.selector.text}: ${s.parts.map((p) => `${p.value} — ${p.label}`).join('; ')}.` };
     const base = engine.get(s.parts[0].impl)!;
@@ -186,15 +212,42 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     const readOnly = s.parts.every((p) => engine.get(p.impl)!.annotations.readOnlyHint);
     const ann = s.annotations ?? (readOnly ? base.annotations : s.parts.map((p) => engine.get(p.impl)!.annotations).find((a) => !a.readOnlyHint) ?? base.annotations);
     const req = ((base.inputSchema.required as string[]) ?? []).filter((k) => s.parts.every((p) => (((engine.get(p.impl)!.inputSchema.required as string[]) ?? []).includes(k))));
-    return { name: s.name, annotations: ann, description: desc, inputSchema: { type: 'object', properties: { ...((base.inputSchema.properties as Props).handle ? { handle: (base.inputSchema.properties as Props).handle } : {}), ...props, ...pick((base.inputSchema.properties as Props), ['caller', 'async']) }, required: req } };
+    return { name: s.name, annotations: ann, description: desc, inputSchema: { type: 'object', properties: { ...((base.inputSchema.properties as Props).handle ? { handle: (base.inputSchema.properties as Props).handle } : {}), ...props, ...pick((base.inputSchema.properties as Props), ['owner_key', 'caller', 'async']) }, required: req } };
+  }
+
+  /** A part as the agent calls it: by its selector, or the tool and what its arguments chose. */
+  const partName = (s: Spec, p: Part): string => (s.selector ? `${s.name} {${s.selector.key}: ${p.value}}` : s.parts.length > 1 ? `${s.name} (${p.label})` : s.name);
+  /** Why an argument of the call was not used, and what to send instead: the part of the tool that takes it, and what the part run takes. */
+  function notUsed(s: Spec, part: Part, label: string, ok: Map<string, string>, k: string): string {
+    if (k.includes('.')) {
+      const [key, sub] = k.split('.'), x = s.sections!.find((y) => y.key === key)!;
+      return `${key}.${sub} was not used: ${s.name} {${key}} takes ${Object.keys(sectionProps(x)).join(', ')}.`;
+    }
+    const takes = [...ok.keys(), ...(s.selector ? [s.selector.key] : []), ...(s.pickKeys ?? []), ...Object.keys(s.extra ?? {}), ...(s.sections ?? []).map((x) => x.key)].filter((t) => !SKIP.has(t));
+    const by = s.parts.filter((p) => p !== part && allowed(engine, p).has(k)).map((p) => partName(s, p));
+    return `${k} was not used: ${label} does not take it${by.length ? ` (${by.join(', ')} does)` : ''}. ${label} takes: ${[...new Set(takes)].join(', ')}.`;
   }
 
   /** The agent's call routed: null when the tool is not one of the merged ones (it runs as it is). */
-  function route(name: string, a: Record<string, any>): Routed | { refused: string } | null {
+  function route(name: string, given: Record<string, any>): Routed | { refused: string } | null {
+    let a = given;
     const s = specFor.get(name);
     if (!s) return null;
     const enums: [string, unknown[]][] = [...(s.selector ? [[s.selector.key, s.parts.map((p) => p.value)] as [string, unknown[]]] : []), ...Object.entries(s.extra ?? {}).filter(([, d]) => Array.isArray(d.enum)).map(([k, d]) => [k, d.enum as unknown[]] as [string, unknown[]])];
-    for (const [k, values] of enums) if (a[k] != null && a[k] !== '' && !values.includes(a[k])) return { refused: `${name}: ${k} ${JSON.stringify(a[k])} is not an accepted value. ${k} is one of: ${values.join(', ')}.` };
+    a = { ...a };
+    for (const [k, values] of enums) {
+      if (a[k] == null || a[k] === '') continue;
+      const v = values.find((x) => String(x).toLowerCase() === String(a[k]).toLowerCase());
+      if (v === undefined) return { refused: `${name}: ${k} ${JSON.stringify(a[k])} is not an accepted value. ${k} is one of: ${values.join(', ')}.` };
+      a[k] = v;
+    }
+    for (const [k, d] of Object.entries(s.extra ?? {})) {
+      if (a[k] == null) continue;
+      if (d.type === 'boolean' && typeof a[k] !== 'boolean') return { refused: `${name}: ${k} must be true or false (it was ${JSON.stringify(a[k])}).` };
+      if (d.type === 'object' && (typeof a[k] !== 'object' || Array.isArray(a[k]))) return { refused: `${name}: ${k} must be an object, e.g. ${k}: {} (it was ${JSON.stringify(a[k])}).` };
+    }
+    const refused = s.check?.(a);
+    if (refused) return { refused };
     let part: Part;
     if (s.selector) {
       const v = a[s.selector.key] == null || a[s.selector.key] === '' ? s.selector.default! : String(a[s.selector.key]);
@@ -211,9 +264,14 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     }
     // (lob_view's forecast: {window_days} is lob_forecast's own argument)
     if (part.impl === 'lob_forecast' && a.forecast && typeof a.forecast === 'object') Object.assign(args, a.forecast);
-    const sections = (s.sections ?? []).filter((x) => a[x.key] != null && a[x.key] !== false).map((x) => ({ key: x.key, impl: x.impl, args: { handle: a.handle, ...(a.project != null && x.impl !== 'trace_logic' ? { project: a.project } : {}), ...(x.impl === 'trace_logic' ? { ...(a.activity_id != null ? { activity_id: a.activity_id } : {}), ...(a.activity_ids != null ? { activity_ids: a.activity_ids } : {}) } : {}), ...(typeof a[x.key] === 'object' ? a[x.key] : {}) } }));
+    const sections = (s.sections ?? []).filter((x) => a[x.key] != null && a[x.key] !== false).map((x) => {
+      const own = sectionProps(x), given = a[x.key] && typeof a[x.key] === 'object' && !Array.isArray(a[x.key]) ? a[x.key] as Record<string, unknown> : {};
+      for (const k of Object.keys(given)) if (!(k in own)) unused.push(`${x.key}.${k}`);
+      const sub = Object.fromEntries(Object.entries(given).filter(([k]) => k in own));
+      return { key: x.key, impl: x.impl, args: { handle: a.handle, ...(a.project != null ? { project: a.project } : {}), ...(x.impl === 'trace_logic' ? { ...(a.activity_id != null ? { activity_id: a.activity_id } : {}), ...(a.activity_ids != null ? { activity_ids: a.activity_ids } : {}) } : {}), ...sub } };
+    });
     const label = s.selector ? `${name} {${s.selector.key}: ${part.value}}` : name;
-    return { impl: part.impl, args, label, unused, sections };
+    return { impl: part.impl, args, label, unused, sections, unusedNotes: unused.map((k) => notUsed(s, part, partName(s, part), ok, k)) };
   }
   /** edit / lob_edit with one operation that is its own implementation: that implementation, the operation's fields as its arguments. */
   function routeOp(name: string, a: Record<string, any>): Routed | { refused: string } | null {

@@ -53,8 +53,8 @@ if (process.argv[2] === '--one') {
       for (let i = 1; i < acts.length; i++) ops.push({ op: 'add_relationship', pred: acts[i - 1].id, succ: acts[i].id });
       await call('edit', { handle: h, owner_key, operations: ops });
       await call('schedule', { handle: h, owner_key });
-      const r = await call('link_by_rules', { handle: h, owner_key, rules: acts.map((a) => ({ type: 'scope', activity: a.id, storey: a.storey, class: a.cls })) });
-      const k = await call('set_4d_keys', { handle: h, owner_key });
+      const r = await call('link_elements', { handle: h, owner_key, rules: acts.map((a) => ({ type: 'scope', activity: a.id, storey: a.storey, class: a.cls })) });
+      const k = await call('edit', { handle: h, owner_key, operations: [{ op: 'set_4d_keys' }] });
       return { activities: acts.length, links: r.links ?? r.added, keys: k.set };
     });
   }
@@ -62,7 +62,7 @@ if (process.argv[2] === '--one') {
     for (const target of ['csv', 'navisworks', 'synchro', 'ifc4d']) {
       await phase(`export_${target}`, async () => {
         const dir = join(work, `export-${target}`);
-        const d = await call('export_4d', { handle: h, owner_key, target, path: dir });
+        const d = await call('save', { handle: h, owner_key, format: '4d', target, path: dir });
         const sizes = Object.fromEntries((d.written as string[]).map((f) => [f.split(/[\\/]/).pop(), MB(statSync(f).size)]));
         rmSync(dir, { recursive: true, force: true }); // the tagged copies are as big as the model
         return { ...sizes, elements_tagged: d.elements_tagged, element_links: d.element_links };

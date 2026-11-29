@@ -151,6 +151,9 @@ export function namesCurrency(name: string, a: Record<string, unknown>): boolean
     case 'resource_histogram': return a.cost === true;
     case 'optimize_schedule': return a.objective === 'min_crash_cost';
     case 'activity_table': return a.of === 'assignments';
+    // (the desktop's embedded agent calls these by the agent's names: its usage gives the totals at the data date, which carry costs; report run runs one)
+    case 'usage': return true;
+    case 'report': return a.action === 'run';
     default: return false;
   }
 }

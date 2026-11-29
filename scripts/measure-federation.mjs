@@ -63,7 +63,7 @@ if (o?.handle || (p && o?.elements)) {
     const ops = classes.flatMap((c, i) => [{ op: 'add_activity', id: `C${i + 1}`, name: c, duration_days: 10 }, ...(i ? [{ op: 'add_relationship', pred: `C${i}`, succ: `C${i + 1}` }] : [])]);
     await call('edit', { ...H, operations: ops });
     await call('schedule', H);
-    const l = await call('link_by_rules', { ...H, rules: classes.map((c, i) => ({ type: 'scope', activity: `C${i + 1}`, class: c })) });
+    const l = await call('link_elements', { ...H, rules: classes.map((c, i) => ({ type: 'scope', activity: `C${i + 1}`, class: c })) });
     const t3 = Date.now();
     const v = await call('render_4d', { ...H, kind: 'video', step: 7, ...(process.env.MEASURE_QUALITY ? { quality: process.env.MEASURE_QUALITY } : {}), path: join(work, 'video') });
     report.video = { seconds: Math.round((Date.now() - t3) / 1000), linked: l?.linked ?? l?.applied ?? l?.error, answer: v?.error ? v : { rendered: v.rendered, frames: v.frames, size: v.size, quality: v.quality, estimated_minutes: v.estimated_minutes, renderer: v.renderer, quality_note: v.quality_note, file: v.file ?? v.written } };

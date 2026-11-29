@@ -461,6 +461,7 @@ test('the three benchmark tools have a measured memory entry (workset.ts WORK): 
     assert.equal(WORK[tool].per, p, tool);
     const need = workNeed(tool, {}, s, () => Infinity)!;
     assert.equal(need.bytes, Math.round(p * 20 * 1048576), tool);
-    assert.match(need.what, new RegExp(`^${tool} on this project`));
+    // (in words, never the implementation's name: the agent calls it by check_schedule or compare)
+    assert.match(need.what, new RegExp(`^${({ decm: 'The DCMA DECM checks', change_tracking: 'Tracking the changes over the updates', baseline_variance: 'The baseline variance' } as Record<string, string>)[tool]} on this project`), tool);
   }
 });

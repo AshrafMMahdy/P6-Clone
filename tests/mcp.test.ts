@@ -152,7 +152,7 @@ test('MCP: an agent lists, creates and runs reports (data, PDF, Excel) and reads
     for (const n of ['report', 'usage']) assert.ok(names.includes(n), n);
     const { data: o } = await c.tool('open_file', { path: sampleCopy('cairo festival city.xer') });
     const h = o.handle;
-    const list = (await c.tool('report', { handle: h })).data.result;
+    const list = (await c.tool('report', { handle: h })).data.reports;
     assert.ok(list.some((e: { name: string }) => e.name === 'Earned Value by WBS'));
     const made = await c.tool('edit', { handle: h, operations: [{ op: 'create_report', name: 'Critical by float', subject: 'activities', columns: ['task_code', 'task_name', 'finish', 'total_float'], filter: 'critical', group_by: 'none', sort_by: 'finish' }] });
     assert.equal(made.isError, false, made.content?.[0]?.text);
@@ -222,7 +222,7 @@ test('MCP: Microsoft Project task UIDs (source_uid, uid:), one data date per pro
     assert.equal(ed.isError, false);
     assert.match(ed.data.notes[0], /skipped: .* already has a FS relationship/);
     // schedule: data_date on one project only, or (as before) on every project
-    const dates = async () => Object.fromEntries((await c.tool('project_summary', { handle: h, projects: {} })).data.projects.projects.map((p: { id: string; data_date: string }) => [p.id, p.data_date]));
+    const dates = async () => Object.fromEntries((await c.tool('project_summary', { handle: h, all_projects: true })).data.all_projects.projects.map((p: { id: string; data_date: string }) => [p.id, p.data_date]));
     const sc = await c.tool('schedule', { handle: h, data_date: '2026-04-01', project: 'P2' });
     assert.deepEqual([sc.data.project, sc.data.data_date], ['P2', '2026-04-01 00:00']);
     assert.deepEqual(await dates(), { P1: '2026-03-02 00:00', P2: '2026-04-01 00:00' });

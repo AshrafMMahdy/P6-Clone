@@ -52,7 +52,7 @@ A merged tool runs the same code under its selector, so its answer is the same a
 | `list_wbs` | under, depth, limit, offset, project | `project_summary` wbs: {under, depth, limit, offset} |
 | `critical_path` | limit, offset, project | `activity_table` critical: true (the longest-path flag or critical, as now), sorted by start |
 | `schedule_health` | project | removed: its checks are check_schedule's p6 and dcma14 (counts by relationship type: read_table TASKPRED) |
-| `list_projects` | text, offset | `project_summary` projects: {text, offset} |
+| `list_projects` | text, offset | `project_summary` all_projects: true or {text, offset} |
 | `trace_logic` | activity_id, activity_ids, predecessors, successors, driving_only, max_per_level, project | `get_activity` trace: {predecessors, successors, driving_only, max_per_level} |
 | `earned_value` | project, export, export_name | `usage` of: "activities", period: "none" |
 | `list_dictionaries` | only, project | `project_summary` dictionaries: {only} (or true) |

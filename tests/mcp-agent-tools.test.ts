@@ -96,11 +96,21 @@ test('activity_table with a filter is the table of what find_activities finds; c
 test('read_table without table lists the tables; project_summary and get_activity add the parts asked for', async () => {
   const h = await open();
   assert.deepEqual((await agent('read_table', { handle: h })).d, (await engine('list_tables', { handle: h })).d);
-  const s = await agent('project_summary', { handle: h, projects: {}, wbs: { depth: 2 }, dictionaries: true });
-  assert.deepEqual(core(s.d.projects), core((await engine('list_projects', { handle: h })).d));
+  const s = await agent('project_summary', { handle: h, all_projects: true, wbs: { depth: 2 }, dictionaries: true });
+  assert.deepEqual(core(s.d.all_projects), core((await engine('list_projects', { handle: h })).d));
   assert.deepEqual(core(s.d.wbs), core((await engine('list_wbs', { handle: h, depth: 2 })).d));
   assert.deepEqual(core(s.d.dictionaries), core((await engine('list_dictionaries', { handle: h })).d));
-  assert.ok(s.d.projects_count ?? s.d.projects, 'the summary itself is there too');
+  // the overview keeps its own projects (the open project's dates): every project in the file is all_projects, never over it
+  assert.deepEqual(core(s.d.projects), core((await engine('project_summary', { handle: h })).d.projects));
+  // a section's own arguments are in the schema, and one it does not have is said, with what it takes
+  const schema = toolsList().find((t) => t.name === 'get_activity')!.inputSchema as { properties: Record<string, { properties?: Record<string, unknown> }> };
+  assert.ok(schema.properties.trace.properties?.predecessors && !schema.properties.trace.properties?.handle);
+  const odd = await agent('project_summary', { handle: h, wbs: { deep: 3 } });
+  assert.ok(odd.d.notes.some((n: string) => /^wbs\.deep was not used: project_summary \{wbs\} takes .*depth/.test(n)), JSON.stringify(odd.d.notes));
+  // a section refused refuses the call, its argument named (never an error inside an answer that is not one)
+  const bad = await agent('project_summary', { handle: h, dictionaries: { only: ['calendars'] } });
+  assert.equal(bad.err, true, JSON.stringify(bad.d).slice(0, 300));
+  assert.match(JSON.stringify(bad.d.error), /dictionaries: /);
   const id = (await agent('activity_table', { handle: h, limit: 1 })).d.rows[0][0];
   const g = await agent('get_activity', { handle: h, activity_id: id, trace: { predecessors: 2, successors: 2 } });
   assert.deepEqual(core(g.d.trace), core((await engine('trace_logic', { handle: h, activity_id: id, predecessors: 2, successors: 2 })).d));
@@ -148,9 +158,65 @@ test('edit and lob_edit run an operation that is its own implementation alone, a
   // a report definition is a change to the project: the edit operation create_report; report itself only reads (listed, run), so Plan mode and review workers keep it
   const made = await agent('edit', { handle: h, operations: [{ op: 'create_report', name: 'Mine', subject: 'activities', columns: ['task_code', 'finish'], group_by: 'none' }] });
   assert.equal(made.err, false, JSON.stringify(made.d).slice(0, 300));
-  assert.ok((await agent('report', { handle: h })).d.result.some((e: { name: string }) => e.name === 'Mine'));
+  assert.ok((await agent('report', { handle: h })).d.reports.some((e: { name: string }) => e.name === 'Mine'));
+  // an argument of another part is said, with the part that takes it (report without action lists, as its default)
+  const listed = await agent('report', { handle: h, report: 'Mine' });
+  assert.ok(listed.d.notes.some((n: string) => n.startsWith('report was not used: report {action: list} does not take it (report {action: run} does). report {action: list} takes: ')), JSON.stringify(listed.d.notes));
   assert.equal(toolsList().find((t) => t.name === 'report')!.annotations.readOnlyHint, true);
   assert.equal((await agent('report', { handle: h, action: 'create', name: 'X' })).d.error.code, 'bad_input');
   const unknownArg = await agent('usage', { handle: h, colour: 'red' });
   assert.ok(unknownArg.d.notes.some((n: string) => /colour/.test(n)), 'an argument the tool does not have is said');
+});
+
+test('each argument a description names is one the tool takes (compare tracking: periods; read_table: table optional; usage: each default)', () => {
+  const t = (n: string) => toolsList().find((x) => x.name === n)!;
+  const cmp = t('compare');
+  assert.match(cmp.description, /periods: latest/);
+  assert.doesNotMatch(cmp.description, /\bmode: latest\b/);
+  assert.ok(((cmp.inputSchema as { properties: Record<string, unknown> }).properties).periods);
+  assert.ok(!(((t('read_table').inputSchema as { required?: string[] }).required) ?? []).includes('table'));
+  assert.match(JSON.stringify((t('usage').inputSchema as { properties: Record<string, unknown> }).properties.period), /month of activities, week of resources/);
+});
+
+test('the blind review of item 29.4: switches and values checked, save by format and extension, notes per part, lob_view read-only, owner_key kept, no "did you mean"', async () => {
+  const h = await open();
+  const t = (n: string) => toolsList().find((x) => x.name === n)!;
+  // a switch is true or false; a value in any case is the value the tool names
+  const sw = await agent('schedule', { handle: h, update_progress: 'true', data_date: '2010-08-01' });
+  assert.equal(sw.err, true); assert.match(sw.d.error.message, /update_progress must be true or false/);
+  assert.equal((await agent('lob_view', { handle: h, takt: 'yes' })).err, true);
+  assert.equal((await agent('open_model', { handle: h, relink: 1, path: 'x.ifc' })).err, true);
+  const up = await agent('check_schedule', { handle: h, standard: 'DCMA14' });
+  assert.equal(up.err, false, JSON.stringify(up.d).slice(0, 200));
+  // save: format in any case or by the path's extension; never one format under another's extension
+  const dir = mkdtempSync(join(writeRoot, 'save-'));
+  const pdf = await agent('save', { handle: h, format: 'PDF', path: join(dir, 'a.pdf') });
+  assert.equal(pdf.err, false, JSON.stringify(pdf.d).slice(0, 300));
+  const byExt = await agent('save', { handle: h, path: join(dir, 'b.xlsx') });
+  assert.equal(byExt.err, false, JSON.stringify(byExt.d).slice(0, 300));
+  const wrong = await agent('save', { handle: h, format: 'pdf', path: join(dir, 'c.xer') });
+  assert.equal(wrong.err, true); assert.match(wrong.d.error.message, /format pdf is written to a \.pdf file, and path .* ends \.xer/);
+  assert.deepEqual(t('save').inputSchema.properties && Object.keys(t('save').inputSchema.properties as object).includes('owner_key'), true);
+  assert.match(JSON.stringify((t('save').inputSchema as { properties: Record<string, unknown> }).properties.format), /"enum":\["xer","p6xml","mspdi","mpx","xlsx","pdf","tactplan","4d"\]/);
+  // the note names the part that ran and the part that takes the argument
+  const u = await agent('usage', { handle: h, cost: true });
+  assert.ok(u.d.notes.some((n: string) => n.startsWith('cost was not used: usage (of activities, per period: ') && n.includes(' does not take it (usage (of resources, per period: ') && / takes: .*\bperiod\b/.test(n)), JSON.stringify(u.d.notes));
+  // lob_view reads only (its takt check's apply is lob_edit's)
+  assert.equal(t('lob_view').annotations.readOnlyHint, true);
+  // a removed tool is simply unknown
+  const gone = await agent('evaluate_batch', { handle: h });
+  assert.equal(gone.err, true); assert.equal(gone.d.error.next_step, 'tools/list shows the tools.'); assert.equal(gone.d.error.closest, undefined);
+});
+
+test('get_activity {project, trace} traces the activity of that project (a file with two projects of the same Activity IDs)', async () => {
+  const h = await open();
+  const first = (await agent('project_summary', { handle: h })).d.projects[0].id as string;
+  const c = await agent('edit', { handle: h, operations: [{ op: 'copy_project', from: first, id: 'TWIN' }] });
+  assert.equal(c.err, false, JSON.stringify(c.d).slice(0, 300));
+  const r = await agent('edit', { handle: h, operations: [{ op: 'update_activity', project: 'TWIN', id: 'A2390', name: 'CHANGED IN TWIN' }] });
+  assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 300));
+  const g = await agent('get_activity', { handle: h, project: 'TWIN', activity_id: 'A1010', trace: { predecessors: 1 } });
+  assert.match(JSON.stringify(g.d.trace), /CHANGED IN TWIN/);
+  const other = await agent('get_activity', { handle: h, project: first, activity_id: 'A1010', trace: { predecessors: 1 } });
+  assert.doesNotMatch(JSON.stringify(other.d.trace), /CHANGED IN TWIN/);
 });

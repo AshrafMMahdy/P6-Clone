@@ -105,7 +105,8 @@ const gaming = (f: IntegrityFinding, period: number, from: string, to: string, n
 
 export function changeTracking(o: { updates: Update[]; mode?: Mode; hoursPerDay?: number }): ChangeTrackingResult {
   const hpd = o.hoursPerDay ?? 8, mode = o.mode ?? 'all_periods';
-  const ordered = [...o.updates].sort((x, y) => (updateDate(x) ?? 0) - (updateDate(y) ?? 0));
+  // the same data date: the open project first (as compare reads it: the open project is the earlier revision), then the others in the order given
+  const ordered = [...o.updates].sort((x, y) => (updateDate(x) ?? 0) - (updateDate(y) ?? 0) || Number(y.open === true) - Number(x.open === true));
   const series = mode === 'latest' ? ordered.slice(-2) : ordered;
   const periods: Period[] = [], changeRows: ChangeRow[] = [], logicRows: LogicRow[] = [], resourceRows: ResourceRow[] = [], retro: GamingRow[] = [], down: GamingRow[] = [], back: GamingRow[] = [];
   for (let i = 1; i < series.length; i++) {
