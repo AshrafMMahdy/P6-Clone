@@ -17,9 +17,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export interface ActivityTable { columns: string[]; rows: unknown[][]; total: number; offset: number; next_offset: number | null }
 
 /** The activities of the projects (all when none given), in table order. */
-export function activityTable(db: Db, projIds: string[] | null, opts: { offset?: number; limit?: number; names?: boolean; hoursPerDay?: number } = {}): ActivityTable {
+export function activityTable(db: Db, projIds: string[] | null, opts: { offset?: number; limit?: number; names?: boolean; hoursPerDay?: number; only?: Row[] } = {}): ActivityTable {
   const projs = new Map(rows(db, 'PROJECT').filter((p) => !p._baseline_of && (!projIds || projIds.includes(p.proj_id))).map((p) => [p.proj_id, p]));
-  const all = rows(db, 'TASK').filter((t) => projs.has(t.proj_id));
+  const all = opts.only ?? rows(db, 'TASK').filter((t) => projs.has(t.proj_id));
   const offset = Math.max(0, Math.floor(opts.offset ?? 0));
   const page = opts.limit == null ? all.slice(offset) : all.slice(offset, offset + Math.max(0, Math.floor(opts.limit)));
   const ctx = makeCtx(db, { hoursPerDay: opts.hoursPerDay ?? 8 });

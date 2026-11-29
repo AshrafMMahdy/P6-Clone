@@ -1,0 +1,220 @@
+// The tools an agent is given (item 29.4, owner 2026-11-29: "Yes to A and B. Remove all C"): one tool per job. Each runs the engine's own
+// implementation of that job (ENGINE_TOOLS in server.ts), chosen by the tool's selector argument, so an answer is the one the job always gave.
+// The desktop app's panels call the implementations themselves (callEngineTool), the agent these tools (callTool).
+// Removed for the agent, kept for the desktop's panels: tia, windows_analysis, crash_schedule, optimize_schedule, review, and lint's
+// "platform" profile (their guidance moved into the platform's skills). Removed everywhere: compute_schedule, schedule_health, synchro_cloud,
+// schedule_index, planning_horizon, list_open.
+
+export interface ToolDef { name: string; annotations: { readOnlyHint: boolean; [k: string]: boolean }; description: string; inputSchema: Record<string, unknown>; _meta?: Record<string, unknown> }
+type Props = Record<string, Record<string, unknown>>;
+/** One job of a tool: the implementation it runs, the selector value that picks it, the arguments of the implementation the agent may not
+ *  send (hidden), and how the agent's arguments become the implementation's (rename: agent name → implementation name). */
+interface Part { impl: string; value?: string; hide?: string[]; rename?: Record<string, string>; fixed?: Record<string, unknown>; label: string }
+interface Section { key: string; impl: string; label: string; asIs?: boolean }
+interface Spec {
+  name: string; set: 'core' | 'analysis' | '4d' | 'lob'; lead: string;
+  selector?: { key: string; default?: string; text: string };
+  parts: Part[];
+  /** a custom choice of part (no selector): the part's impl */
+  pick?: (a: Record<string, any>) => string;
+  /** extra calls whose answers are added under their key (project_summary's projects, wbs, dictionaries; get_activity's trace) */
+  sections?: Section[];
+  extra?: Props;
+  annotations?: { readOnlyHint: boolean; [k: string]: boolean };
+  writesWhen?: string[];
+  tail?: string;
+}
+
+const SKIP = new Set(['handle', 'caller', 'async', 'owner_key']);
+const pick = (o: Props, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, o[k]]));
+
+/** A part's arguments the agent may send: the implementation's, less the hidden ones, under the agent's names. */
+const allowed = (engine: Map<string, ToolDef>, p: Part): Map<string, string> => {
+  const props = ((engine.get(p.impl)?.inputSchema as { properties?: Props }).properties) ?? {};
+  const back = Object.fromEntries(Object.entries(p.rename ?? {}).map(([agent, impl]) => [impl, agent]));
+  return new Map(Object.keys(props).filter((k) => !SKIP.has(k) && !(p.hide ?? []).includes(k) && !(k in (p.fixed ?? {}))).map((k) => [back[k] ?? k, k]));
+};
+
+export const SPECS: Spec[] = [
+  { name: 'check_schedule', set: 'analysis', lead: 'Check the schedule against a standard, each check graded with the activities it found.',
+    selector: { key: 'standard', default: 'p6', text: 'Which standard' },
+    parts: [
+      { impl: 'check_schedule', value: 'p6', label: "P6's Tools > Check Schedule Report (the default)" },
+      { impl: 'dcma_14', value: 'dcma14', label: 'the DCMA 14-Point Assessment' },
+      { impl: 'decm', value: 'decm', label: 'the DCMA DECM schedule checks' },
+      { impl: 'lint', value: 'lint', hide: ['profile'], label: 'loops in the logic and what P6 schedules without complaint, with the fixes as edit operations' },
+      { impl: 'validate', value: 'import', label: 'what real P6 would accept, warn about or refuse on import, and saved dates P6 would change' },
+    ] },
+  { name: 'get_activity', set: 'core', lead: 'Everything about one activity or many; trace follows their logic further (P6 Trace Logic).',
+    parts: [{ impl: 'get_activity', label: 'the activities' }],
+    sections: [{ key: 'trace', impl: 'trace_logic', label: 'trace: {predecessors, successors, driving_only, max_per_level} — Trace Logic, answered under trace' }] },
+  { name: 'project_summary', set: 'core', lead: 'Overview of the open project(s); with projects, wbs or dictionaries, those too.',
+    parts: [{ impl: 'project_summary', label: 'the overview' }],
+    sections: [
+      { key: 'projects', impl: 'list_projects', label: 'projects: {text, offset} — every project in the file, answered under projects' },
+      { key: 'wbs', impl: 'list_wbs', label: 'wbs: {under, depth, limit, offset} — the WBS tree, answered under wbs' },
+      { key: 'dictionaries', impl: 'list_dictionaries', label: 'dictionaries: true or {only} — the names edit operations take, answered under dictionaries' },
+    ] },
+  { name: 'usage', set: 'analysis', lead: "Time-phased units and costs as P6's Activity Usage and Resource Usage Spreadsheet / Profile.",
+    pick: (a) => (a.of === 'resources' ? (a.period === 'none' ? 'resource_summary' : 'resource_histogram') : (a.period === 'none' ? 'earned_value' : 'progress_curves')),
+    extra: {
+      of: { type: 'string', enum: ['activities', 'resources'], description: 'activities (default) or resources.' },
+      period: { type: 'string', enum: ['week', 'month', 'none'], description: 'week or month: per period (default week); none: the totals at the data date.' },
+    },
+    parts: [
+      { impl: 'progress_curves', label: 'of activities, per period: S-curves (planned, earned, actual; SPI, CPI)' },
+      { impl: 'earned_value', label: 'of activities, period none: earned value at the data date (project, each WBS, the weakest activities)' },
+      { impl: 'resource_histogram', label: 'of resources, per period: the Resource Usage Profile, over-allocation' },
+      { impl: 'resource_summary', label: "of resources, period none: each resource's assignments, units and cost" },
+    ] },
+  { name: 'evaluate', set: 'analysis', lead: 'What-if without changing the project: one scenario (overrides) or many (scenarios).',
+    pick: (a) => (a.scenarios != null ? 'evaluate_batch' : 'evaluate'),
+    parts: [{ impl: 'evaluate', label: 'one scenario: overrides' }, { impl: 'evaluate_batch', label: 'many scenarios: scenarios [{name, overrides}]' }] },
+  { name: 'compare', set: 'analysis', lead: 'Compare two schedules, or a series of updates.',
+    selector: { key: 'view', default: 'changes', text: 'What to compare' },
+    parts: [
+      { impl: 'compare', value: 'changes', label: "the changes, like P6's Claim Digger (the default)" },
+      { impl: 'baseline_variance', value: 'variance', label: 'the schedule as planned against as it stands, and what delayed it' },
+      { impl: 'change_tracking', value: 'tracking', rename: { periods: 'mode' }, label: 'what changed between each pair of a series of updates (periods: what mode was)' },
+    ] },
+  { name: 'schedule', set: 'core', lead: 'Schedule (F9) like P6; update_progress: true first moves the data date and statuses activities, as Tools > Update Progress.',
+    pick: (a) => (a.update_progress === true ? 'update_progress' : 'schedule'),
+    extra: { update_progress: { type: 'boolean', description: 'Tools > Update Progress at data_date, then the reschedule.' } },
+    parts: [{ impl: 'schedule', label: 'F9' }, { impl: 'update_progress', label: 'update_progress: true' }] },
+  { name: 'import_file', set: 'core', lead: "Read a file into this open file, like P6's Import wizard.",
+    selector: { key: 'kind', default: 'schedule', text: 'What the file is' },
+    parts: [
+      { impl: 'import_file', value: 'schedule', label: 'a project (XER, P6 XML, Microsoft Project XML, MPX, .mpp) or another open project (the default)' },
+      { impl: 'import_excel', value: 'spreadsheet', label: "P6's spreadsheet import (the save format xlsx layout)" },
+      { impl: 'transfer_progress', value: 'progress', label: "the progress of another schedule only (a subcontractor's update)" },
+      { impl: 'lob_import', value: 'lob', label: 'an LOB plan from Vico (.dpp) or a Tactplan folder, as a new project' },
+      { impl: 'import_4d', value: '4d', label: 'the 4D work of another tool (IFC 4D, Navisworks search sets or TimeLiner, SYNCHRO)' },
+    ] },
+  { name: 'save', set: 'core', lead: 'Write the project to a file: P6 and Microsoft Project formats, a spreadsheet, a printed PDF, an LOB plan or a 4D package.',
+    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[String(a.format ?? '')] ?? 'save',
+    parts: [
+      { impl: 'save', label: 'format xer, xml, mspdi or mpx (the project file)' },
+      { impl: 'export_excel', label: "format xlsx: P6's File > Export > Spreadsheet" },
+      { impl: 'export_pdf', label: 'format pdf: the schedule printed like P6 prints the Activities layout' },
+      { impl: 'lob_export', label: 'format tactplan: an LOB plan for Tactplan (a folder)' },
+      { impl: 'export_4d', label: 'format 4d: a ready-linked 4D package (a folder)' },
+    ] },
+  { name: 'report', set: 'core', lead: "Reports like P6's Tools > Reports and the Report Wizard.",
+    selector: { key: 'action', default: 'list', text: 'What to do' },
+    parts: [
+      { impl: 'list_reports', value: 'list', label: 'the reports available (the default)' },
+      { impl: 'run_report', value: 'run', label: 'run one' },
+      { impl: 'create_report', value: 'create', label: 'save a report definition' },
+    ] },
+  { name: 'open_model', set: '4d', lead: 'Attach a model to the project (4D); relink: true brings the 4D links over to a revised model.',
+    pick: (a) => (a.relink === true ? 'relink_model' : 'open_model'),
+    extra: { relink: { type: 'boolean', description: 'The model at path is a revision of the attached one: carry its links over.' } },
+    parts: [{ impl: 'open_model', label: 'attach' }, { impl: 'relink_model', label: 'relink: true' }] },
+  { name: 'list_elements', set: '4d', lead: 'Model elements; with guids, every property of those elements.',
+    pick: (a) => (a.guids != null ? 'element_info' : 'list_elements'),
+    parts: [{ impl: 'list_elements', label: 'the list' }, { impl: 'element_info', label: 'guids: every property, quantity and link of each' }] },
+  { name: 'link_elements', set: '4d', lead: 'Link model elements to activities, by hand (links) or by rules; with neither, the gaps in the links.',
+    pick: (a) => (a.rules != null ? 'link_by_rules' : a.links != null ? 'link_elements' : 'link_status'),
+    annotations: { readOnlyHint: true, openWorldHint: false }, writesWhen: ['links', 'rules'],
+    parts: [{ impl: 'link_elements', label: 'links' }, { impl: 'link_by_rules', label: 'rules (Navisworks Auto-Attach, SYNCHRO Auto-Matching)' }, { impl: 'link_status', label: 'neither: the gaps' }] },
+  { name: 'simulate_4d', set: '4d', lead: 'The 4D state of the model on dates; against a baseline, element by element.',
+    pick: (a) => (a.against != null ? 'compare_4d' : 'simulate_4d'),
+    parts: [{ impl: 'simulate_4d', label: 'the state' }, { impl: 'compare_4d', label: 'against: progress against a baseline on a date' }] },
+  { name: 'lob_view', set: 'lob', lead: 'An LOB plan as scheduled; takt: true checks its takt, forecast its trades at the rates achieved.',
+    pick: (a) => (a.takt === true ? 'lob_takt' : a.forecast != null ? 'lob_forecast' : 'lob_view'),
+    extra: { takt: { type: 'boolean', description: 'The takt check (set_takt first, with lob_edit).' }, forecast: { type: 'object', description: '{window_days}: each trade forecast at the rate it achieved (default 21 days).' } },
+    parts: [{ impl: 'lob_view', label: 'the plan' }, { impl: 'lob_takt', label: 'takt: true', hide: ['apply'] }, { impl: 'lob_forecast', label: 'forecast', hide: ['window_days'] }] },
+];
+
+/** The agent's call as the implementation's: the implementation, its arguments, and the agent's arguments it does not take. */
+export interface Routed { impl: string; args: Record<string, any>; label: string; unused: string[]; sections: { key: string; impl: string; args: Record<string, any> }[] }
+
+/** Operations of edit and lob_edit that are another implementation of the engine: sent alone, they run it (a list mixing them with other
+ *  operations is refused in words, as it would not be one transaction). */
+export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Record<string, unknown> }>> = {
+  edit: { set_4d_keys: { impl: 'set_4d_keys' } },
+  lob_edit: { create: { impl: 'lob_create' }, apply_takt: { impl: 'lob_takt', fixed: { apply: true } } },
+};
+
+export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => boolean) {
+  const engine = new Map(engineList.map((t) => [t.name, t]));
+  const specFor = new Map(SPECS.map((s) => [s.name, s]));
+  const replaced = new Set([...SPECS.flatMap((s) => [...s.parts.map((p) => p.impl), ...(s.sections ?? []).map((x) => x.impl)]), ...Object.values(OP_IMPLS).flatMap((t) => Object.values(t).map((x) => x.impl))]);
+  const tools: ToolDef[] = [];
+  for (const t of engineList) {
+    const s = specFor.get(t.name);
+    if (s) { tools.push(compose(s)); continue; }
+    if (replaced.has(t.name) || !keep(t.name)) continue;
+    // edit and lob_edit say the operations that are another implementation (sent alone)
+    const ops = OP_IMPLS[t.name];
+    tools.push(ops ? { ...t, description: `${t.description}\n\nOperations sent alone (each its own change): ${Object.entries(ops).map(([op, x]) => `{op: "${op}"${x.impl === 'lob_takt' ? '' : ', …its fields'}} — ${x.impl === 'lob_takt' ? 'apply the takt that lob_view {takt: true} checked (One undoable change).' : engine.get(x.impl)!.description}`).join(' ')}` } : t);
+  }
+  for (const s of SPECS) if (!engine.has(s.name)) tools.push(compose(s));   // (usage, report: no implementation of that name)
+
+  function compose(s: Spec): ToolDef {
+    const props: Props = {};
+    const from = new Map<string, string[]>();
+    for (const p of s.parts) for (const [agent, impl] of allowed(engine, p)) {
+      const def = ((engine.get(p.impl)!.inputSchema as { properties: Props }).properties)[impl];
+      if (!props[agent]) props[agent] = { ...def };
+      else if (JSON.stringify(props[agent].type) !== JSON.stringify(def.type)) { delete props[agent].type; delete props[agent].enum; }
+      else if (props[agent].enum && def.enum) props[agent].enum = [...new Set([...(props[agent].enum as unknown[]), ...(def.enum as unknown[])])];
+      const where = s.selector ? `${s.selector.key} ${p.value}` : p.label;
+      if (def.description && def.description !== props[agent].description) props[agent].description = `${props[agent].description ?? ''}${from.has(agent) ? ` · ${where}: ${def.description}` : ''}`;
+      from.set(agent, [...(from.get(agent) ?? []), where]);
+    }
+    for (const x of s.sections ?? []) props[x.key] = { type: x.key === 'dictionaries' ? ['boolean', 'object'] : 'object', description: x.label };
+    Object.assign(props, s.extra ?? {});
+    if (s.selector) props[s.selector.key] = { type: 'string', enum: s.parts.map((p) => p.value!), description: `${s.selector.text}: ${s.parts.map((p) => `${p.value} — ${p.label}`).join('; ')}.` };
+    const base = engine.get(s.parts[0].impl)!;
+    const single = s.parts.length === 1;
+    const desc = [s.lead,
+      ...s.parts.map((p) => `${single ? '' : `${s.selector ? `${s.selector.key} "${p.value}"` : p.label}: `}${engine.get(p.impl)!.description}`),
+      ...(s.sections ?? []).map((x) => `${x.label}: ${engine.get(x.impl)!.description}`)].join('\n\n');
+    const readOnly = s.parts.every((p) => engine.get(p.impl)!.annotations.readOnlyHint);
+    const ann = s.annotations ?? (readOnly ? base.annotations : s.parts.map((p) => engine.get(p.impl)!.annotations).find((a) => !a.readOnlyHint) ?? base.annotations);
+    const req = ((base.inputSchema.required as string[]) ?? []).filter((k) => s.parts.every((p) => (((engine.get(p.impl)!.inputSchema.required as string[]) ?? []).includes(k))));
+    return { name: s.name, annotations: ann, description: desc, inputSchema: { type: 'object', properties: { ...((base.inputSchema.properties as Props).handle ? { handle: (base.inputSchema.properties as Props).handle } : {}), ...props, ...pick((base.inputSchema.properties as Props), ['caller', 'async']) }, required: req } };
+  }
+
+  /** The agent's call routed: null when the tool is not one of the merged ones (it runs as it is). */
+  function route(name: string, a: Record<string, any>): Routed | null {
+    const s = specFor.get(name);
+    if (!s) return null;
+    let part: Part;
+    if (s.selector) {
+      const v = a[s.selector.key] == null || a[s.selector.key] === '' ? s.selector.default! : String(a[s.selector.key]);
+      part = s.parts.find((p) => p.value === v) ?? s.parts[0];   // (an unknown value is refused by the enum check before this)
+    } else part = s.parts.find((p) => p.impl === (s.pick ? s.pick(a) : s.parts[0].impl))!;
+    const ok = allowed(engine, part);
+    const args: Record<string, any> = { ...(part.fixed ?? {}) };
+    const unused: string[] = [];
+    const own = new Set([...(s.selector ? [s.selector.key] : []), ...Object.keys(s.extra ?? {}), ...(s.sections ?? []).map((x) => x.key), 'handle', 'caller', 'async', 'owner_key']);
+    for (const [k, v] of Object.entries(a)) {
+      if (ok.has(k)) args[ok.get(k)!] = v;
+      else if (['handle', 'caller', 'async', 'owner_key'].includes(k)) args[k] = v;
+      else if (!own.has(k)) unused.push(k);
+    }
+    // (lob_view's forecast: {window_days} is lob_forecast's own argument)
+    if (part.impl === 'lob_forecast' && a.forecast && typeof a.forecast === 'object') Object.assign(args, a.forecast);
+    const sections = (s.sections ?? []).filter((x) => a[x.key] != null && a[x.key] !== false).map((x) => ({ key: x.key, impl: x.impl, args: { handle: a.handle, ...(a.project != null && x.impl !== 'trace_logic' ? { project: a.project } : {}), ...(x.impl === 'trace_logic' ? { ...(a.activity_id != null ? { activity_id: a.activity_id } : {}), ...(a.activity_ids != null ? { activity_ids: a.activity_ids } : {}) } : {}), ...(typeof a[x.key] === 'object' ? a[x.key] : {}) } }));
+    const label = s.selector ? `${name} {${s.selector.key}: ${part.value}}` : name;
+    return { impl: part.impl, args, label, unused, sections };
+  }
+  /** edit / lob_edit with one operation that is its own implementation: that implementation, the operation's fields as its arguments. */
+  function routeOp(name: string, a: Record<string, any>): Routed | { refused: string } | null {
+    const table = OP_IMPLS[name];
+    const ops = Array.isArray(a.operations) ? a.operations : null;
+    if (!table || !ops) return null;
+    const own = ops.filter((o: any) => o && typeof o === 'object' && table[o.op]);
+    if (!own.length) return null;
+    if (ops.length > 1) return { refused: `${own.map((o: any) => o.op).join(', ')} is an operation of its own: send it alone (operations: [{op: "${own[0].op}", …}]), and the other operations in another ${name} call.` };
+    const { op, ...fields } = own[0], to = table[op];
+    const args: Record<string, any> = { ...fields, ...(to.fixed ?? {}) };
+    for (const k of ['handle', 'caller', 'async', 'owner_key', 'project']) if (a[k] != null && args[k] == null) args[k] = a[k];
+    const ok = allowed(engine, { impl: to.impl, label: '' });
+    const unused = Object.keys(fields).filter((k) => !ok.has(k) && k !== 'project');
+    return { impl: to.impl, args, label: `${name} {op: ${op}}`, unused, sections: [] };
+  }
+  return { tools, route, routeOp, replaced };
+}

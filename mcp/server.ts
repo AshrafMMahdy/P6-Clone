@@ -43,17 +43,17 @@ import { importIntoDb, REMOVABLE, type ImportPlan, type ProjectAction } from '..
 import { levelResources, PRIORITY_NAMES, type LevelOptions, type LevelResult } from '../core/level/level.ts';
 import { applyOps, expandSelects, OP_GUIDE } from '../core/project/ops.ts';
 import { makeCtx } from '../core/project/ctx.ts';
-import { TOOLS as LOOKUPS, runTool, WHOLE } from '../core/query/tools.ts';
+import { ROWS, TOOLS as LOOKUPS, runTool, WHOLE } from '../core/query/tools.ts';
 import { listTables, projectFilter, readTable } from '../core/query/rawtable.ts';
 import { mppToMspdi, MppReaderMissing } from '../core/msp/mpp.ts';
 import { StuckError, watchReport } from '../core/bim/liveness.ts';
 import { parseMspdi } from '../core/msp/mspdi.ts';
 import { activityTable, linkTable, TABLE_GUIDE } from '../core/query/table.ts';
-import { computeSchedule, COMPUTE_GUIDE } from '../core/query/compute.ts';
 import { compareComputed, evaluate } from '../core/query/evaluate.ts';
 import { parseScheduleOptions, SCHEDULE_OPTIONS_GUIDE } from '../core/schedule/options.ts';
 import { reviewSchedule } from '../core/query/review.ts';
 import { ANALYSIS_TOOLS, runAnalysis } from './analysis.ts';
+import { buildAgentTools, SPECS, type ToolDef } from './agentTools.ts';
 import { FORENSIC_TOOLS, forensicFiles, forensicNames, runForensics } from './forensics.ts';
 import { compareModel, discardKeptMeshing, FOURD_FILES, FOURD_NAMES, FOURD_TOOLS, load4dSidecar, runFourD, save4dSidecar } from './fourd.ts';
 import { LENGTH_UNITS } from '../core/bim/parse.ts';
@@ -84,7 +84,7 @@ import { nowStamp } from '../core/report/reports.ts';
 import { defaultEstimates, runMonteCarlo, type MonteCarloOptions, type Sampler } from '../core/risk/montecarlo.ts';
 import { claimHere, keptPlace, IterationFile, keepWords, type Claim } from './keptRuns.ts';
 import { baseCurrency, namesCurrency, withCurrency } from '../core/currency.ts';
-import { DEFAULT_FOLDER, defaultResultFolder, exportAfterChange, exportDoc, exportFolder, exportName, exportNameProp, exportOf, exportProp, exportResult, noteCuts, RESULT_FILE_TOOLS, LIST_KEYS } from './export.ts';
+import { RESULT_FILES_DOC, DEFAULT_FOLDER, defaultResultFolder, exportAfterChange, exportDoc, exportFolder, exportName, exportNameProp, exportOf, exportProp, exportResult, noteCuts, RESULT_FILE_TOOLS, LIST_KEYS } from './export.ts';
 import { LISTED } from '../core/analysis/common.ts';
 import { criticalityNote, sensitivityNote } from './mcNotes.ts';
 import { dayHours } from '../core/project/units.ts';
@@ -110,18 +110,22 @@ const edit = { readOnlyHint: false, destructiveHint: false, openWorldHint: false
 const writes = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 const ERRORS_DOC = ' Errors come back as {error: {code, reason, next_step, retry_after_ms?}} (also message, hint, retry_after in seconds): follow next_step (e.g. busy -> retry, unknown_handle -> open_file again). Answers of tools that can change a project carry unsaved_changes.';
 
-const TOOLS = [
+/** find_activities' filters, which activity_table takes (item 29.4). */
+/** find_activities' filters as activity_table takes them. */
+const FIND_PROPS: Record<string, unknown> = Object.fromEntries(Object.entries(((LOOKUPS.find((t) => t.name === 'find_activities')!.parameters as { properties: Record<string, unknown> }).properties)).filter(([k]) => !['limit', 'offset', 'project'].includes(k)));
+const FILTERS = ['text', 'status', 'critical', 'wbs', 'resource', 'starts_after', 'starts_before', 'finishes_after', 'finishes_before', 'max_total_float_days', 'min_total_float_days', 'milestones_only', 'activity_code', 'sort'];
+/** Every implementation the engine has (the desktop app's panels call these by name: callEngineTool). An agent is given the tools of
+ *  agentTools.ts (AGENT below): one tool per job, each running these. */
+export const ENGINE_TOOLS = [
   { name: 'open_file', annotations: edit, description: 'Open an XER, P6 XML, Microsoft Project XML, MPX or Microsoft Project .mpp file (read without Microsoft Project, through MPXJ) and get a handle (for editing) and an owner_key (for save, close and undoing others\' changes). Returns P6 import diagnostics and a project summary. A file P6 would reject is refused (error p6_would_reject, with the fatal findings) unless lenient: true, which opens it anyway when its data could be read (the answer to the refusal says what P6 refuses, by kind and count, and how to carry on; the lenient answer says in file_as_given that the original is one P6 would refuse, and the user is to be told) and repairs what it safely can (a misspelled key column with unique ids is renamed; empty, missing or repeated ids nothing points at get fresh ones): diagnostics.repaired lists each repair, the notes say what was left and what to do about it, and still_rejected says whether a save would still be refused by P6. Nothing is written until save. Large files can take a while: pass async: true to get a job_id.' + ERRORS_DOC, inputSchema: { type: 'object', properties: { path: { type: 'string' }, hours_per_day: { type: 'number' }, lenient: { type: 'boolean', description: 'open a file P6 would reject, to repair it' }, encoding: { type: 'string', description: 'XER/MPX text encoding (default: recognised automatically): windows-1252, windows-1256 (Arabic), windows-1251, windows-1253, windows-1255, windows-1250, windows-1254, gbk, big5, shift_jis, utf-8' }, ...common }, required: ['path'] } },
   { name: 'new_project', annotations: edit, description: 'Start a new, empty project in memory (WBS root, a default calendar "Standard 5 Day Workweek", Mon–Fri 8 h, which new activities take as P6 gives a new project its default calendar (add_calendar, update_calendar and set_project calendar change it), P6 schedule options, the base currency given); returns handle and owner_key.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Project ID' }, name: { type: 'string' }, start: { type: 'string', description: 'Planned start YYYY-MM-DD' }, must_finish_by: { type: 'string', description: 'Must finish by (YYYY-MM-DD): late dates and float are measured to it' }, hours_per_day: { type: 'number' }, currency: { description: 'The base currency every cost is kept in (P6 asks for it when its database is set up): an ISO 4217 code ("EUR", "GBP", "SAR" …), or {code, [name], [symbol], [decimal_places], [decimal_symbol], [group_symbol]}. Changed later with edit set_currency.' }, ...common }, required: ['id', 'start', 'currency'] } },
-  { name: 'compute_schedule', annotations: ro, description: `Compute a schedule from a description, with no handle and nothing kept: P6's F9 (calendars, constraints, milestones, progress, retained logic and the other schedule options) on the activities and links given. Takes: ${COMPUTE_GUIDE}.`, inputSchema: { type: 'object', properties: { start: { type: 'string' }, data_date: { type: 'string' }, must_finish_by: { type: 'string' }, hours_per_day: { type: 'number' }, calendar: { type: 'string' }, calendars: { type: 'array', items: { type: 'object' } }, activities: { type: 'array', items: { type: 'object' } }, relationships: { type: 'array', items: { type: 'object' } }, options: { type: 'object' }, break_loops: { type: 'boolean' }, offset: { type: 'number' }, limit: { type: 'number' }, names: { type: 'boolean' }, ...common }, required: ['start', 'activities'] } },
-  { name: 'list_open', annotations: ro, description: 'Projects open in memory, and projects moved out of memory to recovery files (they come back on their next call).', inputSchema: { type: 'object', properties: {} } },
   { name: 'server_status', annotations: ro, description: 'Memory use and budget, limits, open projects (busy, idle, unsaved), projects moved out, running jobs, and reasoner: whether the schedule reasoner (optimize_schedule) loaded, its model and runtime, or why not (checked in the background: the first call after the server starts may say checking: true, loaded: null).', inputSchema: { type: 'object', properties: {} } },
   { name: 'job_status', annotations: ro, description: 'Result of a job started with async: true (or one that outlived the call time). wait_seconds (at most 20; more is refused) waits for it to finish.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, wait_seconds: { type: 'number' }, wake_after_s: { type: 'number', description: 'wake me (a no_progress pulse) if the job still shows no progress after this many seconds — counted from now or its next progress; the job is never stopped by it' } }, required: ['job_id'] } },
   { name: 'cancel_job', annotations: edit, description: 'Stop a running job (Monte Carlo, evaluate_batch, crash_schedule and optimize_schedule (in its final pass over the modes) stop at their next step and return what they finished, marked partial; open_file, save and schedule stop between their phases, keeping or writing nothing; other work finishes its current step). MCP notifications/cancelled stops a running call the same way.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] } },
   { name: 'edit', annotations: edit, description: `Change the project with a list of operations, applied as ONE transaction: if any fails nothing changes and the error names it. Undo with undo.\n${OP_GUIDE}`, inputSchema: withHandle({ type: 'object', properties: { operations: { type: 'array', items: { type: 'object' } } }, required: ['operations'] }) },
-  { name: 'activity_table', annotations: ro, description: `Every activity's computed fields as one compact table (columns, then one array per activity, in table order), paged with offset and limit (no cap on limit; default all, next_offset for the next page). Columns: ${TABLE_GUIDE}; names: true adds name after id. of: assignments gives every resource assignment instead (project, activity, resource, role, budgeted / remaining / actual units, units_per_day, budgeted / remaining / actual cost), of: codes every activity code assignment (project, activity, code_type, code, description), paged the same way.`, inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID (default: every project in the file)' }, offset: { type: 'number' }, limit: { type: 'number' }, names: { type: 'boolean' }, of: { type: 'string', enum: ['activities', 'assignments', 'codes'] } } }) },
+  { name: 'activity_table', annotations: ro, description: `Every activity's computed fields as one compact table (columns, then one array per activity, in table order), paged with offset and limit (no cap on limit; default all, next_offset for the next page). Columns: ${TABLE_GUIDE}; names: true adds name after id. of: assignments gives every resource assignment instead (project, activity, resource, role, budgeted / remaining / actual units, units_per_day, budgeted / remaining / actual cost), of: codes every activity code assignment (project, activity, code_type, code, description), paged the same way. Filters (item 29.4: the table of the activities they find, sorted by sort, default start; total is how many they found): text (in the ID or name), status, critical (on the longest path or critical; true also answers longest_path_flags_present), wbs (the WBS and everything under it), resource, starts_after / starts_before / finishes_after / finishes_before (YYYY-MM-DD), max_total_float_days / min_total_float_days, milestones_only, activity_code (\"civil\" or \"TYPE OF WORK=civil\"), sort (start, finish, total_float, duration).`, inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID (default: every project in the file)' }, offset: { type: 'number' }, limit: { type: 'number' }, names: { type: 'boolean' }, of: { type: 'string', enum: ['activities', 'assignments', 'codes'] }, ...FIND_PROPS } }) },
   { name: 'list_tables', annotations: ro, description: 'Every table the open file holds (the XER tables: PROJECT, PROJWBS, TASK, TASKPRED, CALENDAR, RSRC, ROLES, TASKRSRC, ACTVTYPE, ACTVCODE, TASKACTV, UDFTYPE, UDFVALUE, TASKMEMO, WBSMEMO, TASKPROC (steps), PROJCOST (expenses), EPS (PROJWBS of the EPS), OBS, ACCOUNT, RSRCRATE, SCHEDOPTIONS ... whatever the file has; a P6 XML object the clone has no table for as XML:<Element>; the clone’s own data as CLONE:<TABLE>: saved FILTER, REPORT, PORTFOLIO, TSLINE timesheet lines, RISKEST risk estimates), each with its columns and row count (of the project asked for, where the table has proj_id). Read any of them with read_table.', inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID, or a baseline’s (default: every project and baseline)' } } }) },
-  { name: 'read_table', annotations: ro, description: 'Read any table of the open file as it is: every row, every column the file has, nothing summarised (list_tables names them). Answers columns, then one array per row: every row, or a part with offset and limit (no cap on limit; next_offset while more remain). Columns are the file’s own fields (XER names: dates "YYYY-MM-DD HH:MM", durations and lags in hours, as P6 writes them), then what a P6 XML file carries beyond them (xml:<Tag>) and a Microsoft Project file’s own elements (msp:<Name>: notes, baselines, custom fields, timephased data... as written); the clone’s own fields beside the file’s as clone:<field> (a project’s clone:eps_id, a baseline’s clone:baseline_of...); CALENDAR rows also give work_week (each day’s shifts) and exceptions ([{date, work}], work [] = non-work day) decoded from clndr_data. Baselines are projects: read their rows with project = the baseline’s Project ID. columns: only those columns.', inputSchema: withHandle({ type: 'object', properties: { table: { type: 'string' }, project: { type: 'string', description: 'Project ID, or a baseline’s (default: every row)' }, offset: { type: 'number' }, limit: { type: 'number', description: 'rows per page (default: every row)' }, columns: { type: 'array', items: { type: 'string' } } }, required: ['table'] }) },
+  { name: 'read_table', annotations: ro, description: 'Read any table of the open file as it is: every row, every column the file has, nothing summarised. Without table: the tables the file holds, each with its rows and columns. Answers columns, then one array per row: every row, or a part with offset and limit (no cap on limit; next_offset while more remain). Columns are the file’s own fields (XER names: dates "YYYY-MM-DD HH:MM", durations and lags in hours, as P6 writes them), then what a P6 XML file carries beyond them (xml:<Tag>) and a Microsoft Project file’s own elements (msp:<Name>: notes, baselines, custom fields, timephased data... as written); the clone’s own fields beside the file’s as clone:<field> (a project’s clone:eps_id, a baseline’s clone:baseline_of...); CALENDAR rows also give work_week (each day’s shifts) and exceptions ([{date, work}], work [] = non-work day) decoded from clndr_data. Baselines are projects: read their rows with project = the baseline’s Project ID. columns: only those columns.', inputSchema: withHandle({ type: 'object', properties: { table: { type: 'string' }, project: { type: 'string', description: 'Project ID, or a baseline’s (default: every row)' }, offset: { type: 'number' }, limit: { type: 'number', description: 'rows per page (default: every row)' }, columns: { type: 'array', items: { type: 'string' } } }, required: ['table'] }) },
   { name: 'schedule', annotations: edit, description: 'Schedule (F9) like P6: CPM with calendars, constraints, retained logic. Returns the finish date, stats (activity counts by status, finish and data date as dates), data_dates (by Project ID, when the projects\u2019 data dates differ: each is scheduled from its own), the full schedule log as data (log: errors, warnings and exceptions, each section with its activities and what it counts: loops, no predecessors, no successors, out of sequence, actuals after the data date, milestones with invalid relationships, critical activities, unsatisfied constraints and relationships, external dates, negative float; each section lists its first 25 activities, with activities_total and activities_note naming the file that holds the whole log; log: false leaves it out), notes (what the run left out or replaced: the data date it used, a calendar it replaced, the links it left out to break a loop; what P6\u2019s own schedule log says is in log, said once), and loops ([[activity IDs]] of each loop, each a set of activities that feed back into themselves; [] when none). break_loops: true schedules a network with loops by leaving out the links that close them (returned in broken_links; the links stay in the project); without it a loop fails the schedule, as in P6. options overrides the project\'s schedule options for this run only (set_schedule_options writes them): ' + SCHEDULE_OPTIONS_GUIDE + '. A project opened from Microsoft Project XML in which nothing that drives the dates changed keeps Microsoft Project\'s dates (kept_msp_dates); otherwise msp_dates_changed lists the dates the schedule replaced. data_date moves the data date of every project in the file first, or with project of that project only (the others schedule on their own data dates). level_resources: true is P6\'s "Level resources during scheduling": the resources are leveled after the calculation with the leveling settings the project stores, or with the options given as an object (those of the level_resources tool: {within_float: true, priority_by: "total_float"}); leveling holds what level_resources answers. Without it a calculation leaves no leveling in the dates.', inputSchema: withHandle({ type: 'object', properties: { data_date: { type: 'string' }, project: { type: 'string', description: 'Project ID: data_date applies to this project only' }, break_loops: { type: 'boolean' }, level_resources: { anyOf: [{ type: 'boolean' }, { type: 'object' }] }, options: { type: 'object' }, log: { type: 'boolean' } } }) },
   { name: 'update_progress', annotations: edit, description: 'Tools > Update Progress: move the data date and statuse activities from their planned dates, then reschedule. Answers data_date, finish, projects (by Project ID: started, completed, updated, data_date), and the reschedule\u2019s log and notes as schedule gives them. If scheduling fails nothing is kept.', inputSchema: withHandle({ type: 'object', properties: { data_date: { type: 'string' } }, required: ['data_date'] }) },
   { name: 'import_file', annotations: edit, description: 'File > Import into this open file, like P6\'s Import wizard: a project from a file (path: XER, P6 XML, Microsoft Project XML, MPX or .mpp) or another open project (other_handle). action: new (a new project; a Project ID already used gets -1, -2…), replace (Replace Existing Project: project\'s content becomes the file\'s; activities of the same Activity ID keep their identity, so relationships from other projects to them survive; the ones that cannot are reported), update (Update Existing Project: activities matched by Activity ID, WBS by code path, relationships by predecessor, successor and type, assignments by activity, resource and role, code and UDF values, notes, steps and expenses by their activity and name; matched objects are updated or kept per data type, new ones inserted, what the file lacks is kept unless remove_missing), add_into (Add Into Existing Project: the file\'s project becomes a WBS node of project, under wbs (a WBS code, default its top); an Activity ID already used gets -1). project: the target Project ID (replace, update, add_into). from_project: the Project ID in the file (default: its only project; new: every project in it). data (update): per data type — activities, wbs, relationships, assignments, activity_code_assignments, udf_values, notebooks, steps, expenses, issues, project_calendars, project_code_types, or a P6 table name — update (default), keep, skip (Do Not Import) or remove_missing (activities, relationships and assignments: also removes what the file lacks). dictionaries: per type — calendars, resources, roles, cost_accounts, activity_codes, udfs, obs, currencies, units, notebook_topics, expense_categories, resource_curves, project_codes, resource_codes, assignment_codes, financial_periods, resource_rates, role_rates, or a table name — keep (default: a row of the same name is used as it is), update, insert (a copy) or skip (Do Not Import: a match is used, the rest is left out with what needs it). dry_run: true answers the counts and findings without changing anything. Answers projects, counts per table {inserted, updated, kept, removed, skipped} and findings (IMPORT_ID_RENAMED, IMPORT_LINK_DROPPED, IMPORT_EPS_MATCHED, IMPORT_UNRESOLVED). One undoable change. A baseline cannot be the target.', inputSchema: withHandle({ type: 'object', properties: { path: { type: 'string' }, other_handle: { type: 'string' }, action: { type: 'string', enum: ['new', 'replace', 'update', 'add_into'] }, project: { type: 'string' }, from_project: { type: 'string' }, wbs: { type: 'string' }, data: { type: 'object' }, dictionaries: { type: 'object' }, dry_run: { type: 'boolean' } }, required: ['action'] }) },
@@ -464,17 +468,17 @@ function monteCarloInputs(s: Session, ids: string[], a: Record<string, any>): Pi
   }
   return { events, sampler, reAnchor: a.re_anchor === true, ...(a.deadline != null ? { deadline: dd(a.deadline) ?? fail('bad_input', 'deadline must be a date YYYY-MM-DD.', 'The date to give the chance of finishing by.') } : {}) };
 }
-const NO_HANDLE = new Set(['open_file', 'new_project', 'compute_schedule', 'list_open', 'server_status', 'job_status', 'cancel_job']);
+const NO_HANDLE = new Set(['open_file', 'new_project', 'server_status', 'job_status', 'cancel_job']);
 /** Tools that can change a project (their answers carry unsaved_changes). */
-const MUTATES = new Set(TOOLS.filter((t) => !t.annotations.readOnlyHint && !['list_open', 'server_status', 'job_status', 'cancel_job'].includes(t.name)).map((t) => t.name));
+const MUTATES = new Set(ENGINE_TOOLS.filter((t) => !t.annotations.readOnlyHint && !['server_status', 'job_status', 'cancel_job'].includes(t.name)).map((t) => t.name));
 
 async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unknown> {
   // a tool outside P6CLONE_TOOLSETS is not there at all: listed or called (L-8)
-  if (TOOLS.some((t) => t.name === name) && !toolsList().some((t) => t.name === name)) fail('unknown_tool', `${name} is not offered by this server (P6CLONE_TOOLSETS=${process.env.P6CLONE_TOOLSETS}).`, 'tools/list shows the tools.');
+  if (ENGINE_TOOLS.some((t) => t.name === name) && !inToolsets(toolsetOf(name))) fail('unknown_tool', `${name} is not offered by this server (P6CLONE_TOOLSETS=${process.env.P6CLONE_TOOLSETS}).`, 'tools/list shows the tools.');
   if (name === 'open_model' && a.discard_kept === true) return discardKeptMeshing(a.path, a.length_unit);
   // a value outside an argument's declared enum is refused, naming the accepted values: a tool would otherwise run as if the argument were absent
   // (find_activities status "inprogress" found no rows) or take another value for it (render_4d format "gif" made an mp4). An absent, null or empty value is not a value.
-  const props = ((TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, { enum?: unknown[]; type?: unknown }> } | undefined)?.properties) ?? {};
+  const props = ((ENGINE_TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, { enum?: unknown[]; type?: unknown }> } | undefined)?.properties) ?? {};
   // A value of the wrong type is refused the same way, naming the type (item 26, owner 2026-11-28, "wrong input — agreed"): it was
   // taken silently — the text "false" read as true applied a crash, a text where a number belongs listed every row or made a check pass.
   for (const [k, def] of Object.entries(props)) {
@@ -489,19 +493,18 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       : typeof v === 'object' ? `an object with the keys ${Object.keys(v as object).slice(0, 5).map((x) => JSON.stringify(x)).join(', ') || '(none)'}` : typeof v;
     const as = ty === 'number' ? 'a number (not in quotes)' : ty === 'integer' ? 'a whole number (not in quotes)' : ty === 'boolean' ? 'true or false (not in quotes)' : ty === 'string' ? 'text, in quotes' : ty === 'array' ? 'a list' : 'an object';
     const what = typeof (def as { description?: unknown }).description === 'string' ? ` (${k}: ${(def as { description: string }).description})` : '';
-    fail('bad_input', `${name}: ${k} must be ${as}; got ${got}.`, `Send ${k} as ${as}${what}, or leave it out. Nothing was run.`);
+    fail('bad_input', `${shownAs(a, name)}: ${k} must be ${as}; got ${got}.`, `Send ${k} as ${as}${what}, or leave it out. Nothing was run.`);
   }
   for (const [k, def] of Object.entries(props)) {
     if (!Array.isArray(def?.enum) || a[k] == null || a[k] === '' || def.enum.includes(a[k])) continue;
-    fail('bad_input', `${name}: ${k} ${JSON.stringify(a[k])} is not an accepted value. ${k} is one of: ${def.enum.map(String).join(', ')}.`, `Send ${k} as exactly one of ${def.enum.map(String).join(', ')} (or leave it out). Nothing was run.`);
+    fail('bad_input', `${shownAs(a, name)}: ${k} ${JSON.stringify(a[k])} is not an accepted value. ${k} is one of: ${def.enum.map(String).join(', ')}.`, `Send ${k} as exactly one of ${def.enum.map(String).join(', ')} (or leave it out). Nothing was run.`);
   }
   // export (the analysis tools): a folder outside the write root, or one that cannot be made, is refused before anything is worked out or changed
-  if ((TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties?.export) {
+  if ((ENGINE_TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties?.export) {
     if (a.export != null && (a as Record<symbol, unknown>)[DEFAULT_FOLDER] !== true) exportFolder(a.export);
     exportName(a.export_name, a.export != null || RESULT_FILE_TOOLS.has(name), name); // export_name: a bad name, or one with no folder, is refused here too
   }
   switch (name) {
-    case 'list_open': return { open: [...sessions.values()].map((s) => ({ handle: s.handle, file: s.path, projects: allIds(s.db).map((id) => s.db.tables.PROJECT.rows.find((p) => p.proj_id === id)?.proj_short_name), unsaved_changes: s.dirty, changes: s.history.length })), moved_out: evictedList() };
     case 'server_status': return { version: VERSION, ...status(), recovery: recoveryStatus(), reasoner: reasonerState(reasonerStatus, reasonerModelPath) };
     case 'job_status': {
       const job = getJob(a.job_id);
@@ -617,14 +620,6 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
         };
       } catch (e) { closeSession(s0); throw e; } finally { reading(); }
     }
-    case 'compute_schedule': {
-      const r = computeSchedule(a);
-      if (r.ok && r.notes.length > LISTED) {
-        // the list rule: the first 25, the true total, a note, and the whole list in a file (one note per line)
-        const file = writeResultFile('compute_schedule_notes', ['note', ...r.notes.map((n) => `"${n.replace(/"/g, '""')}"`)].join('\r\n'), 'csv');
-        return { ...r, notes: r.notes.slice(0, LISTED), notes_total: r.notes.length, notes_note: listCut(LISTED, r.notes.length, file ?? undefined) };
-      }
-      return r.ok ? r : { ok: false, error: { ...r.error, hint: r.error.code === 'schedule_failed' ? 'Fix the reported problem (or pass break_loops: true for loops) and call again.' : 'Fix that part of the input (where says which) and call again.' } }; }
     case 'new_project': {
       // the file's base currency (P6 asks for it when the database is set up): given, never assumed — but for the model-only workspace
       // open_model makes for a model with no schedule (no costs: it has none until set_currency)
@@ -698,11 +693,21 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
     }
     case 'list_tables': { let ids: string[] | null; try { ids = projectFilter(s.db, a.project); } catch (e) { return fail('bad_input', (e as Error).message, 'Leave project out for every table and project.'); } return { tables: listTables(s.db, ids) }; }
     case 'read_table': {
-      if (typeof a.table !== 'string' || !a.table) fail('bad_input', 'table is required.', 'list_tables names the tables.');
+      // (no table: the tables the file holds, as list_tables gave them — item 29.4)
+      if (a.table == null || a.table === '') { let ids: string[] | null; try { ids = projectFilter(s.db, a.project); } catch (e) { return fail('bad_input', (e as Error).message, 'Leave project out for every table and project.'); } return { tables: listTables(s.db, ids) }; }
+      if (typeof a.table !== 'string') fail('bad_input', 'table must be the name of a table.', 'Leave table out for the list of the tables.');
       try { return readTable(s.db, a.table, projectFilter(s.db, a.project), { offset: countArg(a.offset, 'offset'), limit: countArg(a.limit, 'limit', { min: 1 }), columns: Array.isArray(a.columns) ? a.columns.map(String) : undefined }); }
-      catch (e) { if (e instanceof RangeError) return fail('bad_input', e.message, 'list_tables gives the tables and their columns.'); throw e; }
+      catch (e) { if (e instanceof RangeError) return fail('bad_input', e.message, 'read_table with no table gives the tables and their columns.'); throw e; }
     }
-    case 'activity_table': if (a.of === 'assignments' || a.of === 'codes') return linkTable(s.db, a.project != null && a.project !== '' ? projectIds(s.db, a.project) : allIds(s.db), a.of, { offset: countArg(a.offset, 'offset'), limit: countArg(a.limit, 'limit', { min: 1 }), hoursPerDay: s.hpd });
+    case 'activity_table': if (FILTERS.some((k) => a[k] != null && a[k] !== '')) {
+      // the activities a filter finds (item 29.4: find_activities and critical_path are this table, filtered), in its sort order (default: start)
+      if (a.of != null && a.of !== 'activities') fail('bad_input', 'The filters find activities: leave of out (or of: activities).', 'Filter the activities, or read of: assignments / codes whole.');
+      const f = runTool('find_activities', { ...Object.fromEntries(FILTERS.map((k) => [k, a[k]])), ...(a.project != null && a.project !== '' ? { project: a.project } : {}), [ROWS]: true }, s.db, makeCtx(s.db, { hoursPerDay: s.hpd }), [], s.hpd, true) as { rows?: Row[]; longest_path_flags_present?: boolean; error?: string };
+      if (f.error) fail('bad_input', f.error.replace(/^Refused: /, ''), 'Fix that filter and call again.');
+      const tbl = activityTable(s.db, a.project != null && a.project !== '' ? projectIds(s.db, a.project) : allIds(s.db), { offset: countArg(a.offset, 'offset'), limit: countArg(a.limit, 'limit', { min: 1 }), names: a.names === true, hoursPerDay: s.hpd, only: f.rows ?? [] });
+      return { ...tbl, ...(a.critical === true ? { longest_path_flags_present: f.longest_path_flags_present, ...(() => { const n = savedDatesNotes(s, a.project); return n.length ? { notes: n } : {}; })() } : {}) };
+    }
+      if (a.of === 'assignments' || a.of === 'codes') return linkTable(s.db, a.project != null && a.project !== '' ? projectIds(s.db, a.project) : allIds(s.db), a.of, { offset: countArg(a.offset, 'offset'), limit: countArg(a.limit, 'limit', { min: 1 }), hoursPerDay: s.hpd });
       if (a.of != null && a.of !== 'activities') fail('bad_input', 'of must be activities, assignments or codes.', 'Leave it out for the activities.');
       return activityTable(s.db, a.project != null && a.project !== '' ? projectIds(s.db, a.project) : allIds(s.db), { offset: countArg(a.offset, 'offset'), limit: countArg(a.limit, 'limit', { min: 1 }), names: a.names === true, hoursPerDay: s.hpd });
     case 'schedule': {
@@ -1294,14 +1299,42 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
 
 /** One tool call: queued per project, run (or turned into a job), always answered with data or {error}. */
 /** progress: when the request asked for progress (MCP progressToken), called as long work goes on. */
+/** An agent's call (MCP tools/call): one of AGENT's tools, run by the implementation its arguments choose (agentTools.ts). */
 export async function callTool(name: string, a: Record<string, any>, sessionCaller?: string, signal?: AbortSignal, progress?: Ctx['progress']): Promise<{ out: unknown; isError: boolean }> {
+  const listed = toolsList().map((t) => t.name);
+  if (!listed.includes(name)) {
+    const close = listed.filter((t) => t.includes(name) || name.includes(t) || t.split('_').some((w) => w.length > 3 && name.includes(w))).slice(0, 5);
+    return { out: { error: { code: 'unknown_tool', reason: `Unknown tool ${name}.`, next_step: close.length ? `Did you mean ${close.join(', ')}? tools/list shows the tools.` : 'tools/list shows the tools.', message: `Unknown tool ${name}.`, hint: 'tools/list shows the tools.', ...(close.length ? { closest: close } : {}) } }, isError: true };
+  }
+  const op = AGENT.routeOp(name, a);
+  if (op && 'refused' in op) return { out: { error: { code: 'bad_input', reason: op.refused, next_step: 'Send that operation alone.', message: op.refused, hint: 'Send that operation alone.' } }, isError: true };
+  const r = op ?? AGENT.route(name, a);
+  if (!r) { const res = await callToolRun(name, a, sessionCaller, signal, progress); return withArgumentsNotUsed(name, a, res); }
+  const args = { ...r.args, [SHOWN]: r.label };
+  let res = await callToolRun(r.impl, args, sessionCaller, signal, progress, r.label);
+  // the parts a call asked for beside the main answer (project_summary's projects / wbs / dictionaries, get_activity's trace), each under its key
+  if (!res.isError && r.sections.length && res.out && typeof res.out === 'object' && !Array.isArray(res.out)) {
+    const out: Record<string, unknown> = { ...(res.out as object) };
+    for (const x of r.sections) { const part = await callToolRun(x.impl, { ...x.args, [SHOWN]: `${name} {${x.key}}` }, sessionCaller, signal); out[x.key] = part.out; }
+    res = { out, isError: false };
+  }
+  if (!r.unused.length || !res.out || typeof res.out !== 'object' || Array.isArray(res.out)) return res;
+  const known = Object.keys(((AGENT.tools.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
+  const o = res.out as { notes?: unknown };
+  return { ...res, out: { ...(res.out as object), notes: [...(Array.isArray(o.notes) ? o.notes as string[] : []), ...r.unused.map((k) => (known.includes(k) ? `${k} was not used: ${r.label} does not take it.` : argumentNotUsed(name, k, known)))] } };
+}
+/** The engine's own implementations by their names: the desktop app's panels (main/analysis-export.ts) and this server's own calls. */
+export async function callEngineTool(name: string, a: Record<string, any>, sessionCaller?: string, signal?: AbortSignal, progress?: Ctx['progress']): Promise<{ out: unknown; isError: boolean }> {
   const r = await callToolRun(name, a, sessionCaller, signal, progress);
   return withArgumentsNotUsed(name, a, r);
 }
+/** The name a call was made by, for its messages: the agent's tool (and selector) when it came through callTool. */
+const SHOWN = Symbol('shown');
+const shownAs = (a: Record<string | symbol, unknown>, name: string): string => (typeof a[SHOWN] === 'string' ? a[SHOWN] as string : name);
 /** Every call passes here once (callTool): an argument the tool does not have was not used, and the answer says so (owner 2026-11-12: the agent
  *  that sent buckets, top, max_ids or histogram to a tool that no longer has them learns it from the answer, not from a silent difference). */
 function withArgumentsNotUsed(name: string, a: Record<string, any>, r: { out: unknown; isError: boolean }): { out: unknown; isError: boolean } {
-  const known = Object.keys(((TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
+  const known = Object.keys(((ENGINE_TOOLS.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
   if (!known.length || !r.out || typeof r.out !== 'object' || Array.isArray(r.out)) return r;
   // (owner_key is the key of the project's handle: callers that hold one send it with every call, and a tool that does not need it simply does not read it, so it is never reported)
   const unused = Object.keys(a).filter((k) => !known.includes(k) && k !== 'owner_key');
@@ -1333,7 +1366,7 @@ function savedDatesNotes(s: Session, project: unknown): string[] {
   // (the dates sentences send the agent to schedule, which calculates every project of the file: a loop in another project stops it, so that loop is said too)
   return [...loops, ...dates, ...(dates.length ? k.state.loops.filter((l) => !mine(l)).map((l) => loopStopsDates(l.projs, l.loops)) : [])];
 }
-async function callToolRun(name: string, a: Record<string, any>, sessionCaller?: string, signal?: AbortSignal, progress?: Ctx['progress']): Promise<{ out: unknown; isError: boolean }> {
+async function callToolRun(name: string, a: Record<string, any>, sessionCaller?: string, signal?: AbortSignal, progress?: Ctx['progress'], shown?: string): Promise<{ out: unknown; isError: boolean }> {
   ensureCwd(); // (a folder the server was started in may be gone: workers and child processes read it when they start)
   // one abort for the call: the request's cancellation (notifications/cancelled) and cancel_job once it is a job
   const abort = new AbortController();
@@ -1403,7 +1436,7 @@ async function callToolRun(name: string, a: Record<string, any>, sessionCaller?:
   });
   const asJob = a.async === true && name !== 'job_status';
   try {
-    if (asJob) { const job = startJob(name, handle, Promise.resolve().then(() => { ctx.job = job; busy.job = job; return work(); }).then((res) => jobResultWithArgumentsNotUsed(name, a, res)), abort); return { out: { job_id: job.id, status: 'running', notes: [stillWorking(job.id)] }, isError: false }; }
+    if (asJob) { const job = startJob(shown ?? name, handle, Promise.resolve().then(() => { ctx.job = job; busy.job = job; return work(); }).then((res) => jobResultWithArgumentsNotUsed(name, a, res)), abort); return { out: { job_id: job.id, status: 'running', notes: [stillWorking(job.id)] }, isError: false }; }
     const p = work();
     const timeout = Symbol('timeout');
     // (the timer is cleared once the call answers: left running, its promise held the race's result - the whole answer, a page of 500 rows - for the soft timeout, call after call)
@@ -1558,7 +1591,7 @@ export function toolResult(out: unknown, isError: boolean, tool?: string) {
     const forTool = via ?? tool;
     const saved = writeResultFile(forTool ?? 'result', text);
     // a hint naming only the arguments of this tool that make an answer smaller
-    const known = Object.keys(((TOOLS.find((t) => t.name === forTool)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
+    const known = Object.keys(((ENGINE_TOOLS.find((t) => t.name === forTool)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
     const asks = ['limit', 'offset', 'max_rows', 'project', 'period', 'from', 'to'].filter((k) => known.includes(k));
     const ask = asks.length && forTool ? `, or call ${forTool} again asking for less (its ${asks.join(', ')})` : '';
     // the platform's rule: cut by structure (every note, file name and count of the answer kept as they are, lists shortened with a
@@ -1610,10 +1643,16 @@ const forThisServer = (text: string): string => (config.requireOwnerKey ? text :
   .replace('(needs owner_key)', '(owner_key is not required by this server; one that is given must be the project\u2019s)')
   .replace('(for save, close and undoing others\' changes)', '(for undoing others\' changes; this server does not require it for save or close)')
   .replace('(for save, close and undoing others\' work)', '(for undoing others\' work; this server does not require it for save or close)'));
-export const instructions = (): string => forThisServer(INSTRUCTIONS);
+export const instructions = (): string => forThisServer(INSTRUCTIONS + RESULT_FILES_DOC);
+const inToolsets = (set: string) => { const sets = process.env.P6CLONE_TOOLSETS ? new Set(process.env.P6CLONE_TOOLSETS.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) : null; return !sets || sets.has(set); };
+/** Removed for the agent (item 29.4, owner 2026-11-29), kept for the desktop app's panels: their guidance is in the platform's skills. */
+const DESKTOP_ONLY = new Set(['tia', 'windows_analysis', 'crash_schedule', 'optimize_schedule', 'review']);
+/** Implementations an agent's tool runs inside another (activity_table's filters, read_table's list of tables). */
+const INSIDE = new Set(['find_activities', 'critical_path', 'list_tables']);
+const AGENT = buildAgentTools(ENGINE_TOOLS as ToolDef[], (n) => !DESKTOP_ONLY.has(n) && !INSIDE.has(n));
+const agentSet = (name: string) => SPECS.find((x) => x.name === name)?.set ?? toolsetOf(name);
 export const toolsList = () => {
-  const sets = process.env.P6CLONE_TOOLSETS ? new Set(process.env.P6CLONE_TOOLSETS.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) : null;
-  return TOOLS.filter((t) => !sets || sets.has(toolsetOf(t.name))).map((t) => ({ ...t, description: forThisServer(t.description) })).map((t) => (FILES[t.name] || WRITES_WHEN[t.name] ? { ...t, _meta: { ...(FILES[t.name] ? { 'whiq/files': FILES[t.name] } : {}), ...(WRITES_WHEN[t.name] ? { 'whiq/writes_when': WRITES_WHEN[t.name] } : {}) } } : t));
+  return AGENT.tools.filter((t) => inToolsets(agentSet(t.name))).map((t) => ({ ...t, description: forThisServer(t.description) })).map((t) => (FILES[t.name] || WRITES_WHEN[t.name] ? { ...t, _meta: { ...(FILES[t.name] ? { 'whiq/files': FILES[t.name] } : {}), ...(WRITES_WHEN[t.name] ? { 'whiq/writes_when': WRITES_WHEN[t.name] } : {}) } } : t));
 };
 
 // ---------------------------------------------------------------- start

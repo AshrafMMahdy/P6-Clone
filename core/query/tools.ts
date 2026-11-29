@@ -51,7 +51,6 @@ export const TOOLS: ToolDef[] = [
   { name: 'get_activity', description: 'Everything about an activity, or many at once (activity_ids: any number, every link and resource of each): dates (early, late, actual, baseline), durations, float, constraints, calendar, predecessors and successors (with type, lag, driving and relationship free float), baseline_links (given only when there are some: relationships between this activity and an activity of a BASELINE, which P6 keeps and nothing schedules or analyses with; delete one with edit delete_relationship, naming the baseline as pred_project or succ_project), resource assignments, activity codes, user defined fields (UDFs), notes; source_uid for an activity read from Microsoft Project.', parameters: { type: 'object', properties: { activity_id: { type: 'string', description: 'Activity ID, or "uid:<task UID>" for an activity read from Microsoft Project' }, activity_ids: { type: 'array', items: { type: 'string' }, description: 'many activities in one call (instead of activity_id): each with all its predecessors, successors and resources; unknown IDs are listed in not_found' } } } },
   { name: 'list_wbs', description: 'The WBS tree with activity counts, date ranges, each summary\'s original duration (working days, first start to last finish on the project\'s default calendar, as P6\'s WBS band) and total float (the least under it), and each element\'s wbs_id (edit operations take "wbs_id:<id>"). Optionally only below a WBS code, to a depth.', parameters: { type: 'object', properties: { under: { type: 'string', description: 'WBS code' }, depth: { type: 'number', description: 'Default 2 (the answer says the depth used); any depth the tree has' }, limit: { type: 'number', description: 'elements a page (default: every element)' }, offset: { type: 'number', description: 'rows to skip (paging: pass the next_offset of the previous answer)' } } } },
   { name: 'critical_path', description: 'Activities on the longest path / critical (lowest total float), in start order.', parameters: { type: 'object', properties: { limit: { type: 'number', description: 'Default: every activity. With a limit, that many a page' }, offset: { type: 'number', description: 'rows to skip (paging: pass the next_offset of the previous answer)' } } } },
-  { name: 'schedule_health', description: 'Schedule quality checks a planning reviewer uses: open ends (missing predecessors/successors), negative float, hard constraints, long durations, lags and leads, FS vs other relationship types, out-of-sequence progress, activities with dates before the data date. Gives counts and the first 25 activities of each; examples_total says how many there are, and the result file holds them all. Open activities are those with no actual finish that are not WBS summaries or level of effort. missing_predecessors / missing_successors: open activities with none. negative_float, high_float_over_44_days, remaining_duration_over_44_days: total float below 0, total float or remaining duration over 44 working days of the activity\u2019s calendar. hard_constraints: Start On, Finish On, Start On or Before, Finish On or Before, Mandatory Start and Mandatory Finish; any_constraints: any constraint. leads_negative_lag, positive_lags: relationships with a lag below or above 0; relationship_types counts every relationship by type. started_out_of_sequence: started activities with a finish-to-start predecessor not finished. not_started_but_dated_before_data_date: not started, early start before the data date. Each project is judged against its own data date.', parameters: { type: 'object', properties: {} } },
   { name: 'list_projects', description: 'Every project in the database (not only the open one): ID, name, status, start and finish, activity count, WBS top-level names, calendar. Use it to find past projects similar to the one being planned or asked about; then read one with the other lookups by passing its ID as "project".', parameters: { type: 'object', properties: { text: { type: 'string', description: 'only projects whose ID or name contains this' }, offset: { type: 'number', description: 'rows to skip (paging: pass the next_offset of the previous answer)' } } } },
   { name: 'trace_logic', description: 'Trace Logic (View > Show on Bottom > Trace Logic): an activity\'s (or, with activity_ids, each of many activities\') predecessors and successors several levels deep, with each link\'s type, lag, relationship free float and whether it is driving. Use it to explain why an activity is where it is.', parameters: { type: 'object', properties: { activity_id: { type: 'string' }, activity_ids: { type: 'array', items: { type: 'string' }, description: 'many activities in one call (instead of activity_id)' }, predecessors: { type: 'number', description: 'levels back (default 3; no cap)' }, successors: { type: 'number', description: 'levels forward (default 3; no cap)' }, driving_only: { type: 'boolean' }, max_per_level: { type: 'number', description: 'activities listed per level (default: every one)' } } } },
   { name: 'earned_value', description: 'Earned value as P6 calculates it (baseline budget, planned value at the data date, earned value from % complete, actual cost): project totals, each top-level WBS, and the activities with the worst cost and schedule performance (CPI/SPI). Money in the project currency.', parameters: { type: 'object', properties: {} } },
@@ -68,6 +67,8 @@ const pageOf = <T,>(list: T[], args: Record<string, any>) => {
 };
 for (const t of TOOLS) if (t.name !== 'list_projects') (t.parameters as { properties: Record<string, unknown> }).properties.project = { type: 'string', description: 'project ID to read instead of the open project(s), e.g. a past project from list_projects' };
 
+/** find_activities answers the matching TASK rows themselves, in its order (activity_table's filters: item 29.4). */
+export const ROWS = Symbol('rows');
 const d = (s?: string) => (s ? s.slice(0, 16) : '');
 const days = (h: string | number | undefined, hpd: number) => (h === '' || h == null ? null : Math.round((Number(h) / hpd) * 10) / 10);
 
@@ -158,7 +159,8 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       let list = tasks.filter((t) => t.task_type !== 'TT_WBS');
       if (args.text) { const q = String(args.text).toLowerCase(); list = list.filter((t) => t.task_code.toLowerCase().includes(q) || t.task_name.toLowerCase().includes(q)); }
       if (args.status) list = list.filter((t) => statusOf(t) === ({ not_started: 'TK_NotStart', in_progress: 'TK_Active', completed: 'TK_Complete' } as Record<string, string>)[args.status]);
-      if (args.critical != null) list = list.filter((t) => !t.act_end_date && isCritical(t, ctx) === !!args.critical);
+      // critical: on the longest path or critical, as P6's Critical column with the longest-path setting counts it (what critical_path gave)
+      if (args.critical != null) list = list.filter((t) => !t.act_end_date && (t.driving_path_flag === 'Y' || isCritical(t, ctx)) === !!args.critical);
       if (args.milestones_only) list = list.filter((t) => t.task_type === 'TT_Mile' || t.task_type === 'TT_FinMile');
       if (args.wbs) {
         const q = String(args.wbs).toLowerCase();
@@ -191,6 +193,7 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       const key: Record<string, (t: Row) => number | string> = { start: (t) => start(t), finish: (t) => finish(t), total_float: (t) => tf(t) ?? 1e9, duration: (t) => -Number(t.target_drtn_hr_cnt || 0) };
       const k = key[args.sort] ?? key.start;
       list.sort((a, b) => { const x = k(a), y = k(b); return x < y ? -1 : x > y ? 1 : 0; });
+      if (args[ROWS]) return { rows: list, longest_path_flags_present: tasks.some((t) => t.driving_path_flag === 'Y') };
       const pg = pageOf(list, args);
       return { total_matches: list.length, shown: pg.rows.length, offset: pg.offset, next_offset: pg.next_offset, activities: pg.rows.map(brief) };
     }
@@ -288,37 +291,6 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       const pg = pageOf(crit, args);
       const stale = [...dataDateGaps([...open].map((pid) => ctx.proj.get(pid)!).filter(Boolean), '', 'data_date', false), ...storedDatesState(db, [...open]).stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptMsp))]; // (a project with no data date and no planned start cannot be rescheduled: the saved dates are all there is)
       return { total: crit.length, longest_path_flags_present: tasks.some((t) => t.driving_path_flag === 'Y'), offset: pg.offset, next_offset: pg.next_offset, activities: pg.rows.map(brief), ...(stale.length ? { notes: stale } : {}) };
-    }
-    // AGREED LIMIT (owner, 2026-11-28): 44 working days and the shares of schedule_health below (DCMA 14-point); each check says its limit — why: item 26 rule 7, "Analysis thresholds - agreed as long as it is visible" — necessary because they are the DCMA 14-point values.
-    case 'schedule_health': {
-      const live = tasks.filter((t) => !t.act_end_date && t.task_type !== 'TT_WBS' && t.task_type !== 'TT_LOE');
-      const P = logicRelationships(db).filter((r) => open.has(r.proj_id));
-      const ex = (l: Row[]) => ({ count: l.length, examples: (args[WHOLE] === true || l.length <= LISTED ? l : l.slice(0, LISTED)).map((t) => `${t.task_code} ${t.task_name}`), ...(args[WHOLE] !== true && l.length > LISTED ? { examples_total: l.length } : {}) }); // (WHOLE: the export file's whole lists)
-      // each project is judged against its own data date (as the scheduler does)
-      const ddOf = (t: Row) => parseP6Date(ctx.proj.get(t.proj_id)?.last_recalc_date);
-      const noPred = live.filter((t) => !(ctx.predsOf.get(t.task_id)?.length));
-      const noSucc = live.filter((t) => !(ctx.succsOf.get(t.task_id)?.length));
-      const hard = live.filter((t) => constraintsOf(t).some((c) => DCMA_HARD.has(c)));
-      const anyCstr = live.filter((t) => t.cstr_type || t.cstr_type2);
-      const longDur = live.filter((t) => Number(t.remain_drtn_hr_cnt) / dh.task(t) > 44);
-      const neg = live.filter((t) => Number(t.total_float_hr_cnt) < 0);
-      const highTf = live.filter((t) => Number(t.total_float_hr_cnt) / dh.task(t) > 44);
-      const leads = P.filter((r) => Number(r.lag_hr_cnt) < 0), lags = P.filter((r) => Number(r.lag_hr_cnt) > 0);
-      const types = P.reduce<Record<string, number>>((a, r) => ((a[r.pred_type] = (a[r.pred_type] ?? 0) + 1), a), {});
-      const stale = live.filter((t) => { const dd = ddOf(t); return dd != null && !t.act_start_date && (parseP6Date(t.early_start_date) ?? Infinity) < dd; });
-      const healthProjs = [...open].map((id) => ctx.proj.get(id)).filter((p): p is Row => !!p), noDd = healthProjs.filter((p) => parseP6Date(p.last_recalc_date) == null), withDd = healthProjs.filter((p) => parseP6Date(p.last_recalc_date) != null);
-      const ddDiffer = new Set(withDd.map((p) => p.last_recalc_date)).size > 1;
-      const oos = live.filter((t) => t.act_start_date && (ctx.predsOf.get(t.task_id) ?? []).some((r) => { const p = ctx.taskById.get(r.pred_task_id); return r.pred_type === 'PR_FS' && p && !p.act_end_date; }));
-      return {
-        open_activities: live.length, relationships: P.length,
-        missing_predecessors: ex(noPred), missing_successors: ex(noSucc),
-        negative_float: ex(neg), high_float_over_44_days: ex(highTf),
-        hard_constraints: ex(hard), any_constraints: ex(anyCstr),
-        remaining_duration_over_44_days: ex(longDur),
-        leads_negative_lag: leads.length, positive_lags: lags.length, relationship_types: types,
-        started_out_of_sequence: ex(oos), not_started_but_dated_before_data_date: ex(stale),
-        ...(() => { const assumed = dataDateAssumedNotes(withDd); return noDd.length || ddDiffer || assumed.length ? { notes: [...assumed, ...dataDateGaps(noDd, 'activities dated before the data date', null), ...(ddDiffer ? [differentDataDates(withDd.map((p) => ({ proj: p.proj_short_name, date: p.last_recalc_date.slice(0, 10) })), 'each project\u2019s own date')] : [])] } : {}; })(),
-      };
     }
     case 'trace_logic': {
       const many = Array.isArray(args.activity_ids);
