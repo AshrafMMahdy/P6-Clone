@@ -124,6 +124,7 @@ export function AiSettingsDialog() {
                 <tr><td>API key</td><td>{!changing && p.hasKey
                   ? <span><input type="password" readOnly value="••••••••••••" style={{ width: 160 }} /> {p.keyHint} <button className="btn" onClick={() => setKeys({ ...keys, [p.id]: '' })}>Replace</button> <button className="btn" onClick={() => { setKeys({ ...keys, [p.id]: '' }); setProv(i, { hasKey: false }); }}>Remove</button></span>
                   : <input type="password" autoComplete="off" style={{ width: 420 }} value={keys[p.id] ?? ''} placeholder="Paste the key (leave empty for a local server)" onChange={(e) => setKeys({ ...keys, [p.id]: e.target.value })} />}</td></tr>
+                {p.kind === 'anthropic' && <tr><td>Workspace ID</td><td><input style={{ width: 420, ...mono }} value={p.workspaceId ?? ''} placeholder="only for a user-scoped key (sk-ant-usr-…)" onChange={(e) => setProv(i, { workspaceId: e.target.value })} /></td></tr>}
                 <tr><td>Extra parameters</td><td><textarea rows={1} style={{ width: 420, ...mono }} value={p.extraBody} placeholder='optional JSON, e.g. {"max_tokens": 8000}' onChange={(e) => setProv(i, { extraBody: e.target.value })} /></td></tr>
               </tbody></table>
               <button className="btn" disabled={used(p.id)} title={used(p.id) ? 'In use by a tier: point the tier elsewhere first' : 'Remove this provider'} onClick={() => set({ providers: m.providers.filter((_, j) => j !== i) })}>Remove provider</button>

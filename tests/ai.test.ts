@@ -98,3 +98,10 @@ test("Anthropic max_tokens is the model's own output limit (models.dev), never a
   __setModelsDevForTest(null);
   assert.equal((buildRequest(cfg, 'k', req) as any).body.max_tokens, ANTHROPIC_FALLBACK_OUTPUT); // not loaded yet
 });
+
+test('item 26.2.4: an Anthropic request names the workspace a user-scoped key bills, only when one is set', () => {
+  const a = buildRequest({ enabled: true, provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'm', workspaceId: 'wrkspc_abc' }, 'sk-ant-usr-k', req) as any;
+  assert.equal(a.headers['anthropic-workspace-id'], 'wrkspc_abc');
+  const b = buildRequest({ enabled: true, provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'm' }, 'k', req) as any;
+  assert.equal('anthropic-workspace-id' in b.headers, false);
+});

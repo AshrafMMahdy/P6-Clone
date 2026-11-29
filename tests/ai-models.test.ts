@@ -48,3 +48,21 @@ test('several providers, tiers and seats; keys by id survive a rename; refusals 
   assert.equal(after.providers.length, 2);
   assert.equal(s.agentModels().providers[1].key, 'sk-or-2222bbbb');
 });
+
+test('item 26.2.4: an Anthropic provider\'s workspace ID is kept (trimmed), reaches the agent\'s models and the request; another kind keeps none', () => {
+  const f = fresh(), s = new AiStore(f, box);
+  s.saveModels({
+    enabled: true, actions: true, encrypted: true, seats: {},
+    providers: [
+      { id: 'p1', name: 'Anthropic', kind: 'anthropic', baseUrl: '', extraBody: '', workspaceId: '  wrkspc_abc  ', hasKey: false, keyHint: '' },
+      { id: 'p2', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', extraBody: '', workspaceId: 'wrkspc_x', hasKey: false, keyHint: '' },
+    ],
+    tiers: [{ name: 'Strong', provider: 'p1', model: 'claude-opus-5-5' }, { name: 'Other', provider: 'p2', model: 'm' }],
+  }, { p1: 'sk-ant-usr-1111aaaa' });
+  assert.deepEqual(s.publicModels().providers.map((p) => p.workspaceId), ['wrkspc_abc', '']);
+  assert.deepEqual(s.agentModels().providers.map((p) => p.workspaceId), ['wrkspc_abc', undefined]);
+  assert.equal(s.tierRequest('Strong').cfg.workspaceId, 'wrkspc_abc', 'a tier\'s Test sends it too');
+  const cleared = s.publicModels(); cleared.providers[0].workspaceId = ' ';
+  s.saveModels(cleared);
+  assert.ok(!('workspaceId' in JSON.parse(readFileSync(f, 'utf8')).providers[0]), 'emptied: removed, no empty value kept');
+});

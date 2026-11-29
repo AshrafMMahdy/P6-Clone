@@ -71,3 +71,11 @@ test('router config: an unset Web search seat sits on the agent tier when its pr
   const stt = routerConfig({ providers: [{ name: 'p', type: 'anthropic', baseUrl: 'x', key: '' }, { name: 'w', type: 'openai-compat', baseUrl: 'https://api.openai.com/v1', key: '' }], tiers: [{ name: 'Main', provider: 'p', model: 'm' }, { name: 'Whisper', provider: 'w', model: 'whisper-1' }], seats: { stt: 'Whisper' } });
   assert.equal((stt.config.modules as { scheduler: Record<string, string> }).scheduler.stt, 'Whisper');
 });
+
+test('item 26.2.4: an Anthropic provider\'s workspace ID goes in the router config as the router\'s own workspaceId', () => {
+  const { config } = routerConfig({
+    providers: [{ name: 'claude', type: 'anthropic', baseUrl: 'https://api.anthropic.com', key: 'k', workspaceId: 'wrkspc_abc' }],
+    tiers: [{ name: 'Strong', provider: 'claude', model: 'm' }],
+  });
+  assert.equal((config.providers as Record<string, { workspaceId?: string }>).claude.workspaceId, 'wrkspc_abc');
+});

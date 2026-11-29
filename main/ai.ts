@@ -11,6 +11,7 @@ export interface AiConfig {
   enabled: boolean; provider: ProviderKind; baseUrl: string; model: string;
   /** let the assistant operate the app (visibly, undoable) */ actions?: boolean;
   /** JSON object merged into every request (max_tokens, ...; for Anthropic never temperature / top_p / top_k) */ extraBody?: string;
+  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills, sent as anthropic-workspace-id (item 26.2.4) */ workspaceId?: string;
 }
 /** What the window may see: everything but the key. */
 export interface AiPublicConfig extends AiConfig { hasKey: boolean; keyHint: string; encrypted: boolean }
@@ -27,10 +28,11 @@ export const DEFAULTS: AiConfig = { enabled: false, provider: 'anthropic', baseU
 // own key (encrypted with the OS, under a stable id, so a rename keeps it); an ordered list of tiers, strongest first (the
 // agent's ladder for handovers and Researchers); seats pointing at tiers (an unset chat seat sits on the agent's tier).
 export type ModelKind = 'anthropic' | 'openai' | 'gemini';
-export interface PublicProvider { id: string; name: string; kind: ModelKind; baseUrl: string; extraBody: string; hasKey: boolean; keyHint: string; /** a saved key that cannot be decrypted here, in words */ problem?: string }
+export interface PublicProvider { id: string; name: string; kind: ModelKind; baseUrl: string; extraBody: string; hasKey: boolean; keyHint: string; /** a saved key that cannot be decrypted here, in words */ problem?: string;
+  /** Anthropic: the workspace a user-scoped key (sk-ant-usr-…) bills (item 26.2.4; the platform's AI Providers page has the same field) */ workspaceId?: string }
 export interface TierDef { name: string; provider: string; model: string; /** JSON object of request parameters (optional) */ params?: string }
 export interface PublicModels { enabled: boolean; actions: boolean; providers: PublicProvider[]; tiers: TierDef[]; seats: Record<string, string>; encrypted: boolean }
-interface StoredProvider { id: string; name: string; kind: ModelKind; baseUrl: string; key?: string; keyEnc?: boolean; keyHint?: string; extraBody?: string }
+interface StoredProvider { id: string; name: string; kind: ModelKind; baseUrl: string; key?: string; keyEnc?: boolean; keyHint?: string; extraBody?: string; workspaceId?: string }
 interface Stored { enabled: boolean; actions?: boolean; providers: StoredProvider[]; tiers: TierDef[]; seats: Record<string, string> }
 /** The platform's seats (whiq-config.ts): a seat of another name in a saved file is not one (item 26.2.2: Researcher and Handover were the app's own). */
 const SEATS = new Set<string>([...CHAT_SEATS, ...SERVICE_SEATS]);
@@ -46,7 +48,7 @@ export class AiStore {
     // an unreadable file is refused, never read as empty: a save would otherwise overwrite it and every provider, key and tier would be gone (item 26, rule 1)
     if (existsSync(this.file)) { try { raw = JSON.parse(readFileSync(this.file, 'utf8')); } catch (e) { throw new Error(`The AI settings in ${this.file} cannot be read (${(e as Error).message}). The file was left as it is: correct it or move it away, then open Edit > AI Assistant Settings again.`); } }
     // (a provider's extra headers of earlier versions are not read: the platform's router takes none, item 26.2.2)
-    return { enabled: !!raw.enabled, actions: raw.actions, providers: (raw.providers ?? []).map(({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody }) => ({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody })), tiers: raw.tiers ?? [], seats: knownSeats(raw.seats) };
+    return { enabled: !!raw.enabled, actions: raw.actions, providers: (raw.providers ?? []).map(({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody, workspaceId }) => ({ id, name, kind, baseUrl, key, keyEnc, keyHint, extraBody, workspaceId })), tiers: raw.tiers ?? [], seats: knownSeats(raw.seats) };
   }
   private write(s: Stored): void { writeFileSync(this.file, JSON.stringify({ enabled: s.enabled, actions: s.actions, providers: s.providers, tiers: s.tiers, seats: s.seats }, null, 1)); }
   /** A saved secret in clear; one that cannot be decrypted here (another computer or Windows user, a changed profile) is refused in words, never read as empty. */
@@ -69,7 +71,7 @@ export class AiStore {
     const s = this.read();
     return {
       enabled: s.enabled, actions: s.actions !== false, tiers: s.tiers, seats: s.seats, encrypted: this.box.available(),
-      providers: s.providers.map((p) => ({ id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, ...(this.problem(p) ? { problem: this.problem(p) } : {}), extraBody: p.extraBody ?? '', hasKey: !!p.key, keyHint: p.keyHint ?? '' })),
+      providers: s.providers.map((p) => ({ id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, ...(this.problem(p) ? { problem: this.problem(p) } : {}), extraBody: p.extraBody ?? '', workspaceId: p.workspaceId ?? '', hasKey: !!p.key, keyHint: p.keyHint ?? '' })),
     };
   }
   /** Saves the whole setup. keys: per provider id, a new key ('' removes it; left out keeps the saved one). Refused, nothing
@@ -97,7 +99,8 @@ export class AiStore {
     const before = new Map(s.providers.map((p) => [p.id, p]));
     const providers: StoredProvider[] = m.providers.map((p) => {
       const old = before.get(p.id);
-      const sp: StoredProvider = { id: p.id, name: p.name.trim(), kind: p.kind, baseUrl: p.baseUrl.trim(), extraBody: p.extraBody.trim() || undefined, key: old?.key, keyEnc: old?.keyEnc, keyHint: old?.keyHint };
+      const sp: StoredProvider = { id: p.id, name: p.name.trim(), kind: p.kind, baseUrl: p.baseUrl.trim(), extraBody: p.extraBody.trim() || undefined, key: old?.key, keyEnc: old?.keyEnc, keyHint: old?.keyHint,
+        workspaceId: p.kind === 'anthropic' ? p.workspaceId?.trim() || undefined : undefined };
       const k = keys[p.id];
       if (k !== undefined) {
         if (!k.trim()) { delete sp.key; delete sp.keyHint; delete sp.keyEnc; }
@@ -114,12 +117,12 @@ export class AiStore {
   }
   /** The embedded agent's models (main/whiq-config.ts): every provider with its key, the tiers in order
    *  (each with its provider's extra parameters under its own), the seats. */
-  agentModels(): { providers: { name: string; type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string; key: string }[]; tiers: { name: string; provider: string; model: string; params?: Record<string, unknown> }[]; seats: Record<string, string> } {
+  agentModels(): { providers: { name: string; type: 'anthropic' | 'openai-compat' | 'gemini'; baseUrl: string; key: string; workspaceId?: string }[]; tiers: { name: string; provider: string; model: string; params?: Record<string, unknown> }[]; seats: Record<string, string> } {
     const s = this.read();
     if (!s.tiers.length) throw new Error('Set a provider and a model in AI Assistant Settings first.');
     const body = new Map(s.providers.map((p) => [p.id, parseExtraBody(p.extraBody, p.kind === 'anthropic' ? 'anthropic' : 'openai')]));
     return {
-      providers: s.providers.map((p) => ({ name: p.id, type: p.kind === 'anthropic' ? 'anthropic' as const : p.kind === 'gemini' ? 'gemini' as const : 'openai-compat' as const, baseUrl: p.baseUrl || KIND_BASE[p.kind], key: this.secret(p, p.key) })),
+      providers: s.providers.map((p) => ({ name: p.id, type: p.kind === 'anthropic' ? 'anthropic' as const : p.kind === 'gemini' ? 'gemini' as const : 'openai-compat' as const, baseUrl: p.baseUrl || KIND_BASE[p.kind], key: this.secret(p, p.key), ...(p.kind === 'anthropic' && p.workspaceId ? { workspaceId: p.workspaceId } : {}) })),
       tiers: s.tiers.map((t) => {
         const params = { ...body.get(t.provider), ...(t.params ? JSON.parse(t.params) as Record<string, unknown> : {}) };
         return { name: t.name, provider: t.provider, model: t.model, ...(Object.keys(params).length ? { params } : {}) };
@@ -133,7 +136,7 @@ export class AiStore {
     const s = this.read(), { tier, p } = this.agent(s);
     return {
       enabled: s.enabled, provider: !p || p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p?.baseUrl ?? DEFAULTS.baseUrl, model: tier?.model ?? '', actions: s.actions !== false,
-      extraBody: p?.extraBody ?? '', hasKey: !!p?.key, keyHint: p?.keyHint ?? '', encrypted: p?.keyEnc !== false,
+      extraBody: p?.extraBody ?? '', workspaceId: p?.workspaceId ?? '', hasKey: !!p?.key, keyHint: p?.keyHint ?? '', encrypted: p?.keyEnc !== false,
     };
   }
   /** One provider and one model (the simple setup): the main agent's provider and tier are set, the others kept.
@@ -141,7 +144,7 @@ export class AiStore {
   save(c: AiConfig, apiKey?: string): AiPublicConfig {
     const m = this.publicModels(), { tier, p } = this.agent(this.read());
     const id = p?.id ?? 'main';
-    const prov: PublicProvider = { id, name: p?.name ?? 'main', kind: c.provider === 'openai' ? 'openai' : 'anthropic', baseUrl: String(c.baseUrl || '').trim(), extraBody: String(c.extraBody ?? ''), hasKey: false, keyHint: '' };
+    const prov: PublicProvider = { id, name: p?.name ?? 'main', kind: c.provider === 'openai' ? 'openai' : 'anthropic', baseUrl: String(c.baseUrl || '').trim(), extraBody: String(c.extraBody ?? ''), workspaceId: String(c.workspaceId ?? ''), hasKey: false, keyHint: '' };
     const providers = m.providers.some((x) => x.id === id) ? m.providers.map((x) => (x.id === id ? prov : x)) : [prov, ...m.providers];
     const model = String(c.model || '').trim(), tname = tier?.name ?? 'Main';
     const tiers = !model ? m.tiers.filter((t) => t.name !== tname)
@@ -159,9 +162,9 @@ export class AiStore {
     const p = s.providers.find((x) => x.id === t.provider);
     if (!p) throw new Error(`Tier "${name}" names no provider.`);
     if (p.kind === 'gemini') throw new Error('A Gemini tier is tested by the agent itself: ask it something.');
-    return { cfg: { enabled: true, provider: p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p.baseUrl || KIND_BASE[p.kind], model: t.model, extraBody: p.extraBody }, key: this.secret(p, p.key) };
+    return { cfg: { enabled: true, provider: p.kind === 'anthropic' ? 'anthropic' : 'openai', baseUrl: p.baseUrl || KIND_BASE[p.kind], model: t.model, extraBody: p.extraBody, workspaceId: p.workspaceId }, key: this.secret(p, p.key) };
   }
-  config(): AiConfig { const c = this.publicConfig(); return { enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, extraBody: c.extraBody }; }
+  config(): AiConfig { const c = this.publicConfig(); return { enabled: c.enabled, provider: c.provider, baseUrl: c.baseUrl, model: c.model, extraBody: c.extraBody, workspaceId: c.workspaceId }; }
 }
 
 /** The Claude API version the assistant names. 2026-10-21 removed temperature / top_p / top_k (a 400 on every model). */
@@ -201,7 +204,8 @@ function baseRequest(cfg: AiConfig, key: string, req: ChatRequest): { url: strin
     const base = trimSlash(cfg.baseUrl || 'https://api.anthropic.com');
     return {
       url: `${base}${/\/v1$/.test(base) ? '' : '/v1'}/messages`,
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': ANTHROPIC_API_VERSION },
+      // (a user-scoped key, sk-ant-usr-…, names the workspace it bills; as the platform's router: 06 LLM Router/anthropicRequest.mjs)
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': ANTHROPIC_API_VERSION, ...(cfg.workspaceId ? { 'anthropic-workspace-id': cfg.workspaceId } : {}) },
       body: { model: cfg.model, max_tokens: anthropicMaxTokens(cfg.model), system: req.system, messages: req.messages },
     };
   }

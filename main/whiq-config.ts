@@ -9,7 +9,7 @@
 // search by itself (providerCanSearch).
 import { providerCanSearch } from './ai-extras.ts';
 export type ProviderType = 'anthropic' | 'openai-compat' | 'gemini';
-export interface AgentProvider { name: string; type: ProviderType; baseUrl: string; key: string }
+export interface AgentProvider { name: string; type: ProviderType; baseUrl: string; key: string; /** Anthropic: the workspace a user-scoped key bills (the router's own field) */ workspaceId?: string }
 export interface Tier { name: string; provider: string; model: string; params?: Record<string, unknown>; description?: string }
 /** Seats that hold a chat model (platform router roles): the agent, its sub-agents' seats and helpers. */
 export const CHAT_SEATS = ['agent', 'skeptic', 'senior_guidance', 'fast_retrieve', 'vision_ocr', 'ocr_locator', 'autopilot', 'extract', 'decide'] as const;
@@ -35,7 +35,7 @@ export function routerConfig(m: AgentModels): { config: Record<string, unknown>;
   // (no prototype: a tier or provider named "constructor" is a name like any other)
   const providers: Record<string, unknown> = Object.create(null);
   m.providers.forEach((p, i) => {
-    providers[p.name] = { type: p.type, baseUrl: p.baseUrl, apiKeyEnv: envOf(i) };
+    providers[p.name] = { type: p.type, baseUrl: p.baseUrl, apiKeyEnv: envOf(i), ...(p.workspaceId ? { workspaceId: p.workspaceId } : {}) };
     if (p.key) env[envOf(i)] = p.key;
   });
   const tiers: Record<string, unknown> = Object.create(null);
