@@ -131,7 +131,9 @@ test('usage, evaluate, compare, report and server_status route to the implementa
   // overwrite (the platform sets it on every save) applies to the project-file save; a spreadsheet replaces its file and says nothing of it
   const xl = await agent('save', { handle: h, format: 'xlsx', path: join(writeRoot, 'ow.xlsx'), overwrite: true });
   assert.equal(xl.err, false, JSON.stringify(xl.d).slice(0, 300));
-  assert.ok(!(xl.d.notes ?? []).some((n: string) => /overwrite/.test(n)), JSON.stringify(xl.d.notes));
+  assert.ok(!(xl.d.notes ?? []).some((n: string) => /overwrite|format|was not used/.test(n)), JSON.stringify(xl.d.notes));
+  const pdf = await agent('save', { handle: h, format: 'pdf', path: join(writeRoot, 'ow.pdf') });
+  assert.ok(!(pdf.d.notes ?? []).some((n: string) => /was not used/.test(n)), `format picks the part, never a note: ${JSON.stringify(pdf.d.notes)}`);
   const st = await agent('server_status', {});
   assert.ok(st.d.open.find((o: { handle: string }) => o.handle === h).projects.length >= 1, 'server_status names each handle\'s projects, as list_open did');
 });

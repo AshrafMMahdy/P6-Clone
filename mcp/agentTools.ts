@@ -19,6 +19,8 @@ interface Spec {
   parts: Part[];
   /** a custom choice of part (no selector): the part's impl */
   pick?: (a: Record<string, any>) => string;
+  /** the arguments pick reads that are no part's own (save's format: the project-file save takes it, the spreadsheet or PDF does not) */
+  pickKeys?: string[];
   /** extra calls whose answers are added under their key (project_summary's projects, wbs, dictionaries; get_activity's trace) */
   sections?: Section[];
   extra?: Props;
@@ -95,7 +97,7 @@ export const SPECS: Spec[] = [
       { impl: 'import_4d', value: '4d', label: 'the 4D work of another tool (IFC 4D, Navisworks search sets or TimeLiner, SYNCHRO)' },
     ] },
   { name: 'save', set: 'core', lead: 'Write the project to a file: P6 and Microsoft Project formats, a spreadsheet, a printed PDF, an LOB plan or a 4D package.',
-    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[String(a.format ?? '')] ?? 'save',
+    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[String(a.format ?? '')] ?? 'save', pickKeys: ['format'],
     parts: [
       { impl: 'save', label: 'format xer, xml, mspdi or mpx (the project file)' },
       { impl: 'export_excel', label: "format xlsx: P6's File > Export > Spreadsheet" },
@@ -201,7 +203,7 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     const ok = allowed(engine, part);
     const args: Record<string, any> = { ...(part.fixed ?? {}) };
     const unused: string[] = [];
-    const own = new Set([...(s.selector ? [s.selector.key] : []), ...Object.keys(s.extra ?? {}), ...(s.sections ?? []).map((x) => x.key), 'handle', 'caller', 'async', 'owner_key']);
+    const own = new Set([...(s.selector ? [s.selector.key] : []), ...(s.pickKeys ?? []), ...Object.keys(s.extra ?? {}), ...(s.sections ?? []).map((x) => x.key), 'handle', 'caller', 'async', 'owner_key']);
     for (const [k, v] of Object.entries(a)) {
       if (ok.has(k)) args[ok.get(k)!] = v;
       else if (['handle', 'caller', 'async', 'owner_key'].includes(k)) args[k] = v;
