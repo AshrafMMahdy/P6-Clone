@@ -17,6 +17,8 @@ test('the window offers ui, edit and report on screen; the bespoke tools are gon
   assert.match(ui.description, /Edit > Undo and Edit > Redo/);
   assert.match(ui.description, /File > Page Setup\.\.\. \(paper, margins, text size, what is printed, the printed columns, Gantt options, timescale, header and footer\)/);
   assert.match(ui.description, /row is the text of the row it is in/);
+  // the page count the print-options tool answered: where it is now (owner 2026-11-30)
+  assert.match(ui.description, /Page Setup does not show how many pages the printout has: the user sees it in Print Preview; to know it yourself, read the PDF once the user has saved it/);
   assert.ok((tool('edit').parameters as any).properties.operations.items.properties.op.enum.includes('create_report'));
   assert.match(tool('edit').description, /create_report, sent alone/);
   assert.deepEqual((tool('report').parameters as any).properties.action.enum, ['list', 'run']);

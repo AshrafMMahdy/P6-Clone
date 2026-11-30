@@ -41,7 +41,10 @@ export function liveTools(): ToolDef[] {
       + 'click — click a visible button, tab, label or list row by its text or tooltip (target: dialog buttons such as "OK", toolbar buttons such as "Zoom In", the windows on the left such as "Activities", detail tabs such as "Relationships", a row of a list such as a column in View > Columns, a table row by any of its cells); where several share a name, as each column\u2019s "Show" and "Hide" in File > Page Setup > Columns, row is the text of the row it is in (such as "Total Float"); '
       + 'type — type text into a field of the open dialog, found by its label (field, such as "Current Data Date"; text: a checkbox or an option takes true or false, a dropdown one of its options); '
       + 'select — select an activity in the Activities window by its Activity ID (activity_id) and scroll it into view. '
-      + 'Each answer gives the screen after it. Undo and redo are Edit > Undo and Edit > Redo. Printing is set in File > Page Setup... (paper, margins, text size, what is printed, the printed columns, Gantt options, timescale, header and footer), then File > Print Preview, File > Print... or File > Save as PDF..., which the user completes.'
+      // (item 29.5, owner 2026-11-30: Page Setup shows no page count, as P6's does not; the print-options tool that answered it is gone, and
+      // a live count costs 0.2-0.6 s a change on 11-16k activities — so the agent is told where the count is instead)
+      + 'Each answer gives the screen after it. Undo and redo are Edit > Undo and Edit > Redo. Printing is set in File > Page Setup... (paper, margins, text size, what is printed, the printed columns, Gantt options, timescale, header and footer), then File > Print Preview, File > Print... or File > Save as PDF..., which the user completes. '
+      + 'Page Setup does not show how many pages the printout has: the user sees it in Print Preview; to know it yourself, read the PDF once the user has saved it (File > Save as PDF...) into a folder you can read.'
       + (menus.length ? ` The menu commands: ${menus.join('; ')}.` : ''),
       parameters: { type: 'object', properties: {
         action: { type: 'string', enum: Object.keys(UI_ACTIONS), description: 'screen (the default), menu, click, type or select' },
