@@ -62,14 +62,18 @@ export class WorkCalendar {
     if (minutes < 0) return this.subWork(t, -minutes);
     if (minutes === 0) return t;
     let cur = this.nextWorkStart(t);
-    let left = minutes;
-    // the whole days after cur's day that the work fills are taken from the running total (item 29.7): the walk below starts on the day it ends in
-    const day0 = Math.floor(cur / MIN_PER_DAY), rest = this.workIn(day0, cur, (day0 + 1) * MIN_PER_DAY);
-    if (left > rest) {
+    let left = minutes, n = 0;
+    // the whole days after cur's day that the work fills are jumped with the running totals (item 29.7); the walk below goes on from the
+    // day it ends in, with the periods jumped counted against its limit, exactly as if it had walked them (see jump)
+    const day0 = Math.floor(cur / MIN_PER_DAY), m0 = cur - day0 * MIN_PER_DAY, rest = this.workIn(day0, cur, (day0 + 1) * MIN_PER_DAY);
+    if (left > rest && this.simple()) {
       const d = this.dayReaching(day0 + 1, left - rest, 1);
-      if (d != null && d > day0 + 1) { left -= rest + this.daysWork(day0 + 1, d); cur = this.nextWorkStart(d * MIN_PER_DAY); }
+      if (d != null && d > day0 + 1 && this.noLongGap(day0, d)) {
+        n = this.shiftsOn(day0).filter((x) => x.end > m0).length + this.periods(day0 + 1, d);
+        left -= rest + this.daysWork(day0 + 1, d); cur = this.nextWorkStart(d * MIN_PER_DAY);
+      }
     }
-    for (let n = 0; n < HORIZON_DAYS * 4; n++) {
+    for (; n < HORIZON_DAYS * 4; n++) {
       const day = Math.floor(cur / MIN_PER_DAY), m = cur - day * MIN_PER_DAY;
       const sh = this.shiftsOn(day).find((x) => m >= x.start && m < x.end)!;
       const avail = sh.end - m;
@@ -85,16 +89,19 @@ export class WorkCalendar {
     if (minutes < 0) return this.addWork(t, -minutes);
     if (minutes === 0) return t;
     let cur = this.prevWorkEnd(t);
-    let left = minutes;
-    // the whole days before cur's day that the work fills, from the running total (item 29.7); the walk below starts on the day it ends in
+    let left = minutes, n = 0;
+    // the whole days before cur's day that the work fills, jumped with the running totals (item 29.7), the periods counted as walked (see jump)
     let dayC = Math.floor(cur / MIN_PER_DAY);
     if (cur - dayC * MIN_PER_DAY === 0) dayC--;
-    const before = this.workIn(dayC, dayC * MIN_PER_DAY, cur);
-    if (left > before) {
+    const mC = cur - dayC * MIN_PER_DAY, before = this.workIn(dayC, dayC * MIN_PER_DAY, cur);
+    if (left > before && this.simple()) {
       const d = this.dayReaching(dayC - 1, left - before, -1);
-      if (d != null && d < dayC - 1) { left -= before + this.daysWork(d + 1, dayC); cur = this.prevWorkEnd((d + 1) * MIN_PER_DAY); }
+      if (d != null && d < dayC - 1 && this.noLongGap(d, dayC)) {
+        n = this.shiftsOn(dayC).filter((x) => x.start < mC).length + this.periods(d + 1, dayC);
+        left -= before + this.daysWork(d + 1, dayC); cur = this.prevWorkEnd((d + 1) * MIN_PER_DAY);
+      }
     }
-    for (let n = 0; n < HORIZON_DAYS * 4; n++) {
+    for (; n < HORIZON_DAYS * 4; n++) {
       let day = Math.floor(cur / MIN_PER_DAY), m = cur - day * MIN_PER_DAY;
       if (m === 0) { day--; m = MIN_PER_DAY; }
       const sh = this.shiftsOn(day).find((x) => m > x.start && m <= x.end)!;
@@ -107,15 +114,18 @@ export class WorkCalendar {
   }
 
   /** Work minutes in [a, b); negative when b < a. The whole days between a's day and b's are read from a running total (item 29.7: the
-   *  float of a leveled schedule spans years, and counting it day by day was most of a leveling's time); the same minutes, exactly. */
+   *  float of a leveled schedule spans years, and counting it day by day was most of a leveling's time); the same minutes, exactly (a
+   *  calendar with a period past midnight is counted day by day, as before; a time that is not a number counts nothing, as before). */
   workBetween(a: number, b: number): number {
+    if (Number.isNaN(a) || Number.isNaN(b)) return 0;
     if (b < a) return -this.workBetween(b, a);
     const first = Math.floor(a / MIN_PER_DAY), last = Math.floor(b / MIN_PER_DAY);
     if (first === last) return this.workIn(first, a, b);
+    if (!this.simple()) { let total = 0; for (let day = first; day <= last; day++) total += this.workIn(day, a, b); return total; }
     return this.workIn(first, a, (first + 1) * MIN_PER_DAY) + this.daysWork(first + 1, last) + this.workIn(last, last * MIN_PER_DAY, b);
   }
 
-  /** Work minutes of one day inside [a, b). */
+  /** Work minutes of one day's periods inside [a, b). */
   private workIn(day: number, a: number, b: number): number {
     const d0 = day * MIN_PER_DAY;
     let total = 0;
@@ -126,14 +136,58 @@ export class WorkCalendar {
     return total;
   }
 
-  // the running total of work minutes by day: total[i] = the work in days [from, from + i); made for the days asked, and remade over twice
-  // the span when a day outside it is asked (so a calculation that reaches further each time remakes it a few times, not once per day)
-  private totalFrom = 0;
-  private total: Float64Array | null = null;
+  // Every period inside its own day (none past midnight): only then are whole days summed and jumped; otherwise everything is walked as before.
+  private plain: boolean | null = null;
+  private simple(): boolean {
+    if (this.plain == null) { const ok = (ss: Shift[]) => ss.every((x) => x.start >= 0 && x.end <= MIN_PER_DAY && x.start < x.end); this.plain = this.def.week.every(ok) && [...this.def.exceptions.values()].every(ok); }
+    return this.plain;
+  }
+
+  // The running totals by day over the days asked: work[i] = the work minutes in days [from, from + i), count[i] = their periods; remade over
+  // twice the span when a day outside it is asked (a calculation that reaches further each time remakes it a few times, not once per day).
+  // gaps: the runs of days with no work in it that are as long as the 20-year horizon less a day, or that reach its edges (their length
+  // unknown): a walk across one would stop at the horizon, so no jump crosses one (noLongGap) and the walk meets it exactly as before.
+  private from = 0;
+  private work: Float64Array | null = null;
+  private count: Float64Array | null = null;
+  private gaps: [number, number][] = [];
+  private cover(d0: number, d1: number): void {
+    const t = this.work, end = this.from + (t ? t.length - 1 : 0);
+    if (t && d0 >= this.from && d1 <= end) return;
+    const span = t ? end - this.from : 0, lo = Math.min(d0, t ? this.from - span : d0), hi = Math.max(d1, t ? end + span : d1);
+    const work = new Float64Array(hi - lo + 1), count = new Float64Array(hi - lo + 1), gaps: [number, number][] = [];
+    let run = -1;
+    for (let i = 1; i < work.length; i++) {
+      const ss = this.shiftsOn(lo + i - 1);
+      let w = 0; for (const x of ss) w += x.end - x.start;
+      work[i] = work[i - 1] + w; count[i] = count[i - 1] + ss.length;
+      if (w === 0) { if (run < 0) run = lo + i - 1; } else if (run >= 0) { if (run === lo || lo + i - 1 - run >= HORIZON_DAYS - 1) gaps.push([run, lo + i - 2]); run = -1; }
+    }
+    if (run >= 0) gaps.push([run, hi - 1]);
+    this.work = work; this.count = count; this.from = lo; this.gaps = gaps;
+  }
+  /** Work minutes in the whole days [d0, d1). */
+  private daysWork(d0: number, d1: number): number {
+    if (d1 <= d0) return 0;
+    this.cover(d0, d1);
+    return this.work![d1 - this.from] - this.work![d0 - this.from];
+  }
+  /** The work periods in the whole days [d0, d1). */
+  private periods(d0: number, d1: number): number {
+    if (d1 <= d0) return 0;
+    this.cover(d0, d1);
+    return this.count![d1 - this.from] - this.count![d0 - this.from];
+  }
+  /** No run of days without work as long as the horizon lies in the days [d0, d1] (a jump across them would pass where the walk stops). */
+  private noLongGap(d0: number, d1: number): boolean {
+    this.cover(d0, d1 + 1);
+    return !this.gaps.some(([s, e]) => s <= d1 && e >= d0);
+  }
+
   /** Going from day `from` one way (+1 later, -1 earlier), the day on which `minutes` of work are used up: its whole days before it hold less
-   *  than `minutes`, with it at least `minutes`. Null when the calendar has no such day within the 20-year horizon (the walk then says so). */
+   *  than `minutes`, with it at least `minutes`. Null when no such day is within the walk's own reach (the walk then goes on as before). */
   private dayReaching(from: number, minutes: number, way: 1 | -1): number | null {
-    let span = 64; // (where the search starts: it doubles until the work is reached; any start gives the same day)
+    let span = 64; // (where the search starts: it doubles until the work is reached, or the walk's reach; then the walk decides, as before)
     for (;;) {
       const far = from + way * span;
       if (Math.abs(far - from) > HORIZON_DAYS * 4) return null;
@@ -146,19 +200,6 @@ export class WorkCalendar {
       }
       span *= 2;
     }
-  }
-
-  /** Work minutes in the whole days [d0, d1). */
-  private daysWork(d0: number, d1: number): number {
-    if (d1 <= d0) return 0;
-    const t = this.total, end = this.totalFrom + (t ? t.length - 1 : 0);
-    if (!t || d0 < this.totalFrom || d1 > end) {
-      const span = t ? end - this.totalFrom : 0, lo = Math.min(d0, t ? this.totalFrom - span : d0), hi = Math.max(d1, t ? end + span : d1);
-      const made = new Float64Array(hi - lo + 1);
-      for (let i = 1; i < made.length; i++) { let w = 0; for (const x of this.shiftsOn(lo + i - 1)) w += x.end - x.start; made[i] = made[i - 1] + w; }
-      this.total = made; this.totalFrom = lo;
-    }
-    return this.total![d1 - this.totalFrom] - this.total![d0 - this.totalFrom];
   }
 
   /** Work hours on a typical day (max over the week), used for day conversions. */

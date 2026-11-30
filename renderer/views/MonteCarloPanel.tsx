@@ -74,6 +74,7 @@ export function MonteCarloPanel() {
             <div key={k} data-p={k} data-iso={formatP6Date(res.percentiles[k])} style={card}>
               <div className="muted" style={{ fontSize: 11 }}>{k}</div>
               <div style={{ fontSize: 16, fontWeight: 600 }}>{fmtDate(res.percentiles[k], ui.prefs)}</div>
+              {res.percentileBands && Number.isFinite(res.percentileBands[k][0]) && <div className="muted" style={{ fontSize: 11 }} title="The 95% band of this date from the run's finishes: more iterations narrow it">{fmtDate(res.percentileBands[k][0], ui.prefs)} – {fmtDate(res.percentileBands[k][1], ui.prefs)}</div>}
             </div>
           ))}
           <div style={card}><div className="muted" style={{ fontSize: 11 }}>Chance of meeting the deterministic finish</div><div style={{ fontSize: 16, fontWeight: 600 }}>{probabilityText(res)}</div></div>

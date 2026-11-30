@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { leveledIterations, LEVELED_ITERATIONS, percentile, percentileBand } from '../core/risk/montecarlo.ts';
+import { leveledIterations, LEVELED_ITERATIONS, percentile, percentileBand, testHooks } from '../core/risk/montecarlo.ts';
 import { parseP6Date } from '../core/dates.ts';
 import { monteCarloCounts } from '../mcp/workset.ts';
 import { setRoots } from '../mcp/runtime.ts';
@@ -98,4 +98,20 @@ test('the description tells the agent the time a levelled iteration takes by siz
   assert.match(d, /up to 1,000 — 2,000 iterations; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300/);
   assert.match(d, /say what it would cost \(10,000 at 11k activities is about five hours\)/);
   assert.match(d, /at most the CPU count less one at a time \(at least one\)/);
+});
+
+test('levelled iterations do not change each other: a run stopped and resumed equals one run straight through (an assignment with no rate, whose dates a levelling writes and the scheduler reads)', async () => {
+  const p = await project(true);
+  // an inspector on B2 with no units: the scheduler reads its assignment's dates, which the levelling writes
+  assert.equal((await call('edit', { handle: p.handle, owner_key: p.owner_key, operations: [{ op: 'add_resource', id: 'insp', name: 'Inspector' }, { op: 'assign_resource', activity: 'B2', resource: 'insp', units_per_day: 0 }] })).err, false);
+  await call('schedule', { handle: p.handle, owner_key: p.owner_key });
+  const args = { handle: p.handle, iterations: 60, seed: 11, level: true, ...est };
+  const whole = (await call('monte_carlo', args)).d;
+  testHooks.failAt = 30;
+  let part: any;
+  try { part = (await call('monte_carlo', args)).d; } finally { testHooks.failAt = null; }
+  assert.equal(part.partial, true);
+  const resumed = (await call('monte_carlo', { ...args, resume: part.resume })).d;
+  assert.deepEqual(resumed.finish, whole.finish);
+  assert.deepEqual(resumed.criticality, whole.criticality);
 });

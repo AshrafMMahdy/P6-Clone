@@ -23,12 +23,11 @@ import { cwdLost, ensureCwd, markCwdLost, safeCwd } from '../core/cwd.ts';
 import { lobSidecars } from './lob.ts';
 import { unitWatch } from '../core/bim/liveness.ts';
 import { formatP6Date } from '../core/dates.ts';
-import { monteCarloCounts, runActivities } from './workset.ts';
 import { forensicReadsHandles } from './forensics.ts';
 import { claimNow, keepWords, type Claim } from './keptRuns.ts';
 import { DEFAULT_FOLDER } from './export.ts';
 
-type Ctx = { caller: string; job?: any; signal: AbortSignal; progress?: (done: number, total: number, message: string) => void; /** a finished row of the answer, sent out as it is done (kept if the worker is ended) */ keep?: (row: unknown) => void; /** in the worker: how a run claims its kept file here, on the main thread (keptRuns.ts) */ claim?: Claim };
+type Ctx = { caller: string; job?: any; signal: AbortSignal; waiting?: string; progress?: (done: number, total: number, message: string) => void; /** a finished row of the answer, sent out as it is done (kept if the worker is ended) */ keep?: (row: unknown) => void; /** in the worker: how a run claims its kept file here, on the main thread (keptRuns.ts) */ claim?: Claim };
 /** The main thread's answer to a worker's claim of a kept file: given, or refused (run_busy, as a ToolError's parts). */
 type Claimed = { claimed: number; refused?: { code: string; message: string; hint?: string; data?: Record<string, unknown> } };
 interface Snapshot { handle: string; ownerKey: string; db: Session['db']; path: string | null; format: Session['format']; hpd: number; encoding?: Session['encoding']; savedTo?: string; dirty: boolean; bytes: number }
@@ -89,7 +88,9 @@ export const FROM_KEPT: Record<string, (rows: unknown[], a: Record<string, any>)
     const f = done.map(Number).filter(Number.isFinite).sort((x, y) => x - y), n = f.length;
     const at = (p: number) => formatP6Date(f[Math.min(n - 1, Math.max(0, Math.ceil(p * n) - 1))]);
     const mean = f.reduce((x, y) => x + y, 0) / n;
-    return { partial: true, stopped: 'cancelled', iterations_done: done.length, iterations_requested: monteCarloCounts(a, (() => { try { return runActivities(getSession(String(a.handle)), a); } catch { return undefined; } })()).iterations,
+    // (the run sends the iterations it was asked for before any iteration, so its answer says them as the run counted them)
+    const asked = (rows.find((x) => !!x && typeof x === 'object' && 'iterations_requested' in x) as { iterations_requested: number } | undefined)?.iterations_requested;
+    return { partial: true, stopped: 'cancelled', iterations_done: done.length, ...(asked != null ? { iterations_requested: asked } : {}),
       finish: { P10: at(0.1), P50: at(0.5), P80: at(0.8), P90: at(0.9), mean: formatP6Date(mean), min: formatP6Date(f[0]), max: formatP6Date(f[n - 1]) }, ...(resume ? { resume } : {}),
       note: `The worker stopped responding after the cancel and was ended; these finish dates are of the ${done.length} iterations it had finished (criticality, sensitivity, milestones and the histogram need every activity's samples and are not worked out here).${resume ? ` The iterations are kept in ${resume}: ${keepWords('monte_carlo', resume, 'iterations')}` : ''}` };
   },
@@ -137,7 +138,10 @@ const leveledWaiting: (() => void)[] = [];
 /** A levelled Monte Carlo's turn: at once when a slot is free, else when one is; the job says it waits, and a cancel while waiting ends the call. */
 export async function leveledTurn(ctx: Ctx): Promise<() => void> {
   while (leveledRunning >= leveledRunSlots()) {
-    const line = `waiting: ${leveledRunning} levelled Monte Carlo run${leveledRunning === 1 ? '' : 's'} already use${leveledRunning === 1 ? 's' : ''} the processors this server gives them (the CPU count less one); it starts when one finishes`;
+    const slots = leveledRunSlots(), why = process.env.P6CLONE_LEVELED_RUNS != null ? 'set by P6CLONE_LEVELED_RUNS' : 'the CPU count less one';
+    const line = `waiting: ${leveledRunning} levelled Monte Carlo run${leveledRunning === 1 ? '' : 's'} already take${leveledRunning === 1 ? 's' : ''} the ${slots} place${slots === 1 ? '' : 's'} this server gives them (${why}); it starts when one finishes`;
+    // (a job made while it waits, after the call's time, shows the line too: callToolRun copies ctx.waiting)
+    ctx.waiting = line;
     if (ctx.job) ctx.job.progress = line;
     ctx.progress?.(0, 1, line);
     await new Promise<void>((resolve, reject) => {
@@ -148,6 +152,7 @@ export async function leveledTurn(ctx: Ctx): Promise<() => void> {
       leveledWaiting.push(go);
     });
   }
+  ctx.waiting = undefined;
   leveledRunning++;
   let given = false;
   return () => { if (given) return; given = true; leveledRunning--; leveledWaiting.shift()?.(); };

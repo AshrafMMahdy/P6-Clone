@@ -242,7 +242,7 @@ export class IterationFile implements IterationStore {
   async open(inputs: unknown, layout: IterationLayout, asked: number | undefined, freshSeed: number): Promise<{ seed: number; kept: Iterable<Uint8Array> }> {
     const fingerprint = hashOf({ inputs, layout });
     if (!this.u.resuming) { const seed = asked ?? freshSeed; await this.u.start({ fingerprint, seed, layout }, `${fingerprint.slice(0, 12)}-s${seed}`); return { seed, kept: [] }; }
-    const head = await this.u.load((h) => (h.fingerprint !== fingerprint ? 'the schedule, its estimates or risks, or an argument (iterations, sampler, events, risk_events, default_estimates, re_anchor, deadline) is not what the kept run was made from'
+    const head = await this.u.load((h) => (h.fingerprint !== fingerprint ? 'the schedule, its estimates or risks, or an argument (iterations, level, sampler, events, risk_events, default_estimates, re_anchor, deadline) is not what the kept run was made from'
       : asked != null && asked !== Number(h.seed) >>> 0 ? `seed was ${Number(h.seed) >>> 0}, now ${asked}` : null));
     return { seed: Number(head.seed) >>> 0, kept: this.u.units() };
   }

@@ -598,7 +598,9 @@ export function Results({ res, prefs }: { res: MonteCarloResult; prefs: Prefs })
   };
   const prow = (label: string, t: number, color?: string) => {
     const swatch = color ? <span style={{ display: 'inline-block', width: 10, borderTop: '2px solid ' + color, marginRight: 4, verticalAlign: 'middle' }} /> : null;
-    return <tr key={label}><td>{swatch}{label}</td><td>{fmtDate(t, prefs)}</td><td style={{ textAlign: 'right' }} className="muted">{diff(t)}</td></tr>;
+    // (its 95% band from the run's finishes, item 29.7: how far a short run's date can be trusted)
+    const b = res.percentileBands?.[label as keyof typeof res.percentileBands];
+    return <tr key={label}><td>{swatch}{label}</td><td>{fmtDate(t, prefs)}{b && Number.isFinite(b[0]) ? <span className="muted"> (95%: {fmtDate(b[0], prefs)} – {fmtDate(b[1], prefs)})</span> : null}</td><td style={{ textAlign: 'right' }} className="muted">{diff(t)}</td></tr>;
   };
   return (
     <Split dir="v" initial={330} storeKey="risk-analysis">

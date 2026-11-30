@@ -27,11 +27,29 @@ test('a second levelled run waits its turn and says so; it starts when the first
   const ja = (await call('monte_carlo', { handle: a.handle, level: true, iterations: 1000, seed: 1, async: true, ...est })).d.job_id;
   await until(ja, (s) => /of 1000 iterations/.test(s.progress ?? ''));
   const jb = (await call('monte_carlo', { handle: b.handle, level: true, iterations: 1000, seed: 1, async: true, ...est })).d.job_id;
-  const waiting = await until(jb, (s) => /^waiting: 1 levelled Monte Carlo run already uses the processors this server gives them \(the CPU count less one\)/.test(s.progress ?? ''));
+  const waiting = await until(jb, (s) => /^waiting: 1 levelled Monte Carlo run already takes the 1 place this server gives them \(set by P6CLONE_LEVELED_RUNS\)/.test(s.progress ?? ''));
   assert.match(waiting.progress, /it starts when one finishes/);
+  // while it waits it holds neither its project nor its memory: its project answers at once (the blind review of 29.7)
+  const t0 = Date.now(), rt = await call('read_table', { handle: b.handle, table: 'PROJECT' });
+  assert.equal(rt.err, false, JSON.stringify(rt.d).slice(0, 200));
+  assert.ok(Date.now() - t0 < 5000, `read_table took ${Date.now() - t0} ms`);
+  // wrong input is refused at once, never after waiting its turn
+  for (const bad of [{ project: 'NOPE' }, { events: [{ name: 'x', probability: 7, delay_days: 3 }] }, { deadline: 'tomorrow' }]) {
+    const r = await call('monte_carlo', { handle: c.handle, level: true, iterations: 1000, ...est, ...bad });
+    assert.equal(r.err, true, JSON.stringify(bad));
+    assert.notEqual(r.d.status, 'running', JSON.stringify(bad));
+  }
   // an unlevelled run is not held by it
   const plain = await call('monte_carlo', { handle: c.handle, iterations: 20, seed: 1, ...est });
   assert.equal(plain.err, false);
+  // a call without async that waits past the call's time becomes a job, which says it waits
+  const { config } = await import('../mcp/runtime.ts');
+  const soft = config.softTimeoutMs; config.softTimeoutMs = 300;
+  let jd: string;
+  try { const r = await call('monte_carlo', { handle: c.handle, level: true, iterations: 1000, seed: 2, ...est }); jd = r.d.job_id; } finally { config.softTimeoutMs = soft; }
+  assert.match((await status(jd)).progress ?? '', /^waiting: /);
+  await call('cancel_job', { job_id: jd });
+  await until(jd, (s) => s.status !== 'running');
   // a third levelled run, cancelled while it waits: nothing ran
   const jc = (await call('monte_carlo', { handle: c.handle, level: true, iterations: 1000, seed: 1, async: true, ...est })).d.job_id;
   await until(jc, (s) => /^waiting:/.test(s.progress ?? ''));
