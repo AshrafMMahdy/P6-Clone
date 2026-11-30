@@ -58,8 +58,8 @@ export const rowKey = (x: { code: string; project?: string }): string => `${x.pr
  *  bars: the Export's child process (main/analysis-export.ts) sets config.screens, which gives the tool's answer exactly that (the tool itself has
  *  no list-size or bars argument: an agent always gets 25 per list and 20 bars). exact: true gives the engine's own figures, which the page shows as
  *  it always did. No `project`: the run covers the open projects (runScope). */
-export function monteCarloArgs(s: { iterations: number; seed?: number; riskEvents: string }): Record<string, unknown> {
-  return { iterations: s.iterations, ...(s.seed != null ? { seed: s.seed } : {}), risk_events: s.riskEvents, exact: true };
+export function monteCarloArgs(s: { iterations: number; seed?: number; riskEvents: string; level?: boolean }): Record<string, unknown> {
+  return { iterations: s.iterations, ...(s.seed != null ? { seed: s.seed } : {}), risk_events: s.riskEvents, ...(s.level ? { level: true } : {}), exact: true };
 }
 
 /** The line a stopped monte_carlo run shows (the tool's partial answer: the statistics are of the iterations that finished); null when the run was complete. */
@@ -88,6 +88,8 @@ export function monteCarloResult(out: Record<string, any>, taskIdOf: (code: stri
     iterations: out.iterations, seed: out.seed, elapsedMs: out.elapsed_seconds * 1000, projIds: [], dataDate: atOrNull(out.data_date),
     deterministicFinish: at(out.deterministic_finish), finishSamples: [],
     percentiles: { P10: at(f.P10), P50: at(f.P50), P80: at(f.P80), P90: at(f.P90) },
+    percentileBands: Object.fromEntries((['P10', 'P50', 'P80', 'P90'] as const).map((k) => [k, [at(out.finish_bands?.[k]?.from), at(out.finish_bands?.[k]?.to)]])) as MonteCarloResult['percentileBands'],
+    ...(out.leveled === true ? { leveled: true as const } : {}),
     mean: at(f.mean), min: at(f.min), max: at(f.max), stdDevDays: ex.std_dev_days,
     probDeterministic: ex.prob_deterministic,
     ...(ex.prob_deadline != null ? { probDeadline: ex.prob_deadline } : {}),

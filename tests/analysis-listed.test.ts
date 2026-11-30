@@ -133,7 +133,7 @@ test('R1: lists of lint fixes, windows, earned value and the other cut lists sho
   assert.equal(m.histogram_note, undefined); assert.equal(m.note, undefined);
   assert.deepEqual(m.notes.filter((x: string) => /^No spread/.test(x)), ['No spread: no activity has a three-point estimate and no risk event applies; set estimates with edit set_estimates or pass default_estimates.']);
   assert.equal(JSON.stringify(m).split('No spread').length - 1, 1);
-  assert.ok(m.notes.includes(`monte_carlo has no argument "top"; the call ran without it. Its arguments are: handle, export, export_name, iterations, resume, events, sampler, re_anchor, deadline, seed, risk_events, project, default_estimates, exact, caller, async.`));
+  assert.ok(m.notes.includes(`monte_carlo has no argument "top"; the call ran without it. Its arguments are: handle, export, export_name, iterations, resume, level, events, sampler, re_anchor, deadline, seed, risk_events, project, default_estimates, exact, caller, async.`));
   const ev = (await call('earned_value', { ...h, worst: 1 })).d;
   assert.ok(ev.notes.some((n: string) => /^earned_value has no argument "worst"/.test(n)));
   const sc = (await call('progress_curves', h)).d;

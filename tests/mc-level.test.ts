@@ -1,0 +1,96 @@
+// Item 29.7 (owner 2026-11-30): Monte Carlo levels each iteration when asked, as Primavera Risk Analysis's "Resource level after each iteration"
+// (the deterministic run too, with the project's own levelling settings); a levelled run with no iterations takes them by the programme's size;
+// every answer gives each P-value's 95% band from the run's own finishes; levelled runs go at most the CPU count less one at a time.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { leveledIterations, LEVELED_ITERATIONS, percentile, percentileBand } from '../core/risk/montecarlo.ts';
+import { parseP6Date } from '../core/dates.ts';
+import { monteCarloCounts } from '../mcp/workset.ts';
+import { setRoots } from '../mcp/runtime.ts';
+
+setRoots(null, mkdtempSync(join(tmpdir(), 'p6-mc-level-')));
+process.env.P6CLONE_COMPUTE_WORKERS = '0';
+const call = async (name: string, args: Record<string, unknown>) => {
+  const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
+  const r = await callTool(name, args);
+  return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
+};
+/** Two chains of four activities each; with crew, each activity takes the one crew of capacity 1 (so the chains cannot overlap). */
+async function project(crew: boolean) {
+  const np = (await call('new_project', { currency: 'USD', id: `LV${Math.random().toString(36).slice(2, 6)}`, start: '2026-03-02' })).d;
+  const ops: unknown[] = crew ? [{ op: 'add_resource', id: 'crew', name: 'Crew', max_units_per_hour: 1 }] : [];
+  for (const c of ['A', 'B']) for (let i = 1; i <= 4; i++) {
+    ops.push({ op: 'add_activity', id: `${c}${i}`, name: `${c}${i}`, duration_days: 5 }, ...(i > 1 ? [{ op: 'add_relationship', pred: `${c}${i - 1}`, succ: `${c}${i}` }] : []));
+    if (crew) ops.push({ op: 'assign_resource', activity: `${c}${i}`, resource: 'crew', units_per_day: 8 });
+  }
+  assert.equal((await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: ops })).err, false);
+  await call('schedule', { handle: np.handle, owner_key: np.owner_key });
+  return np as { handle: string; owner_key: string };
+}
+const est = { default_estimates: { min_pct: 80, max_pct: 140 } };
+
+test('level: true levels each iteration and the deterministic run with the project’s settings: the levelled finish is level_resources’, later than the logic’s', async () => {
+  const p = await project(true);
+  const plain = (await call('monte_carlo', { handle: p.handle, iterations: 60, seed: 5, ...est })).d;
+  const lev = (await call('monte_carlo', { handle: p.handle, iterations: 60, seed: 5, level: true, ...est })).d;
+  assert.equal(lev.leveled, true);
+  assert.equal(plain.leveled, undefined);
+  // the levelled deterministic finish is the finish level_resources gives the same project (independently: the latest levelled finish of its rows)
+  const done = await call('level_resources', { handle: p.handle, owner_key: p.owner_key });
+  assert.equal(done.err, false, JSON.stringify(done.d).slice(0, 200));
+  const tbl = (await call('read_table', { handle: p.handle, table: 'TASK' })).d, col = (c: string) => tbl.columns.indexOf(c);
+  const latest = tbl.rows.map((r: string[]) => r[col('reend_date')] || r[col('early_end_date')]).sort().at(-1);
+  assert.equal(lev.deterministic_finish, latest.slice(0, 16));
+  // two chains of 20 days on one crew: 40 days levelled, 20 from the logic
+  assert.ok(parseP6Date(lev.deterministic_finish)! > parseP6Date(plain.deterministic_finish)!, `${lev.deterministic_finish} after ${plain.deterministic_finish}`);
+  for (const k of ['P10', 'P50', 'P90']) assert.ok(parseP6Date(lev.finish[k])! > parseP6Date(plain.finish[k])!, k);
+  // same seed, same levelled answer
+  const again = (await call('monte_carlo', { handle: p.handle, iterations: 60, seed: 5, level: true, ...est })).d;
+  assert.deepEqual(again.finish, lev.finish);
+});
+
+test('a project with no resource limit levels to the logic’s own answer; level must be true or false', async () => {
+  const p = await project(false);
+  const plain = (await call('monte_carlo', { handle: p.handle, iterations: 40, seed: 9, ...est })).d;
+  const lev = (await call('monte_carlo', { handle: p.handle, iterations: 40, seed: 9, level: true, ...est })).d;
+  assert.deepEqual(lev.finish, plain.finish);
+  assert.equal(lev.deterministic_finish, plain.deterministic_finish);
+  const bad = await call('monte_carlo', { handle: p.handle, iterations: 40, level: 'yes' });
+  assert.equal(bad.err, true);
+  assert.match(bad.d.error.message, /level must be true or false/); // (the server's check of every switch)
+});
+
+test('a levelled run with no iterations takes them by size (the agreed table); given iterations or an unlevelled run are as before', () => {
+  assert.deepEqual(LEVELED_ITERATIONS.map(([u, n]) => [u, n]), [[1000, 2000], [5000, 1000], [10000, 500], [Infinity, 300]]);
+  for (const [n, it] of [[1, 2000], [1000, 2000], [1001, 1000], [5000, 1000], [5001, 500], [10000, 500], [10001, 300], [80000, 300]] as const) assert.equal(leveledIterations(n), it, String(n));
+  assert.deepEqual(monteCarloCounts({ level: true }, 11426), { iterations: 300, bySize: true });
+  assert.deepEqual(monteCarloCounts({ level: true, iterations: 5000 }, 11426), { iterations: 5000 });
+  assert.deepEqual(monteCarloCounts({}, 11426), { iterations: 2000 });
+  assert.deepEqual(monteCarloCounts({ level: false }, 500), { iterations: 2000 });
+});
+
+test('each P-value’s 95% band: from the run’s own finishes, around the P-value, about half as wide with four times the iterations', async () => {
+  const sorted = Float64Array.from({ length: 1000 }, (_, i) => i);
+  const [lo, hi] = percentileBand(sorted, 0.9);
+  assert.ok(lo <= percentile(sorted, 0.9) && percentile(sorted, 0.9) <= hi);
+  // the ranks 1000·0.9 ∓ 1.96·√(1000·0.9·0.1) = 899 ∓ 18.6 (independently: the binomial count's 95% range)
+  assert.deepEqual([lo, hi], [880, 918]);
+  const wide = (n: number) => { const s = Float64Array.from({ length: n }, (_, i) => i / n); const [a, b] = percentileBand(s, 0.9); return b - a; };
+  assert.ok(Math.abs(wide(4000) / wide(1000) - 0.5) < 0.06, `${wide(4000) / wide(1000)}`);
+  const p = await project(true);
+  const r = (await call('monte_carlo', { handle: p.handle, iterations: 200, seed: 2, level: true, ...est })).d;
+  for (const k of ['P10', 'P50', 'P80', 'P90']) assert.ok(r.finish_bands[k].from <= r.finish[k] && r.finish[k] <= r.finish_bands[k].to, `${k}: ${JSON.stringify(r.finish_bands[k])} ${r.finish[k]}`);
+});
+
+test('the description tells the agent the time a levelled iteration takes by size, the defaults, and to say the time and push back on a request of hours', async () => {
+  const { engineToolsList } = await import('../mcp/server.ts');
+  const d = engineToolsList().find((t: any) => t.name === 'monte_carlo')!.description;
+  assert.match(d, /Resource level after each iteration/);
+  assert.match(d, /0\.05-0\.2 s under 1,000 activities, 0\.5 s at 2-3k, 0\.9 s at 5-6k, 1\.8 s at 11k, 6 s at 16k/);
+  assert.match(d, /up to 1,000 — 2,000 iterations; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300/);
+  assert.match(d, /say what it would cost \(10,000 at 11k activities is about five hours\)/);
+  assert.match(d, /at most the CPU count less one at a time/);
+});

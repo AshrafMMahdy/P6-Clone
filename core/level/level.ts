@@ -44,6 +44,9 @@ export interface LevelOptions {
   first?: string[];
   /** The schedule options of the calculation the leveling follows, when they are not the project's stored ones (schedule's options for one run). */
   schedule?: Partial<SchedOptions>;
+  /** The dates are the calculation's own, made just before by the caller with the same options (a Monte Carlo iteration): the check that the
+   *  dates as they stand are what the calculation gives is not run again (it would schedule the whole programme once more for nothing). */
+  justScheduled?: true;
 }
 export interface LevelSettings { preserve: boolean; withinFloat: boolean; minFloatHrs: number; overAllocPct: number; priorities: LevelPriority[] }
 /** moved: activities whose Start is later than before (why: its own resources, or a predecessor that was delayed); cannot: activities left where they
@@ -270,7 +273,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
   // levels). Our calculation dates everything after the delays, so the dates as they stand must be ones it gives: held to every start as it stands, it must
   // return those starts and finishes. Where it does not (an edit since the last schedule, a file changed after its last calculation), a leveling would mix
   // recalculated dates with saved ones and call a recalculation a delay: refused, with the call that settles it.
-  if (!refused && leveledIds.length) {
+  if (!refused && leveledIds.length && !opts.justScheduled) {
     const got = new Map<string, Row>();
     const run = scheduleProjects(db, projIds, { ...(opts.schedule ?? {}), startFloor: new Map(pending.filter((t) => !mandatory(t)).map((t) => [t.task_id, stands.get(t.task_id)!.s])) }, (row, values) => { if (row.task_code != null) got.set(row.task_id, { ...(got.get(row.task_id) ?? {}), ...values }); });
     if (!run.ok) refused = `the dates cannot be calculated: ${run.findings.filter((x) => x.severity === 'error').map((x) => x.message.replace(/\.$/, '')).join('; ')}`;

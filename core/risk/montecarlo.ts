@@ -16,6 +16,7 @@ import { MIN_PER_DAY, parseP6Date } from '../dates.ts';
 import { calendarResolver, optionsFor, scheduleProjects, p6num, type SchedOptions } from '../schedule/cpm.ts';
 import { linkedTasks, riskProbability, riskScheduleHours, risksOf, type RiskPhase } from './register.ts';
 import { logicRelationships } from '../progress/snapshots.ts';
+import { levelResources } from '../level/level.ts';
 
 export const RISKEST = '_RISKEST';
 export type Dist = 'triangle' | 'betapert' | 'uniform' | 'none';
@@ -166,6 +167,13 @@ export function defaultEstimates(db: Db, projIds: string[], minPct = 90, maxPct 
 
 // ---------------------------------------------------------------- simulation
 
+// AGREED LIMIT (owner, 2026-11-30, item 29.7 D5): a levelled Monte Carlo with no iterations given runs, by the activities of its projects: up to
+// 1,000 — 2,000; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300 (the agent may pass more) — why: each levelled iteration costs a
+// levelling, which grows faster than the programme (measured on one core: 0.05-0.2 s under 1,000 activities, 0.5 s at 2-3k, 0.9 s at 5.6k, 1.8 s
+// at 11.4k, 6.3 s at 16k), so each size gets about a quarter of an hour on the hosted server's one free core — arbitrary by agreement.
+export const LEVELED_ITERATIONS: readonly [number, number][] = [[1000, 2000], [5000, 1000], [10000, 500], [Infinity, 300]];
+/** The iterations of a levelled run with none given, by the activities it covers (the MCP server and the desktop's Risks screens). */
+export const leveledIterations = (activities: number): number => LEVELED_ITERATIONS.find(([upTo]) => activities <= upTo)![1];
 export interface MonteCarloOptions {
   iterations: number;
   seed?: number;
@@ -199,6 +207,9 @@ export interface MonteCarloOptions {
   store?: IterationStore;
   /** Also answer samples: each iteration's finish in working days and each milestone's finish (an export lists every iteration). */
   samples?: boolean;
+  /** Resource level after each iteration (Primavera Risk Analysis's option of that name, item 29.7): each iteration's sampled schedule is
+   *  levelled with the project's own levelling settings, and so is the deterministic run; finishes and criticality are the levelled ones. */
+  level?: boolean;
 }
 /** The shape of one kept iteration (records are made and read here; the store only keeps them). */
 export interface IterationLayout { activities: number; estimable: number; /** the estimable activities whose duration varies (kept) */ durations: number; risks: number; events: number }
@@ -276,6 +287,10 @@ export interface MonteCarloResult {
   /** Project finish (latest early finish of the analysed projects) per iteration, minutes. */
   finishSamples: number[];
   percentiles: Percentiles;
+  /** Each percentile's 95% band from the run's own finishes (percentileBand): narrower as the iterations grow (four times the iterations, half the band). */
+  percentileBands: Record<keyof Percentiles, [number, number]>;
+  /** The run levelled each iteration (opts.level). */
+  leveled?: true;
   mean: number; min: number; max: number; stdDevDays: number;
   /** Share (0..1) of iterations finishing on or before the deterministic finish. */
   probDeterministic: number;
@@ -305,6 +320,19 @@ export function percentile(sorted: ArrayLike<number>, p: number): number {
   if (!sorted.length) return NaN;
   const i = Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1));
   return sorted[i];
+}
+
+// AGREED LIMIT (owner, 2026-11-30, item 29.7 D5): 95% — the band given with each finish percentile — why: a short run (a levelled one of a big
+// programme) says how far its P-values can be trusted — necessary because a band needs a confidence; 95% is the usual one (1.96 standard errors).
+export const BAND_Z = 1.96;
+/** The 95% band of a percentile from the run's own finishes, free of any assumed distribution: the finishes at the ranks n·p ∓ 1.96·√(n·p·(1−p))
+ *  (the binomial count of finishes below the true percentile); the narrowest it can be is the finish itself. */
+export function percentileBand(sorted: ArrayLike<number>, p: number): [number, number] {
+  const n = sorted.length;
+  if (!n) return [NaN, NaN];
+  const half = BAND_Z * Math.sqrt(n * p * (1 - p)), at = Math.ceil(p * n) - 1;
+  const lo = Math.max(0, Math.floor(at - half)), hi = Math.min(n - 1, Math.ceil(at + half));
+  return [sorted[lo], sorted[hi]];
 }
 
 /** Ranks with ties averaged (1-based). */
@@ -363,7 +391,8 @@ function prepare(db: Db, projIds: string[]): Prepared {
   taskRows.forEach((r, i) => { if (s.has(r.proj_id)) pos.push(i); });
   const shared: Record<string, Table> = {};
   // Tables the scheduler only reads: shallow copies so edits made while the run is in progress do not leak in.
-  for (const name of ['CALENDAR', 'TASKPRED', 'SCHEDOPTIONS', 'RSRC', 'TASKRSRC', 'PROJWBS']) {
+  // (RSRCRATE: the resources' limits by date, which a levelling reads)
+  for (const name of ['CALENDAR', 'TASKPRED', 'SCHEDOPTIONS', 'RSRC', 'TASKRSRC', 'PROJWBS', 'RSRCRATE']) {
     const t = db.tables[name];
     if (t) shared[name] = { name, fields: [...t.fields], rows: (name === 'TASKPRED' ? logicRelationships(db) : t.rows).map((r) => ({ ...r })) };
   }
@@ -386,6 +415,20 @@ function scratch(p: Prepared): { db: Db; tasks: Row[] } {
   };
   return { db, tasks };
 }
+
+/** A levelling of an iteration's schedule (level: true), with the project's own settings; refused in words when it cannot level. */
+function levelOrThrow(db: Db, projIds: string[], over: Partial<SchedOptions>): void {
+  const r = levelResources(db, projIds, { schedule: over, justScheduled: true });
+  if (r.refused) throw new DataError('level_failed', `The schedule cannot be levelled: ${r.refused.replace(/\.$/, '')}.`, 'Fix what the message names, or run monte_carlo without level; nothing was changed.');
+}
+/** The finish of an iteration after levelling: the latest of its activities' finishes as levelled (remaining finish), or actual finish. */
+function leveledFinish(tasks: Row[]): number {
+  let f = -Infinity;
+  for (const t of tasks) { const x = parseP6Date(t.act_end_date || t.reend_date || t.early_end_date); if (x != null && x > f) f = x; }
+  return f;
+}
+/** An activity's finish in an iteration: as levelled (its remaining finish) when the run levels, else the early finish. */
+const finishAt = (t: Row, level: boolean) => parseP6Date(level ? t.reend_date || t.early_end_date : t.early_end_date);
 
 function finishOf(res: ReturnType<typeof scheduleProjects>, projIds: string[]): number {
   let f = -Infinity;
@@ -436,8 +479,10 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
   // Deterministic run (current remaining durations)
   const det = scratch(prep);
   const detRes = scheduleOrThrow(det.db, projIds, over);
-  const deterministicFinish = finishOf(detRes, projIds);
-  const detEF = det.tasks.map((t) => parseP6Date(t.early_end_date));
+  const level = opts.level === true;
+  if (level) levelOrThrow(det.db, projIds, over);
+  const deterministicFinish = level ? leveledFinish(det.tasks) : finishOf(detRes, projIds);
+  const detEF = det.tasks.map((t) => finishAt(t, level));
 
   // What varies per activity
   const ests = getEstimates(db);
@@ -563,7 +608,7 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
   const store = opts.store;
   let rng = mulberry32(seed), redone = 0;
   if (store) {
-    const inputs = { format: 2, projIds, iterations: requested, phase, deadline: opts.deadline ?? null, over, sampler: sampler ?? null, reAnchor: !!opts.reAnchor,
+    const inputs = { format: 2, projIds, iterations: requested, phase, deadline: opts.deadline ?? null, over, sampler: sampler ?? null, reAnchor: !!opts.reAnchor, ...(level ? { level: true } : {}),
       // the data the iterations schedule, as it reads it (review 4L-13 M1): what the tables say, not how they are laid out in memory (a
       // project built here, saved and opened again is the same run; a project's place in the EPS is not read), and the options the
       // scheduler takes from them and from what is not rows (the field list, the file header's P6 version)
@@ -611,12 +656,13 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
       if (dur[k] !== baseDur[k]) tasks[k].remain_drtn_hr_cnt = String(dur[k]);
     }
     const res = scheduleOrThrow(sdb, projIds, over);
+    if (level) levelOrThrow(sdb, projIds, over);
     // everything this iteration adds is worked out first and committed in one go below, so a failure anywhere in it leaves the
     // statistics exactly as the `done` finished iterations made them
-    let fin = finishOf(res, projIds);
+    let fin = level ? leveledFinish(tasks) : finishOf(res, projIds);
     if (projDelay > 0 && Number.isFinite(fin)) fin = pcal.addWork(fin, Math.round(projDelay * 60));
     for (let k = 0; k < n; k++) {
-      const t = tasks[k], ef = parseP6Date(t.early_end_date);
+      const t = tasks[k], ef = finishAt(t, level);
       efNow[k] = ef == null ? NaN : ef;
       critNow[k] = !t.act_end_date && t.total_float_hr_cnt !== '' && t.total_float_hr_cnt != null && Number(t.total_float_hr_cnt) <= 0 && !isSummary(t) ? 1 : 0;
     }
@@ -653,6 +699,7 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
   const mean = sum / iterations;
   for (const f of sorted) sq += (f - mean) ** 2;
   const percentiles: Percentiles = { P10: percentile(sorted, 0.1), P50: percentile(sorted, 0.5), P80: percentile(sorted, 0.8), P90: percentile(sorted, 0.9) };
+  const percentileBands = { P10: percentileBand(sorted, 0.1), P50: percentileBand(sorted, 0.5), P80: percentileBand(sorted, 0.8), P90: percentileBand(sorted, 0.9) };
   let onTime = 0;
   for (const f of sorted) if (f <= deterministicFinish) onTime++;
 
@@ -732,7 +779,7 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
   return {
     days, events: inline.map((e) => ({ name: e.name, probability: e.p, triggeredPct: (100 * e.hits) / iterations })), ...(opts.deadline != null ? { probDeadline: byDeadline / iterations } : {}),
     iterations, seed, elapsedMs: Date.now() - t0, projIds: [...projIds], dataDate: detRes.stats.dataDate,
-    deterministicFinish, finishSamples: Array.from(finishes), percentiles,
+    deterministicFinish, finishSamples: Array.from(finishes), percentiles, percentileBands, ...(level ? { leveled: true as const } : {}),
     mean, min, max, stdDevDays: Math.sqrt(sq / iterations) / MIN_PER_DAY,
     probDeterministic: onTime / iterations, histogram, cumulative, activities, sensitivity, milestones, risks,
     ...(stopped ? { partial: { stopped: stopped.by, requested, ...(stopped.error && stopped.by === 'failed' ? { error: stopped.error.message } : {}), ...(kept ? { kept } : {}) } } : {}),

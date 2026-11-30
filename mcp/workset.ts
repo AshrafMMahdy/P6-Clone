@@ -6,6 +6,7 @@
 // project's own estimate (Session.bytes), plus per activity and iteration where it has those. Garbage between
 // collections is not reserved: the budget stays at least 512 MB under the heap limit (effectiveBudget) for it.
 import { config, countArg, fail, type Session } from './runtime.ts';
+import { leveledIterations } from '../core/risk/montecarlo.ts';
 import { LISTED } from '../core/analysis/common.ts';
 import { betweenTails } from '../core/schedule/floatPaths.ts';
 
@@ -94,11 +95,22 @@ export function between(b: unknown): number {
 /** The one number monte_carlo is asked for: iterations (default 2,000, at least 10). A value that is not a whole number of 10 or more is refused
  *  as bad_input, named, before anything runs; the one parser for the tool and for its memory reservation. The chart's bars and the list sizes
  *  are not arguments: MC_BARS bars, LISTED rows (the desktop screens, config.screens, list every activity). */
-export function monteCarloCounts(a: Record<string, any>): { iterations: number } {
+export function monteCarloCounts(a: Record<string, any>, runActivities?: number): { iterations: number; bySize?: true } {
   // AGREED LIMIT (owner, 2026-11-12; first agreed with the kept-iterations work): 10 — the fewest Monte Carlo iterations — why: below it the result says nothing about slip dates — arbitrary by agreement.
   // AGREED LIMIT (owner, 2026-11-12): 2,000 — the Monte Carlo's iterations when the caller gives none — why: enough for a steady answer (at 2,000 runs the chance read at a percentile such as P80 is within about 2 points 95 times in 100; 1,000 gives about 2.5 points, 10,000 about 0.8) and what the platform's users got before its own tool was removed — arbitrary by agreement.
-  const iterations = countArg(a.iterations, 'iterations', { min: 10 }) ?? 2000;
-  return { iterations };
+  const given = countArg(a.iterations, 'iterations', { min: 10 });
+  if (given != null) return { iterations: given };
+  // a levelled run with no count: by the size of the programme (item 29.7)
+  if (a.level === true && runActivities != null) return { iterations: leveledIterations(runActivities), bySize: true };
+  return { iterations: 2000 };
+}
+/** The activities a run covers: its project's (project, by its Project ID in any case), else every project of the file (never its baselines). */
+export function runActivities(s: Session, a: Record<string, any>): number {
+  const own = (s.db.tables.PROJECT?.rows ?? []).filter((p) => !p._baseline_of);
+  const ids = new Set((a.project != null && a.project !== '' ? own.filter((p) => String(p.proj_short_name).toLowerCase() === String(a.project).toLowerCase()) : own).map((p) => p.proj_id));
+  let n = 0;
+  for (const t of s.db.tables.TASK?.rows ?? []) if (ids.has(t.proj_id)) n++;
+  return n;
 }
 // AGREED LIMIT (owner, 2026-11-12): 20 — the bars of the Monte Carlo finish-date chart, fixed, no agent argument — why: a bar's height is how strongly the simulations finish in that period, so more bars keep each bar to days or a week or two, and the planner points at the tallest bar for "when are we most likely to finish"; very late runs stretch the range and leave some bars empty, 20 still shows the shape — arbitrary by agreement.
 export const MC_BARS = 20;
@@ -139,7 +151,7 @@ export function workNeed(tool: string, a: Record<string, any>, s: Session, free:
   if (!w) return null;
   let bytes = w.per * s.bytes + (w.fixed ?? 0), what = `${w.label} on this project (${n.toLocaleString('en-US')} activities)`, hint = w.hint;
   if (tool === 'monte_carlo') {
-    const { iterations: it } = monteCarloCounts(a); // as monte_carlo runs it; a bad count is refused here, before anything runs
+    const { iterations: it } = monteCarloCounts(a, runActivities(s, a)); // as monte_carlo runs it; a bad count is refused here, before anything runs
     // (every run writes its result files, the iterations too: the export's bytes are always counted)
     const perIt = n * MC_BYTES_PER_SAMPLE + MC_BYTES_PER_ITERATION + MC_EXPORT_BYTES_PER_ITERATION + milestones(s) * MC_EXPORT_BYTES_PER_MILESTONE_ITERATION;
     const base = w.per * s.bytes;

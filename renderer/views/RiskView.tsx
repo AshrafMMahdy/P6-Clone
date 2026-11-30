@@ -19,8 +19,7 @@ import {
   RISK_STATUS, riskScore, risksOf, SCHED_IMPACT_RANGE, unlinkActivity, updateRisk, type RiskPhase,
 } from '../../core/risk/register.ts';
 import {
-  clearEstimates, defaultEstimates, DISTS, getEstimates, isEstimable, remainingHours, setEstimate, type Dist, type MonteCarloResult,
-} from '../../core/risk/montecarlo.ts';
+  clearEstimates, defaultEstimates, DISTS, getEstimates, isEstimable, remainingHours, setEstimate, type Dist, type MonteCarloResult, leveledIterations } from '../../core/risk/montecarlo.ts';
 
 type TabId = 'register' | 'estimates' | 'analysis';
 let lastTab: TabId = 'register';
@@ -487,7 +486,7 @@ function setRun(patch: Partial<RunState>) { runState = { ...runState, ...patch }
 function useRun(): RunState {
   return useSyncExternalStore((cb) => { runListeners.add(cb); return () => runListeners.delete(cb); }, () => runState);
 }
-let lastSettings = { iterations: 2000, seed: '', events: 'pre' as RiskPhase | 'off' }; // the MCP's agreed default (mcp/workset.ts) (item 26)
+let lastSettings = { iterations: 2000, seed: '', events: 'pre' as RiskPhase | 'off', level: false }; // the MCP's agreed default (mcp/workset.ts) (item 26)
 
 /** The analysis is the monte_carlo tool itself, run in the Export's child process on the saved database (main/analysis-export-ipc.ts,
  *  renderer/views/toolRun.ts): the window is never held, the tool refuses a run that does not fit in memory in words before it starts (shown
@@ -511,7 +510,11 @@ function AnalysisTab() {
   const [iterations, setIterations] = useState(lastSettings.iterations);
   const [seed, setSeed] = useState(lastSettings.seed);
   const [events, setEvents] = useState(lastSettings.events);
-  useEffect(() => { lastSettings = { iterations, seed, events }; }, [iterations, seed, events]);
+  // "Resource level after each iteration" (Primavera Risk Analysis, item 29.7): ticked, the iterations go to the levelled default for the open
+  // projects' size (core/risk/montecarlo.ts, the tool's table), back to 2,000 unticked; either can be typed over
+  const [level, setLevel] = useState(lastSettings.level);
+  useEffect(() => { lastSettings = { iterations, seed, events, level }; }, [iterations, seed, events, level]);
+  const tickLevel = (on: boolean) => { setLevel(on); setIterations(on ? leveledIterations(rows(ctx.db, 'TASK').filter((t) => ui.openProjects.includes(t.proj_id)).length) : 2000); };
   const key = ui.openProjects.join(',');
   const res = run.result && run.key === key ? run.result : undefined;
   const ests = useMemo(() => getEstimates(ctx.db), [ctx]);
@@ -525,7 +528,7 @@ function AnalysisTab() {
     if (s != null && !Number.isInteger(s)) return toast('Seed must be a whole number (or blank for a random seed).');
     if (!nEst && !(nRisk && events !== 'off')) toast('No duration estimates or linked risks: every iteration will give the deterministic finish. Use Estimates > Set defaults.');
     let args: Record<string, unknown>;
-    try { args = monteCarloArgs({ iterations, seed: s, riskEvents: events }); } catch (e) { return toast((e as Error).message); }
+    try { args = monteCarloArgs({ iterations, seed: s, riskEvents: events, level }); } catch (e) { return toast((e as Error).message); }
     void startRun(args, ui.openProjects, iterations, dbVersion);
   };
 
@@ -534,6 +537,7 @@ function AnalysisTab() {
       <div className="layoutbar">
         <label>Iterations <input type="number" value={iterations} min={10} step={100} onChange={(e) => setIterations(Number(e.target.value))} style={{ width: 64 }} disabled={run.running} /></label>
         <label>Seed <input value={seed} placeholder="random" onChange={(e) => setSeed(e.target.value)} style={{ width: 70 }} disabled={run.running} /></label>
+        <label title="Each iteration is levelled with the project's levelling settings (Tools > Level Resources); much slower on a big programme"><input type="checkbox" checked={level} disabled={run.running} onChange={(e) => tickLevel(e.target.checked)} /> Resource level after each iteration</label>
         <label>Risk events <select value={events} onChange={(e) => setEvents(e.target.value as RiskPhase | 'off')} disabled={run.running}>
           <option value="pre">Pre-response</option><option value="post">Post-response</option><option value="off">Ignore</option>
         </select></label>

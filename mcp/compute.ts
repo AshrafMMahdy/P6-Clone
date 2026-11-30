@@ -23,7 +23,7 @@ import { cwdLost, ensureCwd, markCwdLost, safeCwd } from '../core/cwd.ts';
 import { lobSidecars } from './lob.ts';
 import { unitWatch } from '../core/bim/liveness.ts';
 import { formatP6Date } from '../core/dates.ts';
-import { monteCarloCounts } from './workset.ts';
+import { monteCarloCounts, runActivities } from './workset.ts';
 import { forensicReadsHandles } from './forensics.ts';
 import { claimNow, keepWords, type Claim } from './keptRuns.ts';
 import { DEFAULT_FOLDER } from './export.ts';
@@ -89,7 +89,7 @@ export const FROM_KEPT: Record<string, (rows: unknown[], a: Record<string, any>)
     const f = done.map(Number).filter(Number.isFinite).sort((x, y) => x - y), n = f.length;
     const at = (p: number) => formatP6Date(f[Math.min(n - 1, Math.max(0, Math.ceil(p * n) - 1))]);
     const mean = f.reduce((x, y) => x + y, 0) / n;
-    return { partial: true, stopped: 'cancelled', iterations_done: done.length, iterations_requested: monteCarloCounts(a).iterations,
+    return { partial: true, stopped: 'cancelled', iterations_done: done.length, iterations_requested: monteCarloCounts(a, (() => { try { return runActivities(getSession(String(a.handle)), a); } catch { return undefined; } })()).iterations,
       finish: { P10: at(0.1), P50: at(0.5), P80: at(0.8), P90: at(0.9), mean: formatP6Date(mean), min: formatP6Date(f[0]), max: formatP6Date(f[n - 1]) }, ...(resume ? { resume } : {}),
       note: `The worker stopped responding after the cancel and was ended; these finish dates are of the ${done.length} iterations it had finished (criticality, sensitivity, milestones and the histogram need every activity's samples and are not worked out here).${resume ? ` The iterations are kept in ${resume}: ${keepWords('monte_carlo', resume, 'iterations')}` : ''}` };
   },
@@ -126,6 +126,31 @@ function release(w: Worker, keep: boolean): void {
   if (keep) { const timer = setTimeout(() => { const k = idle.findIndex((x) => x.w === w); if (k >= 0) idle.splice(k, 1); stop(w); }, IDLE_MS); timer.unref(); idle.push({ w, timer }); }
   else stop(w);
   waiting.shift()?.();
+}
+// AGREED LIMIT (owner, 2026-11-30, item 29.7): the CPU count less one, at least one — levelled Monte Carlo runs at once; another waits its turn,
+// said on its job — why: a levelled run holds a processor for minutes to hours, and the hosted server has 2 vCPU ("make sure it doesn't 'choke'
+// the VM resources, so the -1 vCPU limit thing is fine") — necessary because the server and the other calls need a processor left.
+// (P6CLONE_LEVELED_RUNS sets the number instead, as given; anything else is refused in words)
+export const leveledRunSlots = () => envNumber('P6CLONE_LEVELED_RUNS', Math.max(1, cpus().length - 1), { whole: true });
+let leveledRunning = 0;
+const leveledWaiting: (() => void)[] = [];
+/** A levelled Monte Carlo's turn: at once when a slot is free, else when one is; the job says it waits, and a cancel while waiting ends the call. */
+export async function leveledTurn(ctx: Ctx): Promise<() => void> {
+  while (leveledRunning >= leveledRunSlots()) {
+    const line = `waiting: ${leveledRunning} levelled Monte Carlo run${leveledRunning === 1 ? '' : 's'} already use${leveledRunning === 1 ? 's' : ''} the processors this server gives them (the CPU count less one); it starts when one finishes`;
+    if (ctx.job) ctx.job.progress = line;
+    ctx.progress?.(0, 1, line);
+    await new Promise<void>((resolve, reject) => {
+      const go = () => { ctx.signal.removeEventListener('abort', stop); resolve(); };
+      const stop = () => { const k = leveledWaiting.indexOf(go); if (k >= 0) leveledWaiting.splice(k, 1); reject(new ToolError('cancelled', 'Cancelled while waiting for its turn: nothing ran.', '')); };
+      if (ctx.signal.aborted) return stop();
+      ctx.signal.addEventListener('abort', stop, { once: true });
+      leveledWaiting.push(go);
+    });
+  }
+  leveledRunning++;
+  let given = false;
+  return () => { if (given) return; given = true; leveledRunning--; leveledWaiting.shift()?.(); };
 }
 let jobSeq = 0;
 /** What a call adds in a worker that is there already, on a project of `bytes` (the session's estimate): the copy and the engines' working memory

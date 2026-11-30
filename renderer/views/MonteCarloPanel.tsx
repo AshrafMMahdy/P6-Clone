@@ -6,7 +6,7 @@ import { getDb, toast, useStore } from '../store.ts';
 import { fmtDate } from '../model.ts';
 import { rows } from '../../core/db.ts';
 import { formatP6Date } from '../../core/dates.ts';
-import { getEstimates, isEstimable, type MonteCarloResult } from '../../core/risk/montecarlo.ts';
+import { getEstimates, isEstimable, type MonteCarloResult, leveledIterations } from '../../core/risk/montecarlo.ts';
 import type { RiskPhase } from '../../core/risk/register.ts';
 import { ExportButton, projectArgs } from './ExportButton.tsx';
 import { Results } from './RiskView.tsx';
@@ -23,6 +23,11 @@ export function MonteCarloPanel() {
   const [iterations, setIterations] = useState(2000); // the MCP's agreed default (mcp/workset.ts), so the screen and the agent run the same (item 26)
   const [seed, setSeed] = useState('');
   const [events, setEvents] = useState<RiskPhase | 'off'>('pre');
+  // Primavera Risk Analysis's "Resource level after each iteration" (item 29.7): ticked, the iterations go to the levelled default for the open
+  // projects' size (the same table as the tool's, core/risk/montecarlo.ts), and back to 2,000 when unticked; either can be typed over
+  const [level, setLevel] = useState(false);
+  const openActivities = () => rows(getDb(), 'TASK').filter((t) => ui.openProjects.includes(t.proj_id)).length;
+  const tickLevel = (on: boolean) => { setLevel(on); setIterations(on ? leveledIterations(openActivities()) : 2000); };
   const [res, setRes] = useState<MonteCarloResult | null>(null);
   const [stamp, setStamp] = useState<RunStamp | null>(null);
   const changed = useChangedSince(stamp);
@@ -41,7 +46,7 @@ export function MonteCarloPanel() {
   };
   const go = async () => {
     let a: Record<string, unknown>;
-    try { const s = settings(); a = monteCarloArgs({ iterations: s.n, seed: s.sd, riskEvents: events }); } catch (e) { return toast((e as Error).message); }
+    try { const s = settings(); a = monteCarloArgs({ iterations: s.n, seed: s.sd, riskEvents: events, level }); } catch (e) { return toast((e as Error).message); }
     setErr(''); setStopped(null);
     const r = await mc.start(a);
     if (!r) return;
@@ -55,10 +60,11 @@ export function MonteCarloPanel() {
       <div style={bar}>
         <label>Iterations <input type="number" value={iterations} min={10} step={100} style={{ width: 70 }} disabled={run} onChange={(e) => setIterations(Number(e.target.value))} /></label>
         <label>Seed <input value={seed} placeholder="random" style={{ width: 80 }} disabled={run} onChange={(e) => setSeed(e.target.value)} /></label>
+        <label title="Each iteration is levelled with the project's levelling settings (Tools > Level Resources); much slower on a big programme"><input type="checkbox" checked={level} disabled={run} onChange={(e) => tickLevel(e.target.checked)} /> Resource level after each iteration</label>
         <label>Risk events <select value={events} disabled={run} onChange={(e) => setEvents(e.target.value as RiskPhase | 'off')}><option value="pre">Pre-response</option><option value="post">Post-response</option><option value="off">Ignore</option></select></label>
         {!run ? <button className="btn primary" onClick={() => void go()}>Run Monte Carlo</button> : <button className="btn" onClick={mc.cancel} title="Stops the run and shows the iterations done. A second click ends the run if it does not stop (its work is not kept)">Cancel</button>}
         {run && <RunStatus progress={mc.progress} waiting="Starting the run in a separate process…" asked={mc.asked} />}
-        <ExportButton tool="monte_carlo" args={() => { const s = settings(); return { ...projectArgs(), iterations: s.n, ...(res ? { seed: res.seed } : s.sd != null ? { seed: s.sd } : {}), risk_events: events }; }} />
+        <ExportButton tool="monte_carlo" args={() => { const s = settings(); return { ...projectArgs(), iterations: s.n, ...(res ? { seed: res.seed } : s.sd != null ? { seed: s.sd } : {}), risk_events: events, ...(level ? { level: true } : {}) }; }} />
       </div>
       {err && <div style={{ color: '#b00020', whiteSpace: 'pre-wrap' }}>{err}</div>}
       {stopped && !err && <div className="muted">{stopped}</div>}
