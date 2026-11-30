@@ -773,7 +773,16 @@ export async function runMonteCarlo(db: Db, projIds: string[], opts: MonteCarloO
   const wd = (t: number) => (from == null || !Number.isFinite(t) ? NaN : pcal.workBetween(from, t) / 60 / hpdP);
   const wds = Float64Array.from(sorted, wd);
   const wMean = wds.reduce((x, y) => x + y, 0) / iterations, wStd = Math.sqrt(wds.reduce((x, y) => x + (y - wMean) ** 2, 0) / iterations);
-  const at = (d: number) => (from == null ? NaN : pcal.addWork(pcal.nextWorkStart(from), Math.max(0, Math.round(d * hpdP * 60))));
+  // a count of working days from the data date back to a date: counted on from the nearest date whose count is known (the data date, the
+  // deterministic finish, each iteration's finish), not walked from the data date, whose walk ends a programme levelled decades out
+  const known = from == null ? [] : [{ w: 0, t: pcal.nextWorkStart(from) }, ...[deterministicFinish, ...sorted].filter(Number.isFinite).map((t) => ({ w: pcal.workBetween(from, t), t }))];
+  const at = (d: number) => {
+    if (from == null) return NaN;
+    const m = Math.max(0, Math.round(d * hpdP * 60));
+    let k = known[0];
+    for (const x of known) if (Math.abs(x.w - m) < Math.abs(k.w - m)) k = x;
+    return m >= k.w ? pcal.addWork(k.t, m - k.w) : pcal.subWork(k.t, k.w - m);
+  };
   const days = {
     from, hoursPerDay: hpdP, deterministic: wd(deterministicFinish), mean: wMean, std: wStd, min: wds[0], max: wds[wds.length - 1],
     P10: percentile(wds, 0.1), P50: percentile(wds, 0.5), P80: percentile(wds, 0.8), P90: percentile(wds, 0.9),

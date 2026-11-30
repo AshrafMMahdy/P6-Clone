@@ -115,3 +115,18 @@ test('levelled iterations do not change each other: a run stopped and resumed eq
   assert.deepEqual(resumed.finish, whole.finish);
   assert.deepEqual(resumed.criticality, whole.criticality);
 });
+
+test('a programme that runs more than a century from its data date gets its finishes and sigma dates (a working-day count turned back into a date is not walked from the data date)', async () => {
+  const np = (await call('new_project', { currency: 'USD', id: `LG${Math.random().toString(36).slice(2, 6)}`, start: '2026-03-02' })).d;
+  const ops: unknown[] = [];
+  for (let i = 1; i <= 12; i++) ops.push({ op: 'add_activity', id: `L${i}`, name: `L${i}`, duration_days: 2500 }, ...(i > 1 ? [{ op: 'add_relationship', pred: `L${i - 1}`, succ: `L${i}` }] : []));
+  assert.equal((await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: ops })).err, false);
+  await call('schedule', { handle: np.handle, owner_key: np.owner_key });
+  const r = await call('monte_carlo', { handle: np.handle, iterations: 20, seed: 4, ...est });
+  assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 300));
+  const days = r.d.working_days;
+  // each sigma date is the date its working-day count from the data date reaches, counted independently with the activities' own calendar
+  for (const s of days.sigma) assert.ok(s.date && parseP6Date(s.date)! > parseP6Date('2120-01-01 00:00')!, JSON.stringify(s));
+  const order = days.sigma.map((s: any) => parseP6Date(s.date)!);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1], 'sigma dates in order');
+});

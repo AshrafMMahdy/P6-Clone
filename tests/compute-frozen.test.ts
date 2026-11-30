@@ -34,7 +34,8 @@ test('ended after a cancel: the rows it had sent out are the answer (evaluate_ba
   assert.deepEqual([b.partial, b.stopped, b.scenarios_done, b.scenarios_requested, b.scenarios.length], [true, 'cancelled', 2, 4, 2]);
   const day = 86_400_000, t0 = parseP6Date('2026-06-01 17:00')!;
   const finishes = Array.from({ length: 10 }, (_, i) => t0 + i * day);
-  const m = FROM_KEPT.monte_carlo([...finishes].reverse(), { iterations: 1000 }) as Record<string, any>;
+  // the iterations asked for come from the run's own first row (a levelled run with none given takes them by the programme's size)
+  const m = FROM_KEPT.monte_carlo([{ iterations_requested: 1000 }, ...[...finishes].reverse()], {}) as Record<string, any>;
   assert.deepEqual([m.partial, m.stopped, m.iterations_done, m.iterations_requested], [true, 'cancelled', 10, 1000]);
   assert.equal(parseP6Date(m.finish.min), finishes[0]);
   assert.equal(parseP6Date(m.finish.max), finishes[9]);
