@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { callEngineTool, callTool, instructions, toolResult, toolsList } from '../mcp/server.ts';
 import { setRoots } from '../mcp/runtime.ts';
+import { readFileSync } from 'node:fs';
+import { reasonerModelPath } from '../core/analysis/hrmRuntime.ts';
 
 const writeRoot = mkdtempSync(join(tmpdir(), 'p6-agent-tools-'));
 setRoots(join(import.meta.dirname, '..'), writeRoot);
@@ -220,4 +222,35 @@ test('get_activity {project, trace} traces the activity of that project (a file 
   assert.match(JSON.stringify(g.d.trace), /CHANGED IN TWIN/);
   const other = await agent('get_activity', { handle: h, project: first, activity_id: 'A1010', trace: { predecessors: 1 } });
   assert.doesNotMatch(JSON.stringify(other.d.trace), /CHANGED IN TWIN/);
+});
+
+test('optimize_schedule for the agent (item 29.6): an apply-only writer, no field_data, the removed objective said unused, changes and ops cut to 25 with totals and the file', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
+  const t = toolsList().find((x) => x.name === 'optimize_schedule')! as { inputSchema: { properties: Record<string, unknown> }; _meta?: Record<string, unknown> };
+  assert.deepEqual(t._meta?.['whiq/writes_when'], ['apply']);
+  assert.ok(!('field_data' in t.inputSchema.properties) && ['samples', 'seed', 'activities', 'apply'].every((k) => k in t.inputSchema.properties), JSON.stringify(Object.keys(t.inputSchema.properties)));
+  // a chain of 30 activities under a crew limit their crashed modes still fit: every crash shortens the finish, so the best proposal crashes all 30
+  const np = (await agent('new_project', { currency: 'USD', id: 'OPT30', start: '2026-06-01' })).d;
+  const h = np.handle, owner_key = np.owner_key;
+  const ids = Array.from({ length: 30 }, (_, i) => `T${i + 1}`);
+  const ops: unknown[] = [{ op: 'add_resource', id: 'crew', name: 'Crew', max_units_per_hour: 2 }];
+  for (const id of ids) ops.push({ op: 'add_activity', id, name: id, duration_days: 4 }, { op: 'assign_resource', activity: id, resource: 'crew', units_per_day: 8 });
+  ids.slice(1).forEach((id, i) => ops.push({ op: 'add_relationship', pred: ids[i], succ: id }));
+  assert.equal((await agent('edit', { handle: h, owner_key, operations: ops })).err, false);
+  await agent('schedule', { handle: h, owner_key });
+  const r = await agent('optimize_schedule', { handle: h, seed: 1, samples: 3, activities: ids.map((id) => ({ id, crash_days: 2, crash_cost: 10 })), field_data: true, objective: 'min_crash_cost', target_days: 5 });
+  assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 400));
+  for (const k of ['field_data', 'objective', 'target_days']) assert.ok(r.d.notes.some((n: string) => n.startsWith(`${k} was not used: optimize_schedule does not take it. optimize_schedule takes: `)), `${k}: ${JSON.stringify(r.d.notes)}`);
+  assert.equal(r.d.field_data, undefined);
+  for (const k of ['changes', 'ops']) {
+    assert.equal(r.d[k].length, 25, k);
+    assert.equal(r.d[`${k}_total`], 30, k);
+    // the note names the file that holds every one, and the file does
+    const file = /in (\S+\.(?:csv|json))/.exec(r.d[`${k}_note`])?.[1];
+    assert.ok(file, `${k}_note: ${r.d[`${k}_note`]}`);
+    if (file!.endsWith('.json')) assert.equal(JSON.parse(readFileSync(file!, 'utf8'))[k].length, 30, k);
+    else assert.equal(readFileSync(file!, 'utf8').trim().split('\n').length, 31, k);
+  }
+  // a list of 25 or fewer is whole, with no total (the list rule)
+  const few = await agent('optimize_schedule', { handle: h, seed: 1, samples: 3, activities: ids.slice(0, 3).map((id) => ({ id, crash_days: 2, crash_cost: 10 })) });
+  assert.ok(few.d.changes.length > 0 && few.d.changes.length <= 3 && !('changes_total' in few.d) && !('ops_total' in few.d), JSON.stringify(few.d).slice(0, 400));
 });

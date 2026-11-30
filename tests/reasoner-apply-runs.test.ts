@@ -332,7 +332,7 @@ for (const [fact, { ops, says }] of Object.entries(FACTS)) {
       assert.match(r.d.error.message, /^optimize_schedule: nothing was run\. The schedule is in progress \(/);
       assert.match(r.d.error.message, says);
       assert.match(r.d.error.message, /the schedule reasoner plans only work that has not started\.$/);
-      assert.equal(r.d.error.hint, 'To level resources on work in progress, use level_resources.');
+      assert.equal(r.d.error.hint, 'To level resources on work in progress, use level_resources; to shorten its remaining work, cut the remaining duration of critical activities a step at a time, least cost first, each step measured with evaluate.');
     }
     assert.equal(JSON.stringify((await call('read_table', { handle, table: 'TASK' })).d), before, 'nothing changed');
     const crash = await call('crash_schedule', { handle, owner_key, target_days: 3, activities: [{ id: 'A', crash_days: 6, crash_cost: 10 }] });

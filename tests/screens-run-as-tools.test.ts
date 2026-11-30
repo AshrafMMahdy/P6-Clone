@@ -341,7 +341,7 @@ test('Optimize: the screen’s Apply writes the run rule through writeWhiqFields
   const why = refusal(await run('optimize_schedule', { handle: h, ...optimizeArgs({}, 3, 1), field_data: true }));
   assert.match(why!, /nothing was run\. The schedule is in progress \(1 activity has actual dates or progress\), and the schedule reasoner plans only work that has not started\./);
   // (the same words the agent reads: levelling for work in progress; crash_schedule is the desktop's panel, not a tool the agent has: item 29.6)
-  assert.match(why!, /To level resources on work in progress, use level_resources\.$/);
+  assert.match(why!, /To level resources on work in progress, use level_resources; to shorten its remaining work, cut the remaining duration of critical activities a step at a time, least cost first, each step measured with evaluate\.$/);
 });
 
 test('Crashing: the panel’s Apply on a copy leaves the WHIQ fields and values of the tool’s apply: true', async () => {

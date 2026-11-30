@@ -17,10 +17,12 @@ import type { CrashActivity } from './crash.ts';
 import { isLoe, isWbs, type Tick } from './common.ts';
 import { fieldChange } from './whiq-fields.ts';
 
+// AGREED LIMIT (owner, 2026-11-28): 3 modes per activity — the most crash modes the reasoner weighs for one activity — why: item 26 rule 6, "necessary - agreed" — necessary because it is the trained model's shape (its inputs hold 3 modes).
 export const REASONER_KMAX = 3;
 /** The most activities the model reads at once: the largest network it was trained on. Its inputs and its memory grow with the square
  *  of the activities (11,425 at once does not fit any PC), so a larger schedule is read a window of this many at a time (reasonerOutput):
  *  no schedule is too large for it (owner 2026-11-09; measured on real schedules: windows finish as soon as the whole network, or sooner). */
+// AGREED LIMIT (owner, 2026-11-28): 512 activities — the most the model reads at once; a larger schedule is read a window at a time — why: item 26 rule 6, "necessary - agreed" — necessary because it is the trained model's shape (the largest network it was trained on).
 export const REASONER_WINDOW = 512;
 
 export interface HrmMode { duration: number; crewSize: number; cost: number }
@@ -300,6 +302,7 @@ export async function decode(inst: HrmInstance, out: { priority: ArrayLike<numbe
   const early = serialSgs(acts, acts.map((a) => a.duration), new Map(), undefined, horizon).start;
   await o.tick?.(starts, 9, `starting placement ${starts + 1} of 9: earliest start (no resource limit)`);
   { const c = run(normal, early.map((v, i) => -v + first(i)), 'earliest start (no resource limit)'); starts++; if (better(c, best)) best = c; }
+  // AGREED LIMIT (owner, 2026-11-28): 200 placements tried, 64 above 120 activities — how many orders the reasoner samples before it keeps the best (the agent may pass samples) — why: item 26 rule 4, "Defaults - agreed" — arbitrary by agreement.
   const K = o.samples ?? (n > 120 ? 64 : 200);
   for (let k = 0; k < K; k++) {
     if (o.tick) await o.tick(k, K, `trajectory ${k} of ${K}`); // every trajectory: on a large schedule one takes seconds, and a cancel waits for the next tick

@@ -39,7 +39,7 @@ const init = await rpc('initialize', { protocolVersion: '2025-03-26', capabiliti
 child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const tools = (await rpc('tools/list', {})).result?.tools ?? [];
 const names = tools.map((t) => t.name);
-// the agent's 33 tools (item 29.4): one tool per job, its parts chosen by its arguments
+// the agent's 34 tools (item 29.4; optimize_schedule again since 29.6): one tool per job, its parts chosen by its arguments
 const FOURD = ['open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d', 'set_element_status', 'render_4d'];
 const LOB = ['lob_edit', 'lob_view'];
 const ANALYSIS = ['check_schedule', 'float_paths', 'usage', 'evaluate', 'compare', 'monte_carlo', 'level_resources', 'optimize_schedule'];

@@ -61,7 +61,7 @@ export const SPECS: Spec[] = [
   { name: 'get_activity', set: 'core', lead: 'Everything about one activity or many; trace follows their logic further (P6 Trace Logic).',
     parts: [{ impl: 'get_activity', label: 'the activities' }],
     sections: [{ key: 'trace', impl: 'trace_logic', label: 'trace: true or {predecessors, successors, driving_only, max_per_level} — Trace Logic, answered under trace' }] },
-  { name: 'project_summary', set: 'core', lead: 'Overview of the open project(s); with projects, wbs or dictionaries, those too.',
+  { name: 'project_summary', set: 'core', lead: 'Overview of the open project(s); with all_projects, wbs or dictionaries, those too.',
     parts: [{ impl: 'project_summary', label: 'the overview' }],
     sections: [
       { key: 'all_projects', impl: 'list_projects', label: 'all_projects: true or {text, offset} — every project in the file, answered under all_projects' },
