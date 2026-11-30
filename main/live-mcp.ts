@@ -8,10 +8,11 @@ import { serveMcpHttp } from '../mcp/httpTransport.ts';
 
 export interface LiveTool { name: string; description: string; parameters: Record<string, unknown> }
 const INSTRUCTIONS = 'The schedule open in the P6 Clone window in front of the user. These tools read the open projects and work the app '
-  + 'visibly: menus open on screen, a cursor moves to what is clicked, typing appears, every change can be undone (Ctrl+Z) and deletions ask '
-  + 'the user first. Use them to act on the open schedule; use the p6clone engine tools for files. To run those engine '
-  + 'tools on the open project (schedule, check_schedule, monte_carlo, ...), export_project saves it into the working '
-  + 'folder; open_file that path, then work on its handle (changes there do not reach the app: make them with edit_project).';
+  + 'visibly (ui): menus open on screen, a cursor moves to what is clicked, typing appears; edit changes the open project with the '
+  + 'engine\u2019s operations, every change can be undone (Edit > Undo) and deletions ask the user first. Use them to act on the open '
+  + 'schedule; use the p6clone engine tools for files. To run those engine tools on the open project (schedule, check_schedule, '
+  + 'monte_carlo, ...), save writes it into the working folder; open_file that path, then work on its handle (changes there do not '
+  + 'reach the app: make them with edit here, or with the app\u2019s own commands through ui).';
 
 export async function startLiveMcp(getWin: () => BrowserWindow | null): Promise<{ url: string; token: string; close: () => void }> {
   let next = 0;

@@ -154,7 +154,7 @@ export function namesCurrency(name: string, a: Record<string, unknown>): boolean
     case 'activity_table': return a.of === 'assignments';
     // (the desktop's embedded agent calls these by the agent's names: its usage gives the totals at the data date, which carry costs; report run runs one)
     case 'usage': return true;
-    case 'report': return a.action === 'run';
+    case 'report': return a.action === 'run' && a.output == null; // (with output the desktop opens its Run Report dialog: no figures)
     default: return false;
   }
 }

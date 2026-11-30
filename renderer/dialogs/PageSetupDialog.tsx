@@ -88,9 +88,10 @@ export function PageSetupDialog() {
           </fieldset>
           <fieldset><legend>Timescale</legend>
             <label style={{ marginRight: 14 }}><input type="radio" name="range" checked={ps.range === 'project'} onChange={() => set({ range: 'project' })} /> Whole project</label>
-            <label><input type="radio" name="range" checked={ps.range === 'custom'} onChange={() => set({ range: 'custom' })} /> From</label>{' '}
-            <input type="date" disabled={ps.range !== 'custom'} value={ps.from.slice(0, 10)} onChange={(e) => set({ from: e.target.value })} /> to{' '}
-            <input type="date" disabled={ps.range !== 'custom'} value={ps.to.slice(0, 10)} onChange={(e) => set({ to: e.target.value })} />
+            {/* each date its own label, so the assistant's ui can type into it by name (item 29.5) */}
+            <label style={{ marginRight: 8 }}><input type="radio" name="range" checked={ps.range === 'custom'} onChange={() => set({ range: 'custom' })} /> Dates</label>
+            <label>From <input type="date" disabled={ps.range !== 'custom'} value={ps.from.slice(0, 10)} onChange={(e) => set({ from: e.target.value })} /></label>{' '}
+            <label>to <input type="date" disabled={ps.range !== 'custom'} value={ps.to.slice(0, 10)} onChange={(e) => set({ to: e.target.value })} /></label>
           </fieldset>
         </>}
         {tab === 'columns' && <>

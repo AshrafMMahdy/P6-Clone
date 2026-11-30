@@ -83,9 +83,22 @@ if (existsSync(xlsx)) {
 }
 
 // 5. the agent prepares a printout and opens the preview
+// File > Page Setup worked on screen (item 29.5: the bespoke print-options tool is gone; every setting is the dialog's): A4 landscape,
+// the columns only, Original Duration hidden and Free Float shown (each by its row), the footer's right, then the preview
 const steps = [
-  { name: 'set_print_options', args: { settings: { content: 'table', columns: ['task_code', 'task_name', 'start', 'finish'], paper: 'A4', landscape: true, footer: { right: 'Sheet [Page]/[Pages]' } } } },
-  { name: 'ui_menu', args: { path: 'File > Print Preview' } },
+  { name: 'ui', args: { action: 'menu', path: 'File > Page Setup...' } },
+  { name: 'ui', args: { action: 'type', field: 'paper size', text: 'A4' } },
+  { name: 'ui', args: { action: 'type', field: 'landscape', text: 'true' } },
+  { name: 'ui', args: { action: 'click', target: 'Content' } },
+  { name: 'ui', args: { action: 'type', field: 'columns only', text: 'true' } },
+  { name: 'ui', args: { action: 'click', target: 'Columns' } },
+  { name: 'ui', args: { action: 'type', field: 'same columns as the layout (view > columns)', text: 'false' } },
+  { name: 'ui', args: { action: 'click', target: 'Hide', row: 'Original Duration' } },
+  { name: 'ui', args: { action: 'click', target: 'Show', row: 'Free Float' } },
+  { name: 'ui', args: { action: 'click', target: 'Footer' } },
+  { name: 'ui', args: { action: 'type', field: 'right', text: 'Sheet [Page]/[Pages]' } },
+  { name: 'ui', args: { action: 'click', target: 'OK' } },
+  { name: 'ui', args: { action: 'menu', path: 'File > Print Preview' } },
 ];
 // the steps through the embedded platform agent (a scripted stand-in model, fake-model.ts): its live tools are the app's (item 26: the panel has no loop of its own)
 const results: any[] = [];
@@ -102,7 +115,11 @@ await win.waitForSelector('.ai-strip'); await win.waitForTimeout(400); if (!(awa
 await win.waitForSelector('.ai-head b:has-text("Scheduler Agent")', { timeout: 15000 });
 await win.fill('.ai-panel textarea', 'Print just the activity list on A4'); await win.keyboard.press('Enter');
 await win.waitForSelector('.ai-panel .ai-msg:has-text("Printout prepared.")', { timeout: 300000 }).catch(() => {});
-ok(results[0]?.settings?.content === 'table' && results[0]?.pages >= 1 && results[0]?.printable_columns?.includes('total_float'), 'set_print_options applied the settings and reported pages: ' + JSON.stringify({ c: results[0]?.settings?.content, p: results[0]?.pages }));
+const setup = await win.evaluate(() => JSON.parse(localStorage.getItem('p6clone.pageSetup') ?? '{}'));
+ok(results.length >= steps.length && results.every((r) => !r.error), 'every on-screen step ran: ' + JSON.stringify(results.find((r) => r.error) ?? {}).slice(0, 200));
+ok(results[7]?.screen?.dialog?.lists?.some((l: any) => l.rows.some((r: any) => r.text === 'free float' && r.buttons?.includes('Show'))), 'the screen lists each column row with its buttons');
+ok(setup.paper === 'A4' && setup.landscape === true && setup.content === 'table' && setup.footer?.right === 'Sheet [Page]/[Pages]'
+  && JSON.stringify(setup.columns) === JSON.stringify(['task_code', 'task_name', 'rem_dur', 'pct', 'start', 'finish', 'total_float', 'free_float']), 'Page Setup holds what the agent set on screen: ' + JSON.stringify(setup).slice(0, 300));
 const pv2 = await previewPdf();
 ok(!!pv2, 'the assistant opened Print Preview for the user');
 await closePreviews();

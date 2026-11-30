@@ -1,5 +1,5 @@
 // End-to-end: the embedded platform agent's own scheduler tools and code sandbox on the open project, with a scripted
-// stand-in model (fake-model.ts): it saves the open project into the working folder (export_project, a live tool),
+// stand-in model (fake-model.ts): it saves the open project into the working folder (save, a live tool),
 // opens it in its scheduler (the platform's P6 clone tools: open_file, then project_summary), and runs Python in the code
 // sandbox (run_code). Each step's result is checked as the model saw it.
 //   node tests/e2e/whiq-tools.ts [--sandbox wsl|pyodide] [--exe <P6 Clone.exe>]   (needs vendor/whiq-agent, and vendor/pyodide)
@@ -19,7 +19,7 @@ const fake = await fakeModel((r) => {
   const done = results(r);
   seen = done;
   if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*', 'mcp__p6clone__open_file', 'mcp__p6clone__project_summary', 'run_code'] } };
-  if (done.length === 1) return { call: 'mcp__p6clone_live__export_project', args: {} };
+  if (done.length === 1) return { call: 'mcp__p6clone_live__save', args: {} };
   if (done.length === 2) return { call: 'mcp__p6clone__open_file', args: { path: /path\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[1])?.[1] ?? '00_INPUTS/missing.xer' } };
   if (done.length === 3) return { call: 'mcp__p6clone__project_summary', args: { handle: /handle\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[2])?.[1] ?? 'missing' } };
   if (done.length === 4) return { call: 'run_code', args: { language: 'python', code: 'import numpy, pandas\nprint("sandbox-ok", numpy.__version__, int(pandas.DataFrame({"a": [1, 2, 3]}).a.sum()))' } };
@@ -45,7 +45,7 @@ await win.keyboard.press('Enter');
 await win.waitForSelector('.ai-panel .ai-msg:has-text("Done: exported")', { timeout: 300000 }).catch(() => {});
 const short = (s?: string) => (s ?? '(none)').slice(0, 300).replace(/\s+/g, ' ');
 const xer = join(folder, '00_INPUTS', 'CFC Modified.xer');
-ok(existsSync(xer) && readFileSync(xer, 'latin1').startsWith('ERMHDR'), `export_project saved the open project into the working folder: ${short(seen[1])}`);
+ok(existsSync(xer) && readFileSync(xer, 'latin1').startsWith('ERMHDR'), `save wrote the open project into the working folder: ${short(seen[1])}`);
 ok(/handle/.test(seen[2] ?? '') && !/"error"/.test(seen[2] ?? ''), `open_file opened it in the scheduler: ${short(seen[2])}`);
 ok(/activit/i.test(seen[3] ?? '') && !/"error"/.test(seen[3] ?? ''), `project_summary read it: ${short(seen[3])}`);
 ok(/sandbox-ok \S+ 6/.test(seen[4] ?? ''), `run_code ran Python in the ${kind} sandbox: ${short(seen[4])}`);

@@ -40,7 +40,12 @@ const SUB: Record<string, string> = { dispatch_agents: 'Sub-agents', handover: '
 /** A tool call as a short line: on-screen work, an engine, a sub-agent or a platform tool. */
 function toolLine(name: string, args: Record<string, any>): string {
   const live = /^mcp__p6clone_live__(.+)$/.exec(name);
-  if (live) return `On screen: ${live[1].replace(/_/g, ' ')}${args.path ? ` ${args.path}` : args.target ? ` "${args.target}"` : args.activity_id ? ` ${args.activity_id}` : ''}`;
+  if (live) {
+    // ui by its action (menu path, what is clicked and in which row, the field typed into, the activity selected); the other tools by name
+    const act = live[1] === 'ui' ? String(args.action ?? 'screen') : null;
+    const what = act === 'screen' ? 'looking' : act ?? live[1].replace(/_/g, ' ');
+    return `On screen: ${what}${args.path ? ` ${args.path}` : args.target ? ` "${args.target}"${args.row ? ` in "${args.row}"` : ''}` : args.field ? ` into "${args.field}"` : args.activity_id ? ` ${args.activity_id}` : args.action && live[1] === 'report' ? ` ${args.action}${args.report ? ` "${args.report}"` : ''}` : ''}`;
+  }
   const engine = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(name);
   if (engine) return `${engine[1]}: ${engine[2].replace(/_/g, ' ')}`;
   if (SUB[name]) {

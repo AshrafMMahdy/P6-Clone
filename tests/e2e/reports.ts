@@ -76,9 +76,10 @@ ok(/Budget at Completion/.test(heads) && /Earned Value Cost/.test(heads) && /Cos
 
 // 5. the agent makes a report on screen and reads one
 const steps = [
-  { name: 'create_report', args: { name: 'AI Float Watch', subject: 'activities', columns: ['task_code', 'task_name', 'finish', 'total_float'], filter: 'open', group_by: 'none', sort_by: 'total_float' } },
-  { name: 'open_report', args: { report: 'Critical Activities' } },
-  { name: 'run_report_dialog', args: { report: 'Critical Activities', output: 'excel' } },
+  // (item 29.5: a report of one's own is edit's create_report, sent alone, through the wizard on screen; report runs one, with output its dialog)
+  { name: 'edit', args: { operations: [{ op: 'create_report', name: 'AI Float Watch', subject: 'activities', columns: ['task_code', 'task_name', 'finish', 'total_float'], filter: 'open', group_by: 'none', sort_by: 'total_float' }] } },
+  { name: 'report', args: { action: 'run', report: 'Critical Activities' } },
+  { name: 'report', args: { action: 'run', report: 'Critical Activities', output: 'excel' } },
 ];
 // the steps through the embedded platform agent (a scripted stand-in model, fake-model.ts): its live tools are the app's (item 26: the panel has no loop of its own)
 const results: any[] = [];
@@ -100,10 +101,10 @@ for (let i = 0; i < 3000 && !(await win.locator('.ai-panel .ai-msg:has-text("Rep
   await win.waitForTimeout(100);
 }
 ok([...seen].some((x) => x.includes('Report Wizard - Columns')) && [...seen].some((x) => x.includes('Report Wizard - Filter')), 'the wizard pages were shown on screen: ' + [...seen].filter((x) => x.includes('Wizard')).join(', '));
-ok(results[0]?.saved === 'AI Float Watch' && await win.locator('.report-item:has-text("AI Float Watch")').count() === 1, 'create_report saved the report: ' + JSON.stringify(results[0]).slice(0, 160));
-ok(results[1]?.total_rows === 46 && results[1]?.rows?.[0]?.['Activity ID'], 'open_report returned the rows to read: ' + JSON.stringify(results[1]).slice(0, 120));
-ok((await win.locator('.report-page h2').innerText()) === 'Critical Activities', 'open_report showed the report on screen');
-ok(await win.locator('.dialog-title:has-text("Run Report")').count() === 1 && await win.locator('.dialog label:has-text("Excel Workbook") input').isChecked(), 'run_report_dialog opened Run Report with Excel chosen, for the user to press OK');
+ok(results[0]?.saved === 'AI Float Watch' && await win.locator('.report-item:has-text("AI Float Watch")').count() === 1, 'edit {create_report} saved the report through the wizard: ' + JSON.stringify(results[0]).slice(0, 160));
+ok(results[1]?.total_rows === 46 && results[1]?.rows?.[0]?.['Activity ID'], 'report {action: run} returned the rows to read: ' + JSON.stringify(results[1]).slice(0, 120));
+ok((await win.locator('.report-page h2').innerText()) === 'Critical Activities', 'report {action: run} showed the report on screen');
+ok(await win.locator('.dialog-title:has-text("Run Report")').count() === 1 && await win.locator('.dialog label:has-text("Excel Workbook") input').isChecked(), 'report {action: run, output: excel} opened Run Report with Excel chosen, for the user to press OK');
 ok(!errors.length, 'no page errors ' + errors.join(' | '));
 await app.close(); fake.close();
 rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });

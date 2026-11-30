@@ -28,8 +28,10 @@ const cfg = JSON.parse(readFileSync(join(profile, 'whiq', 'runtime', 'mcp-server
 const rpc = async (method: string, params: unknown) => (await (await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...cfg.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as any;
 const list = await rpc('tools/list', {});
 const names = (list.result?.tools ?? []).map((t: any) => t.name);
-ok(['ui_menu', 'ui_click', 'edit_project', 'list_projects'].every((n) => names.includes(n)), `live tools offered (${names.length}): ${names.slice(0, 8).join(', ')}`);
-const call = await rpc('tools/call', { name: 'list_projects', arguments: {} });
+// item 29.5: the lookups, ui, edit, report and save (the engine's vocabulary), the bespoke ones gone
+ok(JSON.stringify([...names].sort()) === JSON.stringify(['activity_table', 'edit', 'get_activity', 'project_summary', 'report', 'save', 'ui', 'usage']), `live tools offered (${names.length}): ${names.join(', ')}`);
+const call = await rpc('tools/call', { name: 'project_summary', arguments: { all_projects: true, colour: 'red' } });
+ok(/colour was not used: project_summary does not take it/.test(call.result?.content?.[0]?.text ?? ''), 'an argument nothing used is said (29.5.1)');
 ok(/CFC/.test(call.result?.content?.[0]?.text ?? ''), `a live tool reads the open schedule: ${(call.result?.content?.[0]?.text ?? JSON.stringify(call)).slice(0, 120)}`);
 const bad = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 ok(bad.status === 401, 'the live endpoint refuses a caller without its token');
