@@ -363,7 +363,7 @@ export async function runAnalysis(name: string, a: Record<string, any>, s: Sessi
       let r;
       try { r = await optimizeSchedule(s.db, projIds, { samples, seed: countArg(a.seed, 'seed'), activities: a.activities, hoursPerDay: s.hpd, tick: h.tick, maxPriority }, nodeInfer, ops); }
       catch (e) { if (e instanceof ReasonerUnavailable) return fail('reasoner_unavailable', e.message, 'Use level_resources (P6 leveling) meanwhile.'); throw e; }
-      if (!r.ok) return fail(r.error.code, r.error.message, r.error.code === 'reasoner_failed' ? 'Use level_resources (P6 leveling) meanwhile.' : 'Give resources a Max Units/Time limit (add_resource max_units_per_hour) or pass crash data in activities.');
+      if (!r.ok) return fail(r.error.code, r.error.message, r.error.code === 'reasoner_failed' ? 'Use level_resources (P6 leveling) meanwhile.' : 'Give resources a Max Units/Time limit (edit update_resource {id, max_units_per_day}) or pass crash data in activities.');
       const { order, dates, biggest_changes, priority_rows: priorityRows, field_changes: fieldChanges, field_ranks: fieldRanks, ...answer } = r;
       // a cancelled run changes nothing, apply or not (as crash_schedule): the proposal is the answer, with the edit operations to apply by edit
       let stopped = r.partial === true, lateCancel: { partial: true; stopped: 'cancelled'; late: true } | undefined;
