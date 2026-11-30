@@ -225,7 +225,7 @@ test('get_activity {project, trace} traces the activity of that project (a file 
 });
 
 test('optimize_schedule for the agent (item 29.6): an apply-only writer, no field_data, the removed objective said unused, changes and ops cut to 25 with totals and the file', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
-  const t = toolsList().find((x) => x.name === 'optimize_schedule')! as { inputSchema: { properties: Record<string, unknown> }; _meta?: Record<string, unknown> };
+  const t = toolsList().find((x) => x.name === 'optimize_schedule')! as unknown as { inputSchema: { properties: Record<string, unknown> }; _meta?: Record<string, unknown> };
   assert.deepEqual(t._meta?.['whiq/writes_when'], ['apply']);
   assert.ok(!('field_data' in t.inputSchema.properties) && ['samples', 'seed', 'activities', 'apply'].every((k) => k in t.inputSchema.properties), JSON.stringify(Object.keys(t.inputSchema.properties)));
   // a chain of 30 activities under a crew limit their crashed modes still fit: every crash shortens the finish, so the best proposal crashes all 30
