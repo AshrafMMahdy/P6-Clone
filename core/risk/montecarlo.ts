@@ -171,6 +171,8 @@ export function defaultEstimates(db: Db, projIds: string[], minPct = 90, maxPct 
 // 1,000 — 2,000; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300 (the agent may pass more) — why: each levelled iteration costs a
 // levelling, which grows faster than the programme (measured on one core: 0.05-0.2 s under 1,000 activities, 0.5 s at 2-3k, 0.9 s at 5.6k, 1.8 s
 // at 11.4k, 6.3 s at 16k), so each size gets about a quarter of an hour on the hosted server's one free core — arbitrary by agreement.
+// (owner 2026-11-30: those times are one machine's, the worst case; a larger server or a PC finishes sooner. The counts stay the same on every machine,
+// so a seeded run gives the same answer wherever it runs; the agent is told the times as the worst case, and the run's own time left.)
 export const LEVELED_ITERATIONS: readonly [number, number][] = [[1000, 2000], [5000, 1000], [10000, 500], [Infinity, 300]];
 /** The iterations of a levelled run with none given, by the activities it covers (the MCP server and the desktop's Risks screens). */
 export const leveledIterations = (activities: number): number => LEVELED_ITERATIONS.find(([upTo]) => activities <= upTo)![1];

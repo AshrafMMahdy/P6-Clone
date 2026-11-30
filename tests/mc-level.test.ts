@@ -90,7 +90,12 @@ test('the description tells the agent the time a levelled iteration takes by siz
   const d = engineToolsList().find((t: any) => t.name === 'monte_carlo')!.description;
   assert.match(d, /Resource level after each iteration/);
   assert.match(d, /0\.05-0\.2 s under 1,000 activities, 0\.5 s at 2-3k, 0\.9 s at 5-6k, 1\.8 s at 11k, 6 s at 16k/);
+  // measured where, and the worst case: the run's own time left is what to tell the user (owner 2026-11-30: the figures are one machine's)
+  assert.match(d, /take these as the worst case \(the hosted server, 2 vCPU and 8 GiB, is the smallest the platform runs on\): a larger server or a PC is faster, and job_status gives the run\u2019s own time left/);
+  // this server's own processors and cap, from the machine it runs on
+  const { cpus } = await import('node:os');
+  assert.ok(d.includes(`on this server ${cpus().length} processor${cpus().length === 1 ? '' : 's'}, so ${Math.max(1, cpus().length - 1)} at a time`), d.slice(d.indexOf('Levelled runs go'), d.indexOf('Levelled runs go') + 200));
   assert.match(d, /up to 1,000 — 2,000 iterations; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300/);
   assert.match(d, /say what it would cost \(10,000 at 11k activities is about five hours\)/);
-  assert.match(d, /at most the CPU count less one at a time/);
+  assert.match(d, /at most the CPU count less one at a time \(at least one\)/);
 });
