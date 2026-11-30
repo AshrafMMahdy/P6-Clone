@@ -245,6 +245,9 @@ test('the Navisworks reader’s heap follows the memory budget (plus headroom), 
   assert.equal(nwdHeapMb(100000, 256 * GB), 100000 + 512, 'no fixed ceiling: a 256 GB machine gives a big budget its heap (owner 2026-11-30)');
   assert.equal(nwdHeapMb(8192, 8 * GB), 4096, 'a small machine: half its memory');
   assert.equal(nwdHeapMb(256, 64 * GB), 1024, 'the floor');
+  // the geometry process: half the machine, at least 1 GB, no fixed ceiling (29.7.1: it was also held to 4 GB)
+  const { geometryHeapMb } = await import('../core/bim/parse.ts');
+  assert.deepEqual([1, 8, 64].map((g) => geometryHeapMb(g * GB)), [1024, 4096, 32768]);
   // the budget when none is set: a quarter of the machine in 256 MB steps, at least 768 MB (the platform's own rule)
   assert.deepEqual([4, 8, 16, 64, 2].map((g) => defaultBudgetMb(g * GB)), [1024, 2048, 4096, 16384, 768]);
   const was = process.env.P6CLONE_MEM_BUDGET_MB;

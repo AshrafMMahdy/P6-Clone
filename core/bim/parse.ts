@@ -226,9 +226,9 @@ export async function meshWith(index: IfcIndex, opts: ParseIfcOptions, build: (o
 // ── geometry worker ───────────────────────────────────────────────────────────────────────────────────────────
 interface RunSummary { elements: number; placements: number; meshes: number; failures: number; geomBytes: number; peakRssMb?: number }
 
-// a child's own JS heap is small (typed arrays and WASM live outside it); the ceiling only keeps a runaway child from
-// growing past what the machine has
-const heapMb = () => Math.max(1024, Math.min(4096, Math.floor((machineMemBytes() / 1048576) * 0.5)));
+// a child's own JS heap is small (typed arrays and WASM live outside it); its limit only keeps a runaway child from growing past what the
+// machine has: half of it, at least 1 GB (no fixed ceiling: it was also held to 4 GB; owner 2026-11-30, every launch scales with the machine, 29.7.1)
+export const geometryHeapMb = (ramBytes: number = machineMemBytes()) => Math.max(1024, Math.floor((ramBytes / 1048576) * 0.5));
 const childEnv = () => ({ ...process.env, ...heartbeatEnv(), P6CLONE_WEBIFC: webIfcEntry(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
 
 /** What the agent is told when the liveness watch ended a worker: the step, how long with no progress or the bound passed, what was
@@ -243,7 +243,7 @@ const stuckOf = (i: StuckInfo, what: string, tried: string) => ({ note: stuckMes
  *  the work going on instead of a reader that seems idle. */
 export function runNode(script: string, args: string[], done: () => boolean, what = 'A worker', tried = 'one pass of the worker over its input'): Promise<Run> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [`--max-old-space-size=${heapMb()}`, ...childV8Flags(), script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
+    const child = spawn(process.execPath, [`--max-old-space-size=${geometryHeapMb()}`, ...childV8Flags(), script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
     let err = '', stuck: StuckInfo | null = null, lastStep = '', lastDone = -1, lastSince = Infinity;
     child.stderr.on('data', (d) => { err = (err + String(d)).slice(-2000); });
     const stop = heartbeatWatcher(child, {
@@ -467,7 +467,7 @@ function runGeometryWorker(ifc: string, outDir: string, productsBin: string, opt
   return new Promise((resolve) => {
     // web-ifc's WebAssembly memory is capped at 4 GB by WebAssembly itself (a model past that keeps its index, without
     // geometry); what a run takes follows the chunk it meshes
-    const child = spawn(process.execPath, [`--max-old-space-size=${heapMb()}`, ...childV8Flags(), script, ifc, outDir, '4', productsBin], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
+    const child = spawn(process.execPath, [`--max-old-space-size=${geometryHeapMb()}`, ...childV8Flags(), script, ifc, outDir, '4', productsBin], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
     let err = '', out = '', stuck: StuckInfo | null = null;
     // AGREED LIMIT (owner, 2026-11-28): 4,000 characters — a child's error is taken from the last 4,000 characters of its output — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
     child.stderr.on('data', (d) => { err += String(d); if (err.length > 4000) err = err.slice(-4000); });
