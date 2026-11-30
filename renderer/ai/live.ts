@@ -1,7 +1,7 @@
 // The assistant operating the app in front of the user, like remote control: a cursor glides to what it clicks,
 // menus open on screen with the chosen item highlighted, typing appears character by character. Every change goes
 // through the normal undoable edit path (Ctrl+Z), and deletions ask first.
-import type { ToolDef } from '../../core/query/tools.ts';
+import { TOOLS, type ToolDef } from '../../core/query/tools.ts';
 import { applyOps, OP_GUIDE, OP_NAMES } from '../../core/project/ops.ts';
 import { rows } from '../../core/db.ts';
 import { getDb, getUi, mutate, setUi } from '../store.ts';
@@ -36,9 +36,9 @@ export function liveTools(): ToolDef[] {
   const menus = menuPaths();
   return [
     { name: 'ui', description: 'The app in front of the user, worked on screen as the user works it: menus open visibly, a cursor moves to what it clicks, typing appears. '
-      + 'action: screen (the default) — what is on screen now: the window, the open dialog with its tabs, fields and their values, buttons and lists, the selected activity; '
+      + 'action: screen (the default) — what is on screen now: the window, the open dialog with its tabs, fields and their values (each by the label type finds it by), buttons, what it says, and its lists (the rows in view, with rows_total when a list scrolls; a row out of view is clicked by its words all the same), the selected activity; '
       + 'menu — choose a menu command (path, such as "Tools > Schedule..." or "View > Zoom > Zoom In"); '
-      + 'click — click a visible button, tab or label by its text or tooltip (target: dialog buttons such as "OK", toolbar buttons such as "Zoom In", the windows on the left such as "Activities", detail tabs such as "Relationships"); where several share a name, as each column\u2019s "Show" and "Hide" in File > Page Setup > Columns, row is the text of the row it is in (such as "Total Float"); '
+      + 'click — click a visible button, tab, label or list row by its text or tooltip (target: dialog buttons such as "OK", toolbar buttons such as "Zoom In", the windows on the left such as "Activities", detail tabs such as "Relationships", a row of a list such as a column in View > Columns, a table row by any of its cells); where several share a name, as each column\u2019s "Show" and "Hide" in File > Page Setup > Columns, row is the text of the row it is in (such as "Total Float"); '
       + 'type — type text into a field of the open dialog, found by its label (field, such as "Current Data Date"; text: a checkbox or an option takes true or false, a dropdown one of its options); '
       + 'select — select an activity in the Activities window by its Activity ID (activity_id) and scroll it into view. '
       + 'Each answer gives the screen after it. Undo and redo are Edit > Undo and Edit > Redo. Printing is set in File > Page Setup... (paper, margins, text size, what is printed, the printed columns, Gantt options, timescale, header and footer), then File > Print Preview, File > Print... or File > Save as PDF..., which the user completes.'
@@ -56,15 +56,15 @@ export function liveTools(): ToolDef[] {
       + 'A report of your own is the operation create_report, sent alone ({op: "create_report", name, subject, columns, filter, group_by, sort_by, sort_desc, title, group}): the Report Wizard is clicked through on screen, page by page, so the user watches each (subject area, columns, filter, group and sort, title), and the report is saved in the Reports window. ' + REPORT_FIELDS + '\n' + OP_GUIDE,
       parameters: { type: 'object', properties: { operations: { type: 'array', items: { type: 'object', properties: { op: { type: 'string', enum: [...OP_NAMES, 'create_report'] } }, required: ['op'] } } }, required: ['operations'] } },
     { name: 'report', description: 'Reports in Tools > Reports, on screen, as the engine\u2019s report. action list (the default): the reports (P6\u2019s standard reports by group, and the user\u2019s own), with ids. '
-      + 'action run: report, an id or name from the list. Without output the report is shown in the Reports window (the user sees it selected and previewed) and its columns and rows come back so you can read and explain it: every row, or offset / limit for a part (total_rows says how many); weeks: the lookahead weeks of the Lookahead report. '
+      + 'action run: report, an id or name from the list. Without output the report is shown in the Reports window (the user sees it selected and previewed) and its columns and rows come back so you can read and explain it: every row, or a page with max_rows and offset (total_rows says how many; next_offset while more remain); weeks: the lookahead weeks of the Lookahead report. '
       + `With output (${REPORT_OUTPUTS.join(', ')}: preview is Print Preview, text is ASCII / CSV) the Run Report dialog opens with that output chosen: for preview you may then click "OK" (ui); for the printer and the files the user presses OK and chooses where to save. A report of your own is edit\u2019s operation create_report.`,
       parameters: { type: 'object', properties: {
         action: { type: 'string', enum: ['list', 'run'], description: 'list (the default) or run' },
         report: { type: 'string', description: 'run: an id or name from the list' },
         output: { type: 'string', enum: REPORT_OUTPUTS, description: 'run: the Run Report dialog with this output chosen; without it, the rows' },
         weeks: { type: 'number', description: 'run without output: the lookahead weeks (Lookahead report)' },
-        offset: { type: 'number', description: 'run without output: the first row to return (default 0)' },
-        limit: { type: 'number', description: 'run without output: how many rows (default: every one)' },
+        max_rows: { type: 'number', description: 'run without output: rows a page (default: every row)' },
+        offset: { type: 'number', description: 'run without output: rows to skip: the next_offset of the previous page' },
       } } },
   ];
 }
@@ -74,8 +74,15 @@ export function livePart(name: string, a: Record<string, unknown>): { label: str
     const act = String(a.action ?? 'screen');
     return { label: `ui {action: ${act}}`, takes: ['action', ...(UI_ACTIONS[act] ?? [])], others: Object.entries(UI_ACTIONS).filter(([k]) => k !== act).map(([k, v]) => [`ui {action: ${k}}`, v]) };
   }
+  if (name === 'usage') {
+    // the lookup each kind runs: earned value of the activities, the resources' summary (core/query/liveTools.ts)
+    const keys = (n: string) => Object.keys(((TOOLS.find((t) => t.name === n)?.parameters as { properties?: Record<string, unknown> })?.properties) ?? {});
+    const parts: [string, string[]][] = [['usage {of: activities}', keys('earned_value')], ['usage {of: resources}', keys('resource_summary')]];
+    const me = a.of === 'resources' ? 1 : 0;
+    return { label: parts[me][0], takes: ['of', 'period', ...parts[me][1]], others: parts.filter((_, i) => i !== me) };
+  }
   if (name === 'report') {
-    const parts: [string, string[]][] = [['report {action: list}', []], ['report {action: run, output}', ['report', 'output']], ['report {action: run}', ['report', 'weeks', 'offset', 'limit']]];
+    const parts: [string, string[]][] = [['report {action: list}', []], ['report {action: run, output}', ['report', 'output']], ['report {action: run}', ['report', 'weeks', 'max_rows', 'offset']]];
     const me = String(a.action ?? 'list') === 'list' ? 0 : a.output != null ? 1 : 2;
     return { label: parts[me][0], takes: ['action', ...parts[me][1]], others: parts.filter((_, i) => i !== me) };
   }
@@ -155,12 +162,21 @@ function rowText(r: Element): string {
   for (const b of r.querySelectorAll('button, select, textarea')) t = t.replace(b.textContent ?? '', ' ');
   return norm(t);
 }
-/** The rows the user can pick from (a dialog's lists and tables), each with its text, the buttons it has and whether it is selected. */
-function listRows(scope: ParentNode): { list: string; rows: { text: string; buttons?: string[]; selected?: true }[] }[] {
+/** A row's words: a table row's cells joined with " | ", any other row its own words. */
+const rowWords = (r: Element): string => (r.matches('tr') ? [...r.children].map((c) => rowText(c)).filter(Boolean).join(' | ') : rowText(r));
+/** Whether a list or table row is the one named t: by its words, or by one of its cells (a table row by its Activity ID). */
+const isRow = (r: Element, t: string): boolean => rowWords(r) === t || (r.matches('tr') && [...r.children].some((c) => rowText(c) === t));
+/** The rows the user can pick from (a dialog's lists and tables): each list by its heading, and the rows in view in it, each with its
+ *  words, its buttons and whether it is selected; a list scrolled has rows_total (every row is clicked by its words, in view or not). */
+function listRows(scope: ParentNode): Record<string, unknown>[] {
   return [...scope.querySelectorAll<HTMLElement>('.listbox, .tblwrap')].filter(visible).map((box) => {
     const items = box.classList.contains('listbox') ? [...box.children] : [...box.querySelectorAll('tbody tr')];
-    return { list: norm(box.previousElementSibling?.textContent ?? box.parentElement?.firstElementChild?.textContent),
-      rows: items.map((r) => { const b = [...r.querySelectorAll('button')].map((x) => x.textContent?.trim() ?? '').filter(Boolean); return { text: rowText(r), ...(b.length ? { buttons: b } : {}), ...(r.classList.contains('sel') ? { selected: true as const } : {}) }; }).filter((r) => r.text) };
+    const prev = box.previousElementSibling, head = box.querySelector('thead');
+    const name = prev && !prev.matches(`${FIELD}, button`) && !prev.querySelector(`${FIELD}, button`) ? rowText(prev) : head ? [...head.querySelectorAll('th, td')].map((c) => rowText(c)).filter(Boolean).join(' | ') : '';
+    const at = box.getBoundingClientRect();
+    const inView = items.filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > at.top && b.top < at.bottom; });
+    const rows = inView.map((r) => { const b = [...r.querySelectorAll('button')].map((x) => x.textContent?.trim() ?? '').filter(Boolean); return { text: rowWords(r), ...(b.length ? { buttons: b } : {}), ...(r.classList.contains('sel') ? { selected: true as const } : {}) }; }).filter((r) => r.text);
+    return { list: name, rows, ...(inView.length < items.length ? { rows_total: items.length } : {}) };
   });
 }
 /** The label a field is known by on screen: its own <label>; in a table row, the row's own text (with its column's heading when the
@@ -205,17 +221,16 @@ function findClickable(target: string, row?: string): { el: HTMLElement; exact: 
   let pool = [...scope.querySelectorAll<HTMLElement>('button, .tab, .dirbtn, .tbtn, .ctxmenu > div, a, label, .listbox > *, .tblwrap tbody tr')].filter(visible);
   if (row != null) {
     const rw = norm(row);
-    // the row a candidate is in: the nearest box around it that holds the row's text, as near as any other candidate's
-    const depth = (el: HTMLElement): number => { let a = el.parentElement, d = 1; while (a && a !== scope) { if (rowText(a) === rw || [...a.children].some((c) => !c.contains(el) && rowText(c) === rw)) return d; a = a.parentElement; d++; } return Infinity; };
-    const scored = pool.map((el) => ({ el, d: depth(el) })).filter((x) => x.d < Infinity);
-    const near = Math.min(...scored.map((x) => x.d));
-    pool = scored.filter((x) => x.d === near).map((x) => x.el);
-    if (!pool.length) return { error: `No row "${row}" is visible.` };
+    // the row: a list or table row named by those words (or by one of its cells), or the box around a text that is them; found in one pass
+    const boxes = [...scope.querySelectorAll<HTMLElement>('*')].filter((e) => (e.matches('.listbox > *, tr') ? isRow(e, rw) : e.children.length === 0 && norm(e.textContent) === rw))
+      .map((h) => h.closest<HTMLElement>('tr, .listbox > *') ?? h.parentElement).filter((b): b is HTMLElement => !!b);
+    if (!boxes.length) return { error: `No row "${row}" is visible.` };
+    pool = pool.filter((el) => boxes.some((b) => b.contains(el)));
   }
-  const name = (e: HTMLElement) => (e.matches('.listbox > *, tr') ? rowText(e) : norm(e.textContent));
-  const exact = pool.find((e) => name(e) === t || norm(e.title) === t);
+  const rowOf = (e: HTMLElement) => e.matches('.listbox > *, tr');
+  const exact = pool.find((e) => (rowOf(e) ? isRow(e, t) : norm(e.textContent) === t) || norm(e.title) === t);
   if (exact) return { el: exact, exact: true };
-  const start = pool.find((e) => name(e).startsWith(t) || norm(e.title).startsWith(t));
+  const start = pool.find((e) => (rowOf(e) ? rowWords(e) : norm(e.textContent)).startsWith(t) || norm(e.title).startsWith(t));
   return start ? { el: start, exact: false } : { error: `Nothing called "${target}" is visible${row != null ? ` in the row "${row}"` : ''}.` };
 }
 function findField(label: string): { el: HTMLInputElement | HTMLSelectElement; label: string; exact: boolean } | null {
@@ -256,6 +271,13 @@ export const __liveFinders = { fieldsOf, findField, findClickable, scopeNow };
 /** Run one live tool. Returns what the model should know. */
 /** `givenUp`: true once the main process gave the call up (no answer in time): nothing is changed after that (item 26). */
 export async function runLive(name: string, args: Record<string, any>, givenUp: () => boolean = () => false): Promise<unknown> {
+  const out = await runCall(name, args, givenUp) as Record<string, unknown> | null;
+  // every ui answer gives the screen after it, a refusal too
+  return name === 'ui' && out && typeof out === 'object' && 'error' in out && !('screen' in out) ? { ...out, screen: screen() } : out;
+}
+/** What each step cannot run without (the merged tools' schemas cannot say it per action): refused in words, never guessed. */
+const NEEDS: Record<string, string[]> = { ui_menu: ['path'], ui_click: ['target'], ui_type: ['field', 'text'], select_activity: ['activity_id'], open_report: ['report'], run_report_dialog: ['report'] };
+async function runCall(name: string, args: Record<string, any>, givenUp: () => boolean): Promise<unknown> {
   // each action runs the steps it always ran: ui's actions; report's list, its rows and its Run Report dialog; edit's create_report alone, the Report Wizard
   const act = String(args.action ?? (name === 'ui' ? 'screen' : 'list'));
   if (name === 'ui' && !UI_STEP[act]) return { error: `ui: action ${JSON.stringify(args.action)} is not an accepted value. action is one of: ${Object.keys(UI_ACTIONS).join(', ')}.` };
@@ -265,6 +287,9 @@ export async function runLive(name: string, args: Record<string, any>, givenUp: 
   if (own.length && ops.length > 1) return { error: 'create_report is an operation of its own: send it alone (operations: [{op: "create_report", …}]), and the other operations in another edit call. Nothing was changed.' };
   const step = name === 'ui' ? UI_STEP[act] : name === 'report' ? (act === 'list' ? 'list_reports' : args.output != null ? 'run_report_dialog' : 'open_report') : own.length ? 'create_report' : name;
   if (step === 'create_report') { const { op: _op, ...spec } = own[0]; args = spec; }
+  // (text may be empty: typing "" clears a field)
+  const missing = (NEEDS[step] ?? []).filter((k) => args[k] == null || (k !== 'text' && String(args[k]).trim() === ''));
+  if (missing.length) return { error: `${name === 'ui' ? `ui {action: ${act}}` : name === 'report' ? `report {action: run${args.output != null ? ', output' : ''}}` : name} needs ${missing.join(' and ')}. Nothing was done.` };
   try {
     switch (step) {
       case 'ui_screen': return screen();
@@ -289,31 +314,36 @@ export async function runLive(name: string, args: Record<string, any>, givenUp: 
         await clickEl(el);
         await sleep(300);
         // what was clicked, by its own text; one matched by its start is said (item 26, rule 1)
-        const name = (el.matches('.listbox > *, tr') ? rowText(el) : (el.textContent ?? '').trim()) || el.title;
+        const name = (el.matches('.listbox > *, tr') ? rowWords(el) : (el.textContent ?? '').trim()) || el.title;
         return { clicked: name, ...(args.row != null ? { row: args.row } : {}), ...(found.exact ? {} : { note: `Nothing is called "${args.target}" exactly; "${name}", the first whose text starts with it, was clicked.` }), screen: screen() };
       }
       case 'ui_type': {
-        const found = findField(String(args.field ?? ''));
-        if (!found) return { error: `No field labelled "${args.field}" is on screen (screen.dialog.fields gives each field's label).`, screen: screen() };
-        const el = found.el;
-        await clickEl(el as HTMLElement);
-        const text = String(args.text ?? '');
-        const setter = Object.getOwnPropertyDescriptor(el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value')!.set!;
-        if (el instanceof HTMLSelectElement || el.type === 'date' || el.type === 'datetime-local' || el.type === 'checkbox' || el.type === 'radio') {
-          // a checkbox or an option takes true or false (an option is chosen by true: false leaves it, as a click on another does)
-          if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
-            if (text !== 'true' && text !== 'false') return { error: `"${found.label}" is a ${el.type === 'radio' ? 'choice' : 'checkbox'}: type true or false.`, screen: screen() };
-            if (el.type === 'radio' && text === 'false') return { error: `"${found.label}" is one of several choices: choose another with true.`, screen: screen() };
-            if (String(el.checked) !== text) el.click();
-          }
-          else {
-            // a dropdown takes one of its options: another text is refused with the options (item 26, rule 1)
-            const opt = el instanceof HTMLSelectElement ? [...el.options].find((o) => norm(o.text) === norm(text) || o.value === text) : undefined;
-            if (el instanceof HTMLSelectElement && !opt) return { error: `"${args.field}" has no option "${text}"; its options: ${[...el.options].map((o) => `"${o.text.trim()}"`).join(', ')}.`, screen: screen() };
-            const v = opt ? opt.value : text; setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        const found = findField(String(args.field));
+        if (!found) return { error: `No field labelled "${args.field}" is on screen (screen.dialog.fields gives each field's label).` };
+        const el = found.el, text = String(args.text);
+        // a field the dialog has greyed out takes nothing (as a disabled button is not clicked)
+        if (el.disabled) return { error: `"${found.label}" is greyed out right now: nothing was typed.` };
+        const tick = el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio');
+        // a checkbox or an option takes true or false, checked before anything is touched; it is pressed once, and only to change it
+        if (tick) {
+          if (text !== 'true' && text !== 'false') return { error: `"${found.label}" is a ${el.type === 'radio' ? 'choice' : 'checkbox'}: type true or false. Nothing was changed.` };
+          if (el.type === 'radio' && text === 'false' && el.checked) return { error: `"${found.label}" is one of several choices: choose another with true. Nothing was changed.` };
+          el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          await moveTo(el);
+          if (String(el.checked) !== text) await clickEl(el);
         } else {
-          setter.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
-          for (let i = 1; i <= text.length; i++) { setter.call(el, text.slice(0, i)); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(28); }
+          // a dropdown takes one of its options: another text is refused with the options, before anything is touched (item 26, rule 1)
+          const opt = el instanceof HTMLSelectElement ? [...el.options].find((o) => norm(o.text) === norm(text) || o.value === text) : undefined;
+          if (el instanceof HTMLSelectElement && !opt) return { error: `"${found.label}" has no option "${text}"; its options: ${[...el.options].map((o) => `"${o.text.trim()}"`).join(', ')}. Nothing was changed.` };
+          await clickEl(el);
+          const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!;
+          if (el instanceof HTMLSelectElement || el.type === 'date' || el.type === 'datetime-local') {
+            setter.call(el, opt ? opt.value : text); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+          } else {
+            setter.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
+            for (let i = 1; i <= text.length; i++) { setter.call(el, text.slice(0, i)); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(28); }
+          }
         }
         return { typed: text, into: found.label, ...(found.exact ? {} : { note: `No field is labelled "${args.field}" exactly; "${found.label}", the first whose label starts with it, was typed into.` }), screen: screen() };
       }
@@ -376,8 +406,10 @@ export async function runLive(name: string, args: Record<string, any>, givenUp: 
         if (item) await clickEl(item); else setUi({ detailTab: entry.id });
         // a reading tool returns what is asked: every row by default, offset / limit for a part (item 26, rule 3); wrong numbers are refused
         const whole = (v: unknown, what: string) => (v == null ? undefined : typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null) ?? (() => { throw new Error(`${what} must be a whole number of 0 or more.`); })();
-        const from = whole(args.offset, 'offset') ?? 0, count = whole(args.limit, 'limit');
-        return { id: entry.id, name: entry.name, title: report.title, subtitle: report.subtitle, columns: report.columns, total_rows: report.rows.length, ...(from || count != null ? { offset: from } : {}), rows: report.rows.slice(from, count != null ? from + count : undefined).map((r) => (r.bold ? { group: r.cells.find(Boolean) ?? '', level: r.level } : Object.fromEntries(report.columns.map((c, i) => [c, r.cells[i] ?? ''])))) };
+        const from = whole(args.offset, 'offset') ?? 0, count = whole(args.max_rows, 'max_rows');
+        if (count === 0) throw new Error('max_rows must be a whole number of 1 or more.');
+        const next = count != null && from + count < report.rows.length ? from + count : undefined;
+        return { id: entry.id, name: entry.name, title: report.title, subtitle: report.subtitle, columns: report.columns, total_rows: report.rows.length, ...(from || count != null ? { offset: from } : {}), ...(next != null ? { truncated: true, next_offset: next } : {}), rows: report.rows.slice(from, count != null ? from + count : undefined).map((r) => (r.bold ? { group: r.cells.find(Boolean) ?? '', level: r.level } : Object.fromEntries(report.columns.map((c, i) => [c, r.cells[i] ?? ''])))) };
       }
       case 'create_report': {
         // an unknown subject is refused with the subjects (item 26, rule 1: it built an activities report)

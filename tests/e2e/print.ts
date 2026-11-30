@@ -117,7 +117,7 @@ await win.fill('.ai-panel textarea', 'Print just the activity list on A4'); awai
 await win.waitForSelector('.ai-panel .ai-msg:has-text("Printout prepared.")', { timeout: 300000 }).catch(() => {});
 const setup = await win.evaluate(() => JSON.parse(localStorage.getItem('p6clone.pageSetup') ?? '{}'));
 ok(results.length >= steps.length && results.every((r) => !r.error), 'every on-screen step ran: ' + JSON.stringify(results.find((r) => r.error) ?? {}).slice(0, 200));
-ok(results[7]?.screen?.dialog?.lists?.some((l: any) => l.rows.some((r: any) => r.text === 'free float' && r.buttons?.includes('Show'))), 'the screen lists each column row with its buttons');
+ok(results[7]?.screen?.dialog?.lists?.[0]?.rows?.some((r: any) => r.buttons?.includes('Hide')) && results[8]?.row === 'Free Float' && !results[8]?.error, 'the screen lists the column rows with their buttons, and a column out of view is shown by its row');
 ok(setup.paper === 'A4' && setup.landscape === true && setup.content === 'table' && setup.footer?.right === 'Sheet [Page]/[Pages]'
   && JSON.stringify(setup.columns) === JSON.stringify(['task_code', 'task_name', 'rem_dur', 'pct', 'start', 'finish', 'total_float', 'free_float']), 'Page Setup holds what the agent set on screen: ' + JSON.stringify(setup).slice(0, 300));
 const pv2 = await previewPdf();

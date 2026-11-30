@@ -30,21 +30,28 @@ test('each part of ui and report says what it takes; an argument of another part
     'path was not used: ui {action: click} does not take it (ui {action: menu} does). ui {action: click} takes: action, target, row.',
     'speed was not used: ui {action: click} does not take it. ui {action: click} takes: action, target, row.',
   ]);
-  assert.deepEqual(unusedNotes(tool('report'), { action: 'run', report: 'R1', output: 'pdf', limit: 5 }), [
-    'limit was not used: report {action: run, output} does not take it (report {action: run} does). report {action: run, output} takes: action, report, output.',
+  assert.deepEqual(unusedNotes(tool('report'), { action: 'run', report: 'R1', output: 'pdf', max_rows: 5 }), [
+    'max_rows was not used: report {action: run, output} does not take it (report {action: run} does). report {action: run, output} takes: action, report, output.',
   ]);
   assert.deepEqual(unusedNotes(tool('report'), { report: 'R1' }), ['report was not used: report {action: list} does not take it (report {action: run, output}, report {action: run} does). report {action: list} takes: action.']);
-  assert.deepEqual(unusedNotes(tool('report'), { action: 'run', report: 'R1', weeks: 4, offset: 0 }), []);
+  assert.deepEqual(unusedNotes(tool('report'), { action: 'run', report: 'R1', weeks: 4, offset: 0, max_rows: 5 }), []);
   assert.deepEqual(unusedNotes(tool('edit'), { operations: [], handle: 'h1' }), ['handle was not used: edit does not take it. edit takes: operations.']);
   // a lookup by its schema, a section by its own arguments
   assert.deepEqual(unusedNotes(tool('project_summary'), { wbs: { depth: 2, deep: 3 }, colour: 'red' }).map((n) => n.split(':')[0]), ['wbs.deep was not used', 'colour was not used']);
   assert.deepEqual(unusedNotes(tool('get_activity'), { activity_id: 'A1', trace: true }), []);
+  // usage by its kind: earned value takes no resource or page; the resources' summary does
+  assert.deepEqual(unusedNotes(tool('usage'), { of: 'activities', resource: 'R1', limit: 5 }).map((n) => n.split(' (')[0]), ['resource was not used: usage {of: activities} does not take it', 'limit was not used: usage {of: activities} does not take it']);
+  assert.deepEqual(unusedNotes(tool('usage'), { of: 'resources', resource: 'R1', limit: 5, period: 'none' }), []);
+  assert.match(unusedNotes(tool('usage'), { resource: 'R1' })[0], /^resource was not used: usage \{of: activities\} does not take it \(usage \{of: resources\} does\)\. usage \{of: activities\} takes: of, period, project\.$/);
+  // report's pages by the engine's names
+  assert.deepEqual(unusedNotes(tool('report'), { action: 'run', report: 'R1', max_rows: 10, offset: 10, limit: 5 }).map((n) => n.split(':')[0]), ['limit was not used']);
   for (const [act, keys] of Object.entries(UI_ACTIONS)) assert.deepEqual(unusedNotes(tool('ui'), { action: act, ...Object.fromEntries(keys.map((k) => [k, 'x'])) }), [], act);
 });
 
-test('ui and report refuse an action they do not have, naming theirs; create_report mixed with other operations is refused, nothing changed', async () => {
-  assert.deepEqual(await runLive('ui', { action: 'drag' }), { error: 'ui: action "drag" is not an accepted value. action is one of: screen, menu, click, type, select.' });
+test('report refuses an action it does not have, naming its own, and a run without a report; create_report mixed with other operations is refused, nothing changed (ui\u2019s refusals, which carry the screen: tests/live-screen.test.ts)', async () => {
   assert.deepEqual(await runLive('report', { action: 'open' }), { error: 'report: action "open" is not an accepted value. action is one of: list, run.' });
+  assert.deepEqual(await runLive('report', { action: 'run' }), { error: 'report {action: run} needs report. Nothing was done.' });
+  assert.deepEqual(await runLive('report', { action: 'run', output: 'pdf', report: '' }), { error: 'report {action: run, output} needs report. Nothing was done.' });
   const mixed = await runLive('edit', { operations: [{ op: 'create_report', name: 'R', subject: 'activities' }, { op: 'add_activity', id: 'A1' }] }) as { error: string };
   assert.match(mixed.error, /^create_report is an operation of its own: send it alone .* Nothing was changed\.$/);
   // the list answers as the engine's: {reports: [...]}, so a note can ride on it

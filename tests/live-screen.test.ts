@@ -80,7 +80,70 @@ test('File > Page Setup set from end to end through ui: every setting the print-
     const part = await ui(page, { action: 'menu', path: 'File > Page Setup...' }).then(() => ui(page, { action: 'type', field: 'paper', text: 'A3' }));
     assert.equal(part.into, 'paper size');
     assert.match(part.note, /^No field is labelled "paper" exactly; "paper size", the first whose label starts with it, was typed into\.$/);
-    assert.match((await ui(page, { action: 'type', field: 'landscape', text: 'false' })).error, /is one of several choices: choose another with true/);
+    assert.match((await ui(page, { action: 'type', field: 'portrait', text: 'false' })).error, /is one of several choices: choose another with true/); // (portrait is the chosen one here)
+  } finally { await close(); }
+});
+
+test('a refusal touches nothing: a checkbox or option given neither true nor false, a greyed-out field, a missing argument, an action ui does not have; a box typed to the value it has is not pressed', { skip: !CHROME && 'no Chromium here', timeout: 180_000 }, async () => {
+  const { page, close } = await openPage();
+  try {
+    await ui(page, { action: 'menu', path: 'File > Page Setup...' });
+    await ui(page, { action: 'click', target: 'Content' });
+    const value = async (label: string) => (await ui(page, {})).dialog.fields.find((f: any) => f.label === label);
+    assert.match((await ui(page, { action: 'type', field: 'relationship lines', text: 'yes' })).error, /^"relationship lines" is a checkbox: type true or false\. Nothing was changed\.$/);
+    assert.equal((await value('relationship lines')).value, false);
+    assert.match((await ui(page, { action: 'type', field: 'whole project', text: 'false' })).error, /choose another with true\. Nothing was changed\.$/);
+    assert.equal((await value('whole project')).value, true);
+    // the dates are greyed out until "Dates" is chosen: nothing is typed into them
+    assert.equal((await value('from')).disabled, true);
+    const grey = await ui(page, { action: 'type', field: 'from', text: '2026-01-05' });
+    assert.match(grey.error, /^"from" is greyed out right now: nothing was typed\.$/);
+    assert.ok(grey.screen, 'a refusal carries the screen');
+    assert.equal((await value('from')).value, '');
+    // an option already off typed false stays as it is; a dropdown's unknown option is refused with its options
+    assert.equal((await ui(page, { action: 'type', field: 'dates', text: 'false' })).error, undefined);
+    assert.equal((await value('whole project')).value, true);
+    // a box typed to the value it has is not pressed (pressing "same columns" twice would put the layout's columns back)
+    await ui(page, { action: 'click', target: 'Columns' });
+    await ui(page, { action: 'type', field: 'same columns as the layout (view > columns)', text: 'false' });
+    await ui(page, { action: 'click', target: 'Hide', row: 'Original Duration' });
+    const again = await ui(page, { action: 'type', field: 'same columns as the layout (view > columns)', text: 'false' });
+    assert.ok(!again.screen.dialog.lists[0].rows.some((r: any) => r.text === 'original duration'), 'Original Duration stays hidden');
+    // a missing argument is refused in words, never guessed
+    assert.equal((await ui(page, { action: 'click' })).error, 'ui {action: click} needs target. Nothing was done.');
+    assert.equal((await ui(page, { action: 'type', field: 'right' })).error, 'ui {action: type} needs text. Nothing was done.');
+    assert.equal((await ui(page, { action: 'menu', path: ' ' })).error, 'ui {action: menu} needs path. Nothing was done.');
+    assert.equal((await ui(page, { action: 'select' })).error, 'ui {action: select} needs activity_id. Nothing was done.');
+    const odd = await ui(page, { action: 'drag' });
+    assert.equal(odd.error, 'ui: action "drag" is not an accepted value. action is one of: screen, menu, click, type, select.');
+    assert.equal(odd.screen.dialog.title, 'Page Setup');
+  } finally { await close(); }
+});
+
+test('a text area is typed into; a long table is searched by row at once (3,000 rows), and its list is named by its heading with the rows in view', { skip: !CHROME && 'no Chromium here', timeout: 180_000 }, async () => {
+  const { page, close } = await openPage();
+  try {
+    await page.evaluate(() => {
+      const d = document.createElement('div'); d.className = 'dialog';
+      d.innerHTML = '<div class="dialog-title"><span>Test</span></div><label>Notes <textarea></textarea></label><div>Activities</div><div class="tblwrap" style="height:200px;overflow:auto"><table class="tbl"><thead><tr><th>Activity ID</th><th>Name</th><th></th></tr></thead><tbody>'
+        + Array.from({ length: 3000 }, (_, i) => `<tr><td>A${i}</td><td>Activity ${i}</td><td><button onclick="this.closest('tr').classList.add('sel')">Pick</button></td></tr>`).join('') + '</tbody></table></div>';
+      document.body.appendChild(d);
+    });
+    const typed = await ui(page, { action: 'type', field: 'notes', text: 'two lines\nof notes' });
+    assert.equal(typed.error, undefined, JSON.stringify(typed).slice(0, 200));
+    assert.equal(await page.evaluate(() => document.querySelector('textarea')!.value), 'two lines\nof notes');
+    const t0 = Date.now();
+    const pick = await ui(page, { action: 'click', target: 'Pick', row: 'A2999' });
+    const took = Date.now() - t0;
+    assert.equal(pick.error, undefined);
+    assert.equal(await page.evaluate(() => document.querySelector('tr.sel td')?.textContent), 'A2999');
+    assert.ok(took < 10_000, `the row search took ${took} ms`); // (the old search grew with the square of the rows: 6 s at 1,500)
+    const list = pick.screen.dialog.lists[0];
+    assert.equal(list.list, 'activities');
+    assert.equal(list.rows_total, 3000);
+    assert.ok(list.rows.length > 0 && list.rows.length < 3000 && list.rows.some((r: any) => r.text === 'a2999 | activity 2999 | ' || r.text.startsWith('a2999 | activity 2999')), JSON.stringify(list.rows.slice(0, 3)));
+    // a table row is clicked by one of its cells
+    assert.equal((await ui(page, { action: 'click', target: 'A10' })).clicked, 'a10 | activity 10');
   } finally { await close(); }
 });
 

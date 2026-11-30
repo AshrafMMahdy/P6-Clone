@@ -23,7 +23,7 @@ export const LIVE_LOOKUPS: ToolDef[] = [
     parameters: { type: 'object', properties: { ...props('get_activity'), trace: { type: ['boolean', 'object'], properties: sub('trace_logic'), description: 'Trace Logic: true, or {predecessors, successors, driving_only, max_per_level}' } } } },
   { name: 'activity_table', description: `Every activity's computed fields as one compact table (columns, then one array per activity), paged with offset and limit. Filters (the table of the activities they find, sorted by sort, default start): ${FILTERS.join(', ')}; critical: true is on the longest path or critical. Every filter is optional; given together, an activity must meet them all.`,
     parameters: { type: 'object', properties: { ...without(props('find_activities'), ['project']), names: { type: 'boolean', description: 'add each activity’s name and WBS path after its ID' }, project: (props('find_activities') as Record<string, unknown>).project } } },
-  { name: 'usage', description: `Units and costs at the data date: of activities (the default) — ${def('earned_value').description} of resources — ${def('resource_summary').description} Per week or month (S-curves, the Resource Usage Profile) is the engine's: export_project, then the p6clone engine's usage on that file.`,
+  { name: 'usage', description: `Units and costs at the data date: of activities (the default) — ${def('earned_value').description} of resources — ${def('resource_summary').description} Per week or month (S-curves, the Resource Usage Profile) is the engine's: save, then the p6clone engine's usage on that file.`,
     parameters: { type: 'object', properties: { of: { type: 'string', enum: ['activities', 'resources'] }, period: { type: 'string', enum: ['none', 'week', 'month'], description: 'none (the default here): the totals at the data date' }, ...without(props('resource_summary'), []) } } },
 ];
 
@@ -71,7 +71,7 @@ export function runLiveLookup(name: string, args: Record<string, any>, db: Db, c
       return activityTable(db, projs.length ? projs : null, { offset: args.offset, limit: args.limit, names: args.names === true, hoursPerDay: hpd, ...(only ? { only } : {}) });
     }
     case 'usage': {
-      if (args.period === 'week' || args.period === 'month') return { error: 'Usage per week or month is the engine’s: export_project, then the p6clone engine’s usage on that file (of and period as here).' };
+      if (args.period === 'week' || args.period === 'month') return { error: 'Usage per week or month is the engine’s: save, then the p6clone engine’s usage on that file (of and period as here).' };
       return run(args.of === 'resources' ? 'resource_summary' : 'earned_value', without(args, ['of', 'period']));
     }
   }
