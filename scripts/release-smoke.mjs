@@ -1,7 +1,7 @@
 // Release smoke for the MCP bundle, run on the EXTRACTED release archive (whiq-release.yml) or on dist-cli/:
 //   node scripts/release-smoke.mjs <folder with p6clone-mcp.cjs>
 // Every analysis tool is called on a small resourced project; the schedule reasoner must load from the folder's
-// models/ and ort/ (server_status reasoner.loaded) and optimize_schedule must answer. Exit code 1 on any failure.
+// models/ and ort/ (server_status reasoner.loaded) and optimize_schedule (the HRM reasoner) must answer. Exit code 1 on any failure.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -42,9 +42,9 @@ const names = tools.map((t) => t.name);
 // the agent's 33 tools (item 29.4): one tool per job, its parts chosen by its arguments
 const FOURD = ['open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d', 'set_element_status', 'render_4d'];
 const LOB = ['lob_edit', 'lob_view'];
-const ANALYSIS = ['check_schedule', 'float_paths', 'usage', 'evaluate', 'compare', 'monte_carlo', 'level_resources'];
+const ANALYSIS = ['check_schedule', 'float_paths', 'usage', 'evaluate', 'compare', 'monte_carlo', 'level_resources', 'optimize_schedule'];
 for (const need of ['open_file', 'read_table', 'new_project', 'edit', 'schedule', 'import_file', 'save', 'report', 'server_status', 'project_summary', 'activity_table', 'get_activity', ...ANALYSIS, ...FOURD, ...LOB]) if (!names.includes(need)) failures.push(`missing tool ${need}`);
-const GONE = ['dcma_14', 'lint', 'list_tables', 'export_pdf', 'evaluate_batch', 'crash_schedule', 'optimize_schedule', 'windows_analysis', 'tia', 'lob_create', 'synchro_cloud'];
+const GONE = ['dcma_14', 'lint', 'list_tables', 'export_pdf', 'evaluate_batch', 'crash_schedule', 'windows_analysis', 'tia', 'lob_create', 'synchro_cloud'];
 for (const g of GONE) if (names.includes(g)) failures.push(`${g} is still a tool of its own`);
 if (!JSON.stringify(tools.find((t) => t.name === 'compare')?._meta?.['whiq/files']?.read ?? []).includes('updates[].path')) failures.push('compare has no _meta["whiq/files"] for its updates');
 
@@ -69,7 +69,10 @@ await call('float_paths', { handle, count: 3 });
 await call('usage', { handle });
 await call('usage', { handle, of: 'resources' });
 await call('evaluate', { handle, scenarios: [{ name: 'D shorter', overrides: [{ op: 'update_activity', id: 'D', duration_days: 3 }] }] });
-// (crash_schedule, optimize_schedule, windows_analysis and tia are the desktop app's panels, not tools of this server: item 29.4)
+// (crash_schedule, windows_analysis and tia are the desktop app's panels, not tools of this server: item 29.4)
+// the HRM reasoner on a project that has not started (item 29.6)
+const opt = await call('optimize_schedule', { handle, seed: 1, samples: 20 });
+if (!opt.reasoner_finish) failures.push(`optimize_schedule: ${JSON.stringify(opt).slice(0, 200)}`);
 await call('compare', { handle, baseline: 'project' });
 
 // 4D: the IFC engine (ifc/ beside the bundle: web-ifc and the geometry worker in its own process)

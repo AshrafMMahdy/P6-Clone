@@ -22,16 +22,17 @@ const open = async () => (await agent('open_file', { path: SAMPLE })).d.handle a
 
 const AGENT_TOOLS = ['open_file', 'new_project', 'server_status', 'job_status', 'cancel_job', 'edit', 'activity_table', 'read_table', 'schedule', 'import_file',
   'level_resources', 'monte_carlo', 'check_schedule', 'float_paths', 'open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d',
-  'set_element_status', 'render_4d', 'lob_edit', 'lob_view', 'project_summary', 'get_activity', 'undo', 'redo', 'save', 'compare', 'evaluate', 'close', 'usage', 'report'];
+  'set_element_status', 'render_4d', 'lob_edit', 'lob_view', 'project_summary', 'get_activity', 'undo', 'redo', 'save', 'compare', 'evaluate', 'close', 'usage', 'report',
+  'optimize_schedule'];   // (the HRM reasoner, the agent's again: owner 2026-11-30, item 29.6)
 
-test('the agent is given 33 tools, one a job; the removed and merged names are gone from its list and its calls', async () => {
+test('the agent is given 34 tools, one a job; the removed and merged names are gone from its list and its calls', async () => {
   const names = toolsList().map((t) => t.name);
   assert.deepEqual([...names].sort(), [...AGENT_TOOLS].sort());
   for (const gone of ['dcma_14', 'decm', 'lint', 'validate', 'review', 'schedule_health', 'compute_schedule', 'list_open', 'find_activities', 'critical_path', 'trace_logic',
     'list_tables', 'list_projects', 'list_wbs', 'list_dictionaries', 'progress_curves', 'earned_value', 'resource_histogram', 'resource_summary', 'evaluate_batch',
     'change_tracking', 'baseline_variance', 'update_progress', 'import_excel', 'lob_import', 'import_4d', 'transfer_progress', 'export_excel', 'export_pdf', 'lob_export',
     'export_4d', 'list_reports', 'run_report', 'create_report', 'relink_model', 'element_info', 'link_by_rules', 'link_status', 'compare_4d', 'set_4d_keys', 'lob_create',
-    'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'optimize_schedule', 'synchro_cloud']) {
+    'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'synchro_cloud']) {
     const r = await agent(gone, {});
     assert.equal(r.d.error?.code, 'unknown_tool', gone);
   }
@@ -46,7 +47,7 @@ test('the result-files paragraph is said once, in the instructions; no agent-vis
   const list = toolsList();
   assert.match(instructions(), /Result files: an analysis writes its whole result to files every time/);
   for (const t of list) assert.ok(!t.description.includes('The whole result is written to files every time'), t.name);
-  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|optimize_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
+  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
   for (const t of list) { const m = old.exec(t.description); assert.equal(m, null, `${t.name}: ${m && t.description.slice(Math.max(0, m.index - 80), m.index + 40)}`); }
   // no internal tags (a ledger item, an owner's date) in what the agent reads
   for (const t of list) assert.equal(/item \d+\.\d|owner,? 20\d\d/.test(t.description), false, t.name);

@@ -1,6 +1,6 @@
 # The agent's tools and where each earlier tool went (2026-11-29)
 
-Since 2026-11-29 an agent connected to the MCP server is given 33 tools, one a job (`mcp/agentTools.ts` builds them; each
+Since 2026-11-29 an agent connected to the MCP server is given 34 tools, one a job (33, and the HRM reasoner `optimize_schedule` again since 2026-11-30) (`mcp/agentTools.ts` builds them; each
 runs the engine's own implementation of that job, chosen by its arguments, so its answer is that implementation's answer).
 The desktop app's panels call the implementations themselves by name (`callEngineTool` in `mcp/server.ts`). The README's
 Tools paragraph describes the 33.
@@ -26,7 +26,7 @@ A merged tool runs the same code under its selector, so its answer is the same a
 | `resource_histogram` | export, export_name, project, resources, period, cost, threshold | `usage` of: "resources", period: week | month |
 | `evaluate_batch` | export, export_name, project, scenarios, top, resume | `evaluate` scenarios (with top, resume) |
 | `crash_schedule` | export, export_name, project, target_finish, target_days, activities, default_max_pct, indirect_cost_per_day, ld_per_day, locked, max_steps, apply, field_data | desktop only; for an agent: evaluate, step by step |
-| `optimize_schedule` | export, export_name, project, objective, samples, seed, activities, target_finish, target_days, apply, field_data | desktop only; for an agent: evaluate |
+| `optimize_schedule` | export, export_name, project, samples, seed, activities, apply | the agent's own tool again (2026-11-30, the owner: the HRM reasoner is a capability of its own); objective, target_finish and target_days are gone (the crash-cost objective ran crash_schedule); field_data is the desktop screens' |
 | `windows_analysis` | export, export_name, project, updates, include_current, current_name, method, milestone | desktop only; for an agent: compare view tracking, import_file kind progress and schedule |
 | `tia` | export, export_name, project, fragnet, data_date, milestone, baseline, keep | desktop only; for an agent: evaluate {overrides: the fragnet, data_date} |
 | `schedule_index` | export, export_name, project, status_date, baseline | removed |

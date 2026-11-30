@@ -323,16 +323,16 @@ const FACTS: Record<string, { ops: unknown[]; says: RegExp; direct?: (db: Db) =>
   'a data date after the planned start': { ops: [{ op: 'set_fields', table: 'PROJECT', all: true, fields: { last_recalc_date: '2026-06-10 08:00' } }], says: /the data date 2026-06-10 is after the planned start 2026-06-01/ },
 };
 for (const [fact, { ops, says }] of Object.entries(FACTS)) {
-  test(`optimize_schedule is refused on ${fact} alone, with and without apply, both objectives, before anything runs; crash_schedule still runs`, async () => {
+  test(`optimize_schedule is refused on ${fact} alone, with and without apply, before anything runs; crash_schedule still runs`, async () => {
     const { handle, owner_key } = await mcpProject(`IP${Object.keys(FACTS).indexOf(fact)}`, ops, FACTS[fact].direct);
     const before = JSON.stringify((await call('read_table', { handle, table: 'TASK' })).d);
-    for (const apply of [false, true]) for (const objective of ['makespan', 'min_crash_cost']) {
-      const r = await call('optimize_schedule', { handle, owner_key, objective, apply, target_days: 3, seed: 1, samples: 2 });
-      assert.equal(r.d.error?.code, 'schedule_in_progress', `${objective} apply ${apply}: ${JSON.stringify(r.d).slice(0, 200)}`);
+    for (const apply of [false, true]) {
+      const r = await call('optimize_schedule', { handle, owner_key, apply, seed: 1, samples: 2 });
+      assert.equal(r.d.error?.code, 'schedule_in_progress', `apply ${apply}: ${JSON.stringify(r.d).slice(0, 200)}`);
       assert.match(r.d.error.message, /^optimize_schedule: nothing was run\. The schedule is in progress \(/);
       assert.match(r.d.error.message, says);
       assert.match(r.d.error.message, /the schedule reasoner plans only work that has not started\.$/);
-      assert.equal(r.d.error.hint, 'To shorten the remaining work of a schedule in progress, use crash_schedule. To level resources on work in progress, use level_resources.');
+      assert.equal(r.d.error.hint, 'To level resources on work in progress, use level_resources.');
     }
     assert.equal(JSON.stringify((await call('read_table', { handle, table: 'TASK' })).d), before, 'nothing changed');
     const crash = await call('crash_schedule', { handle, owner_key, target_days: 3, activities: [{ id: 'A', crash_days: 6, crash_cost: 10 }] });
@@ -365,18 +365,7 @@ test('a project not started, with the data date on its planned start (a later ti
   assert.equal(reasonerRefusal(db, rows(db, 'PROJECT').map((p) => p.proj_id)), undefined);
 });
 
-test('optimize_schedule with objective min_crash_cost and crash_schedule itself apply by the same run rule', async () => {
-  const { handle, owner_key } = await mcpProject('MC');
-  const go = (tool: string, extra: Record<string, unknown>) => call(tool, { handle, owner_key, apply: true, ...extra });
-  const one = await go('optimize_schedule', { objective: 'min_crash_cost', target_days: 4, activities: [{ id: 'A', crash_days: 6, crash_cost: 40 }] });
-  assert.equal(one.err, false, JSON.stringify(one.d).slice(0, 300));
-  assert.equal((await udf(handle)).values.A[ORIGINAL], '10');
-  const two = await go('crash_schedule', { target_days: 2, activities: [{ id: 'A', crash_days: 3, crash_cost: 20 }] });
-  assert.equal(two.err, false, JSON.stringify(two.d).slice(0, 300));
-  const f = await udf(handle);
-  assert.equal(f.values.A[runField(1)], '6', 'crash_schedule after the reasoner objective is run 2');
-  assert.equal(f.values.A[ORIGINAL], '10');
-  assert.ok(two.d.fields_written.some((x: any) => x.name === runField(1)));
+test('crash_schedule applies by the run rule: run 1 declares no numbered field, run 2 declares the run-1 field (optimize_schedule\'s crash-cost objective, which shared it, is gone: item 29.6)', async () => {
   // crash_schedule on its own project: run 1 declares no numbered field, run 2 declares the run-1 field
   const other = await mcpProject('MD');
   for (const [d, c] of [[4, 6], [2, 3]]) assert.equal((await call('crash_schedule', { handle: other.handle, owner_key: other.owner_key, apply: true, target_days: d, activities: [{ id: 'A', crash_days: c, crash_cost: 10 }] })).err, false);

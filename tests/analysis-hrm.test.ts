@@ -223,7 +223,7 @@ test('optimize_schedule runs the embedded model and checks its answer with the P
   assert.equal(!e.ok && e.error.code, 'nothing_to_optimise');
 });
 
-test('MCP optimize_schedule: proposal, apply as one undoable change, min_crash_cost, clear errors', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
+test('MCP optimize_schedule: proposal, apply as one undoable change, one objective (the crash-cost one is gone, item 29.6), clear errors', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'OPT', start: '2026-06-01' })).d;
@@ -235,16 +235,17 @@ test('MCP optimize_schedule: proposal, apply as one undoable change, min_crash_c
   await call('schedule', { handle: h, owner_key });
   const r = await call('optimize_schedule', { handle: h, seed: 1, samples: 20 });
   assert.equal(r.err, false, JSON.stringify(r.d));
-  assert.equal(r.d.objective, 'makespan');
+  assert.equal(r.d.objective, undefined, 'one objective: the answer names none');
   assert.ok(r.d.reasoner_finish && r.d.p6_leveled_finish);
   assert.equal(r.d.order, undefined, 'task ids stay inside');
   const ap = await call('optimize_schedule', { handle: h, owner_key, seed: 1, samples: 20, apply: true });
   assert.equal(ap.d.applied, true, JSON.stringify(ap.d));
   assert.equal((await call('undo', { handle: h, owner_key })).err, false);
-  const cc = await call('optimize_schedule', { handle: h, objective: 'min_crash_cost', target_days: 1 });
-  assert.equal(cc.d.objective, 'min_crash_cost');
-  assert.ok(cc.d.stop);
-  assert.equal((await call('optimize_schedule', { handle: h, objective: 'fastest' })).d.error.code, 'bad_input');
+  // the crash-cost objective ran crash_schedule, which the agent no longer has (29.4, C6): an objective is an argument it does not have
+  const cc = await call('optimize_schedule', { handle: h, objective: 'min_crash_cost', target_days: 1, seed: 1, samples: 5 });
+  assert.equal(cc.err, false, JSON.stringify(cc.d).slice(0, 300));
+  assert.ok(cc.d.reasoner_finish && !('stop' in cc.d), 'the reasoner ran, not a crashing');
+  assert.ok(['objective', 'target_days'].every((k) => cc.d.notes.some((n: string) => n.startsWith(`optimize_schedule has no argument "${k}"`))), JSON.stringify(cc.d.notes));
   const prev = process.env.P6CLONE_REASONER;
   process.env.P6CLONE_REASONER = 'Z:/nowhere/reasoner.onnx';
   try { /* the session is already loaded, so this checks only the path lookup */ assert.equal((await import('../core/analysis/hrmRuntime.ts')).reasonerModelPath(), null); } finally { if (prev == null) delete process.env.P6CLONE_REASONER; else process.env.P6CLONE_REASONER = prev; }

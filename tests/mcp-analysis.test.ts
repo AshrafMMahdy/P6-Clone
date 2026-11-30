@@ -108,11 +108,5 @@ test('MCP: count arguments are whole numbers: a value that is not one is refused
   const dflt = await call('check_schedule', { handle: h });
   assert.equal(dflt.err, false);
   assert.ok(dflt.d.checks.every((c: any) => c.activities.length <= 25 && c.activities.length === Math.min(25, c.total_activities)));
-  // samples is parsed only where it is used: min_crash_cost does not sample, so a bad samples NUMBER does not refuse a crash run (a text is
-  // refused whatever the objective: the type check, item 26)
-  for (const v of [-1, 2.5]) {
-    const crash = await call('optimize_schedule', { handle: h, objective: 'min_crash_cost', target_days: 5, samples: v });
-    assert.equal(crash.err, false, `samples ${String(v)}: ${JSON.stringify(crash.d).slice(0, 200)}`);
-    assert.equal(crash.d.objective, 'min_crash_cost'); assert.ok(crash.d.stop, JSON.stringify(crash.d).slice(0, 200));
-  }
+  // (optimize_schedule's crash-cost objective, which did not sample, is gone: item 29.6)
 });

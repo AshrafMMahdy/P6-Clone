@@ -149,7 +149,8 @@ export function namesCurrency(name: string, a: Record<string, unknown>): boolean
     case 'open_file': case 'new_project': case 'earned_value': case 'resource_summary': case 'get_activity': case 'evaluate_batch': case 'crash_schedule': case 'run_report': return true;
     case 'progress_curves': return (a.units ?? 'cost') === 'cost';
     case 'resource_histogram': return a.cost === true;
-    case 'optimize_schedule': return a.objective === 'min_crash_cost';
+    // (the reasoner's crash changes carry their cost when crash data is given)
+    case 'optimize_schedule': return Array.isArray(a.activities) && a.activities.length > 0;
     case 'activity_table': return a.of === 'assignments';
     // (the desktop's embedded agent calls these by the agent's names: its usage gives the totals at the data date, which carry costs; report run runs one)
     case 'usage': return true;

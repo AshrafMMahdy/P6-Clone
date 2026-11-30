@@ -590,22 +590,7 @@ test('E4: every list the answer cut says where all of it is, when an export was 
   assert.equal(dflt.between.paths_note, '5 of 1208925819614629174706176 shown.', 'no file holds all of them: said without one');
 });
 
-test('E5: optimize_schedule with objective min_crash_cost exports under its own name, so one tool\'s files in a folder are replaced together', async () => {
-  const h = await chain('E5', 8);
-  const dir = folder();
-  mkdirSync(dir, { recursive: true });
-  // what a makespan run leaves in the folder
-  writeFileSync(join(dir, 'optimize_schedule-activities.csv'), 'stale'); writeFileSync(join(dir, 'optimize_schedule.json'), '{}'); writeFileSync(join(dir, 'crash_schedule-old.csv'), 'a crash_schedule export of its own');
-  const r = (await call('optimize_schedule', { ...h, objective: 'min_crash_cost', target_days: 3, export: dir })).d;
-  assert.equal(r.err, undefined, JSON.stringify(r).slice(0, 300));
-  assert.ok(r.exported, JSON.stringify(r).slice(0, 300));
-  assert.ok(r.exported.files.every((f: any) => /optimize_schedule(\.json|-[a-z_]+\.csv)$/.test(f.path)), JSON.stringify(r.exported.files.map((f: any) => f.path)));
-  assert.ok(!names(dir).some((f) => f.startsWith('crash_schedule') && f !== 'crash_schedule-old.csv'), 'no crash_schedule files of this call');
-  assert.equal(existsSync(join(dir, 'optimize_schedule-activities.csv')), false, 'the stale makespan table is gone');
-  assert.equal(r.exported.replaced.files, 2);
-  assert.ok(existsSync(join(dir, 'crash_schedule-old.csv')), 'the crash_schedule tool\'s own files stay');
-  assert.ok(existsSync(join(dir, 'optimize_schedule-steps.csv')));
-});
+// (E5, optimize_schedule's crash-cost objective exported under its own name: the objective is gone, item 29.6)
 
 test('export_name: an experiment keeps its own files in the folder; the same name replaces only its own; no name replaces only the unnamed set (owner 2026-11-10)', async () => {
   const h = (await call('open_file', { path: sampleCopy('cairo festival city.xer') })).d.handle;

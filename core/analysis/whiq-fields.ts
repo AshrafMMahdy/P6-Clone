@@ -189,6 +189,6 @@ export function reasonerRefusal(db: Db, projIds: string[]): { code: 'schedule_in
   return {
     code: 'schedule_in_progress',
     message: `optimize_schedule: nothing was run. The schedule is in progress (${why}), and the schedule reasoner plans only work that has not started.`,
-    hint: 'To shorten the remaining work of a schedule in progress, use crash_schedule. To level resources on work in progress, use level_resources.',
+    hint: 'To level resources on work in progress, use level_resources.',
   };
 }

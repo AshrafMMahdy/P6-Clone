@@ -127,7 +127,7 @@ const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *  A COMPLETE result replaces every file of this tool's earlier exports there, partial ones too (none left from it). A PARTIAL result
  *  (a run that was stopped or cancelled: o.partial) is written as <tool>-partial.json and <tool>-partial-<table>.csv and replaces only an
  *  earlier partial's files: it never removes the files of a complete run. o.as: the name the files carry when that is not the tool the
- *  work is done by (optimize_schedule's crashing is exported as optimize_schedule, so one tool's files are replaced together).
+ *  work is done by (a model comparison's files are compare_model, beside compare's).
  *  o.name (export_name): the files are <tool>-<name>.json and <tool>-<name>-<table>.csv (-partial within the name), and only that
  *  name's files are replaced; without it only the unnamed files are, never a named set. (A table's name has no hyphen, which is how
  *  <tool>-<table>.csv is told from <tool>-<name>-<table>.csv.)

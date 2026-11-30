@@ -93,7 +93,7 @@ test('a file that is no 4D file is refused, not read as an empty TimeLiner CSV',
 test('stdio: every reply is written before the process stops at the end of stdin', { timeout: 120_000 }, () => {
   const lines = [JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} })];
   for (let i = 1; i <= 200; i++) lines.push(JSON.stringify({ jsonrpc: '2.0', id: i, method: 'tools/call', params: { name: 'server_status', arguments: {} } }));
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { input: lines.join('\n') + '\n', encoding: 'utf8', maxBuffer: 256 * 1048576, env: isolated() });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { cwd: tmp('p6-stdio-'), input: lines.join('\n') + '\n', encoding: 'utf8', maxBuffer: 256 * 1048576, env: isolated() });
   const ids = new Set(r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l).id));
   assert.equal(ids.size, 201, r.stderr.slice(-500));
 });
@@ -155,7 +155,8 @@ test('activity_table of: assignments / codes pages every resource and code assig
 
 test('stdio: server_status answers within seconds while a long step holds the main thread', { timeout: 120_000 }, async () => {
   const { spawn } = await import('node:child_process');
-  const child = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { stdio: ['pipe', 'pipe', 'ignore'], env: isolated() });
+  // (its own working folder: the unsaved project it holds is saved there as a recovered copy when the test stops it, never in the repo)
+  const child = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { cwd: tmp('p6-stdio-'), stdio: ['pipe', 'pipe', 'ignore'], env: isolated() });
   const got = new Map<number, number>(), body = new Map<number, any>(); let buf = '';
   child.stdout.on('data', (d) => { buf += d; for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { const m = JSON.parse(l); if (typeof m.id === 'number') { got.set(m.id, Date.now()); body.set(m.id, m); } } catch { /* not a reply */ } } });
   const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');

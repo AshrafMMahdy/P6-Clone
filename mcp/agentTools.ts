@@ -1,8 +1,9 @@
 // The tools an agent is given (item 29.4, owner 2026-11-29: "Yes to A and B. Remove all C"): one tool per job. Each runs the engine's own
 // implementation of that job (ENGINE_TOOLS in server.ts), chosen by the tool's selector argument, so an answer is the one the job always gave.
 // The desktop app's panels call the implementations themselves (callEngineTool), the agent these tools (callTool).
-// Removed for the agent, kept for the desktop's panels: tia, windows_analysis, crash_schedule, optimize_schedule, review, and lint's
-// "platform" profile (their guidance moved into the platform's skills). Removed everywhere: compute_schedule, schedule_health, synchro_cloud,
+// Removed for the agent, kept for the desktop's panels: tia, windows_analysis, crash_schedule, review, and lint's "platform" profile (their
+// guidance moved into the platform's skills). optimize_schedule, the HRM reasoner, was removed too and is the agent's again (owner 2026-11-30,
+// item 29.6: "it is like PQ-VAE, it is part of my 'secret sauce'"), without the desktop screens' field_data. Removed everywhere: compute_schedule, schedule_health, synchro_cloud,
 // schedule_index, planning_horizon, list_open.
 
 export interface ToolDef { name: string; annotations: { readOnlyHint: boolean; [k: string]: boolean }; description: string; inputSchema: Record<string, unknown>; _meta?: Record<string, unknown> }
@@ -141,6 +142,9 @@ export const SPECS: Spec[] = [
   { name: 'simulate_4d', set: '4d', lead: 'The 4D state of the model on dates; against a baseline, element by element.',
     pick: (a) => (a.against != null ? 'compare_4d' : 'simulate_4d'),
     parts: [{ impl: 'simulate_4d', label: 'the state' }, { impl: 'compare_4d', label: 'against: progress against a baseline on a date' }] },
+  { name: 'optimize_schedule', set: 'analysis', lead: 'The White Hat IQ schedule reasoner (a trained model, embedded; runs locally): the order, and the crashed modes when crash data is given, that finish a resource-limited schedule not yet started soonest, measured against P6\u2019s own leveling.',
+    // (field_data is the desktop screens' own: what an apply writes, for the screen to apply)
+    parts: [{ impl: 'optimize_schedule', hide: ['field_data'], label: 'the reasoner', describe: (d) => d.replace(/^The White Hat IQ schedule reasoner \(a trained model, embedded; runs locally\)\. /, '') }] },
   { name: 'lob_view', set: 'lob', lead: 'An LOB plan as scheduled; takt: true checks its takt, forecast its trades at the rates achieved.',
     // (read-only: the takt check's apply is lob_edit's apply_takt, hidden here)
     annotations: { readOnlyHint: true, openWorldHint: false },

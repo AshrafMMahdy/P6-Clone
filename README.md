@@ -324,7 +324,7 @@ period: none}`, `project_summary`'s `wbs` and `projects`) return what is asked: 
 - `save` with `format: mspdi` or `mpx` on a file holding several projects is refused (`bad_input`) unless `project`
   names one; it no longer writes the first project silently.
 
-Tools (33, one a job; `tools/list` gives each one's arguments): `open_file`, `new_project` (`must_finish_by?`), `server_status`
+Tools (34, one a job; `tools/list` gives each one's arguments): `open_file`, `new_project` (`must_finish_by?`), `server_status`
 (memory, limits, jobs, and every open handle with its file and its projects), `job_status`, `cancel_job`, `edit` (every
 operation; `set_4d_keys` is an operation sent alone), `schedule` (`data_date`, with `project` for one project only; `options`
 overrides the schedule options for that run; `break_loops: true` leaves out the links that close loops and returns them in
@@ -355,8 +355,11 @@ slippage sampler, draw for draw), `re_anchor` (three-point means rescaled to the
 probability), `working_days` from the data date with sigma marks; seeded, the project is not changed; progress in job_status
 and as notifications/progress for a progressToken, stopped by notifications/cancelled), `evaluate` (a what-if: `overrides`
 edit operations, `options`, `data_date` on a scratch state with no undo entry; finish and its delta, the critical set, became
-/ no longer critical and the changed rows; `scenarios` runs many what-ifs, the base scheduled once), `project_summary`
-(with `projects`: every project in the database; `wbs`: the WBS tree; `dictionaries`: baselines, codes, UDFs, accounts,
+/ no longer critical and the changed rows; `scenarios` runs many what-ifs, the base scheduled once), `optimize_schedule` (the
+White Hat IQ schedule reasoner, a trained model run locally: for a schedule not yet started, the order, and the crashed modes
+when crash data is given, that finish the resource-limited schedule soonest, measured against P6's own leveling; `apply: true`
+makes it one undoable change), `project_summary`
+(with `all_projects`: every project in the database; `wbs`: the WBS tree; `dictionaries`: baselines, codes, UDFs, accounts,
 calendars, curves, EPS, OBS, roles), `get_activity` (with `trace`: its logic backwards and forwards, driving links marked),
 `undo`, `redo`, `save` (`format`: XER 5.0-24.12, P6 XML, Microsoft Project XML `mspdi`, or MPX; `project` writes one project,
 and is required for mspdi/mpx when the file holds several; `pdf` prints the schedule as P6 prints the Activities layout;
