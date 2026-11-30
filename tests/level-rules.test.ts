@@ -200,6 +200,18 @@ test('the backward leveling takes the activities in the reverse of the forward o
   assert.deepEqual(['A', 'B', 'L', 'C'].map((id) => `${id} ${row(h, id).total_float_hr_cnt}`), ['A 0', 'B 0', 'L 8', 'C 0']);
 });
 
+test('the backward leveling takes the latest forward finish first: an activity the forward leveling put into a gap does not push the others before their own dates (item 29.7)', async () => {
+  // A, C, D in a chain (C on no resource); Z has no logic and is taken last, into the gap while C runs. Taken in the reverse of the forward order, Z went
+  // in first at the project's end, D before it, and C and A before their forward dates: float of -3 days with nothing constraining the finish.
+  const { h } = await project([R, act('A', 5), act('C', 5), act('D', 5), act('Z', 3), rel('A', 'C'), rel('C', 'D'), on('A'), on('D'), on('Z')]);
+  const l = await call('level_resources', { handle: h, preserve_scheduled_dates: false });
+  assert.ok(!l.error, JSON.stringify(l.error));
+  assert.deepEqual(l.moved.map((m: any) => `${m.id} ${m.start}`), ['Z 2021-02-08 08:00']);
+  // the forward places: A 02-01..05, C 02-08..12, D 02-15..19, Z 02-08..10; Z can go as late as 02-10..12 (D takes the crew from 02-15)
+  assert.deepEqual(['A', 'C', 'D', 'Z'].map((id) => `${id} ${row(h, id).total_float_hr_cnt}`), ['A 0', 'C 0', 'D 0', 'Z 16']);
+  assert.equal(row(h, 'Z').late_start_date, '2021-02-10 08:00');
+});
+
 test('a resource still over its limit is reported on the day it is most over; a leveling on a project with no data date says the planned start that was used', async () => {
   let { h } = await project([R, act('A', 5), act('B', 5, { constraint: { type: 'mandatory_start', date: '2021-02-01' } }), act('C', 5, { constraint: { type: 'mandatory_start', date: '2021-02-01' } }), on('A', 2), on('B', 6), on('C', 6)]);
   let l = await call('level_resources', { handle: h, dry_run: true });

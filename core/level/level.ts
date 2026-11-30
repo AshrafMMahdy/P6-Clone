@@ -286,7 +286,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
     }
   }
   const alapIds = new Set(alap.map((t) => t.task_id));
-  // (the order the activities are placed in; the backward leveling takes them in the reverse of it)
+  // (the order the activities are placed in; the backward leveling takes them latest forward finish first, then in the reverse of it)
   const rank = new Map<string, number>();
   // (no resource to level: nothing is placed, calculated or written)
   while (!refused && leveledIds.length) {
@@ -409,7 +409,13 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
     const adjusted = new Map<string, { s: number; f: number }>();
     const left = new Set(todo.map((t) => t.task_id)), wait = new Map<string, number>();
     for (const t of todo) wait.set(t.task_id, comesAfter.get(t.task_id)!.size);
-    const readyB = heapOf((a, b) => (rank.get(b.task_id) ?? 0) - (rank.get(a.task_id) ?? 0));
+    // (in the order of the forward finishes, the latest first, then the reverse of the forward order: each activity then still finds room no
+    // earlier than its forward place, so the backward leveling needs no more time than the forward one, as P6's "without delaying the project
+    // finish"; taken only in the reverse of the forward order, one placed early in a gap went in first at the end, and the others were pushed
+    // before their own dates: negative float with nothing constraining the finish; with the samples' Must Finish By dates cleared it was on 15 of
+    // the 63, and in this order 11 of them have none and 3 fewer, item 29.7)
+    const fwdFinish = new Map(todo.map((t) => [t.task_id, parseP6Date(t.reend_date || t.early_end_date) ?? -Infinity]));
+    const readyB = heapOf((a, b) => fwdFinish.get(b.task_id)! - fwdFinish.get(a.task_id)! || (rank.get(b.task_id) ?? 0) - (rank.get(a.task_id) ?? 0));
     for (const t of todo) if (!wait.get(t.task_id)) readyB.push(t);
     while (left.size && readyB.size) {
       const t = readyB.pop();
