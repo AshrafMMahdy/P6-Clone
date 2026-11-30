@@ -169,8 +169,9 @@ export function defaultEstimates(db: Db, projIds: string[], minPct = 90, maxPct 
 
 // AGREED LIMIT (owner, 2026-11-30, item 29.7 D5): a levelled Monte Carlo with no iterations given runs, by the activities of its projects: up to
 // 1,000 — 2,000; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300 (the agent may pass more) — why: each levelled iteration costs a
-// levelling, which grows faster than the programme (measured on one core: 0.05-0.2 s under 1,000 activities, 0.5 s at 2-3k, 0.9 s at 5.6k, 1.8 s
-// at 11.4k, 6.3 s at 16k), so each size gets about a quarter of an hour on the hosted server's one free core (half an hour at 16k) — arbitrary by agreement.
+// levelling, which grows faster than the programme (measured on one core, levelled forward and backward as P6 with the dates not preserved: 0.05-0.2 s
+// under 1,000 activities, 0.8 s at 2.1-5.6k, 3.8 s at 11.4k, 8.2 s at 16k), so each size gets 5 to 25 minutes on the hosted server's one free core
+// (40 at 16k) — arbitrary by agreement.
 // (owner 2026-11-30: those times are one machine's, the worst case; a larger server or a PC finishes sooner. The counts stay the same on every machine,
 // so a seeded run gives the same answer wherever it runs; the agent is told the times as the worst case, and the run's own time left.)
 export const LEVELED_ITERATIONS: readonly [number, number][] = [[1000, 2000], [5000, 1000], [10000, 500], [Infinity, 300]];
@@ -422,8 +423,11 @@ function scratch(p: Prepared, level = false): { db: Db; tasks: Row[] } {
 }
 
 /** A levelling of an iteration's schedule (level: true), with the project's own settings; refused in words when it cannot level. */
+/** Level an iteration as P6 does with "Preserve scheduled early and late dates" cleared, whatever the project stores (owner 2026-11-30, item 29.7):
+ *  forward and backward, so its Total Float, and the criticality read from it, take the levelling in (an activity that drives the finish by
+ *  waiting for a resource is critical); with the dates preserved, the float stays the logic's. The rest of the project's levelling settings apply. */
 function levelOrThrow(db: Db, projIds: string[], over: Partial<SchedOptions>): void {
-  const r = levelResources(db, projIds, { schedule: over, justScheduled: true });
+  const r = levelResources(db, projIds, { schedule: over, justScheduled: true, preserve: false });
   // (the leveller's refusal reads "Not leveled: <why>.": said once, as an iteration's)
   if (r.refused) throw new DataError('level_failed', `An iteration could not be levelled: ${r.refused.replace(/^Not leveled:\s*/, '')}`, 'Fix what the message names, or run monte_carlo without level; nothing was changed.');
 }

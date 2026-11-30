@@ -19,6 +19,7 @@ import { cwdLost } from '../core/cwd.ts';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { getHeapStatistics, setFlagsFromString } from 'node:v8';
+import { defaultBudgetMb } from '../core/machine.ts';
 import { runInNewContext } from 'node:vm';
 import { ABSENT, record, recordAsync, rollback, type Journal } from '../core/journal.ts';
 import { dbLines, DbReader } from '../core/db-file.ts';
@@ -64,9 +65,9 @@ export const config: Config = {
   // AGREED LIMIT (owner, 2026-11-28, item 26 rule 5): 8 projects open at once (P6CLONE_MAX_HANDLES) — a 9th moves the least recently used idle one out of
   // memory, or is refused in words when all are busy — why: bounds one server's projects beside its memory budget — arbitrary by agreement.
   maxHandles: num('P6CLONE_MAX_HANDLES', 8),
-  // AGREED LIMIT (owner, 2026-11-28, rule 5): 3,072 MB memory budget when none is set (the platform sets it from the machine) — work that does not
-  // fit is refused in words before it starts — why: a stand-alone server needs one; necessary because the heap is finite.
-  budgetBytes: num('P6CLONE_MEM_BUDGET_MB', 3072) * 1048576,
+  // The memory budget when none is set: a quarter of the machine (core/machine.ts defaultBudgetMb, its AGREED LIMIT, owner 2026-11-30; it was
+  // 3,072 MB); the platform sets it the same way. Work that does not fit is refused in words before it starts; effectiveBudget keeps it under the heap.
+  budgetBytes: num('P6CLONE_MEM_BUDGET_MB', defaultBudgetMb()) * 1048576,
   // AGREED LIMIT (owner, 2026-11-28, rule 5): 30 minutes — a project unused that long is moved out of memory and comes back on its next call (said
   // then) — why: memory hygiene for a long-running server — arbitrary by agreement.
   idleMinutes: num('P6CLONE_IDLE_MINUTES', 30),
@@ -85,7 +86,9 @@ export const config: Config = {
   checkpointMs: 0,
   screens: false,
 };
-/** What the process can really hold: the budget, but never more than V8's heap limit allows. */
+/** What the process can really hold: the budget, but never more than V8's heap limit allows (512 MB of it left for the server's own work): past
+ *  the heap the process is ended on the spot, every project in it with it, where past the budget a call is refused in words. Node takes its heap
+ *  when it starts (--max-old-space-size): the platform and the desktop start the clone with one above the budget. */
 export const effectiveBudget = () => Math.min(config.budgetBytes, getHeapStatistics().heap_size_limit - 512 * 1048576);
 
 // ---------------------------------------------------------------- paths

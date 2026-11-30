@@ -5,7 +5,8 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir, totalmem } from 'node:os';
+import { tmpdir } from 'node:os';
+import { defaultBudgetMb, machineMemBytes } from '../machine.ts';
 import { basename, dirname, join } from 'node:path';
 import { fileHash } from './model.ts';
 import { unitKey, type LengthUnit } from './parse.ts';
@@ -171,12 +172,12 @@ export async function nwdToIfc(path: string, lengthUnit?: LengthUnit): Promise<{
 }
 
 /** The reader's heap (MB): it holds a model tree as objects, and what it takes is reserved out of the clone's memory budget
- *  (P6CLONE_MEM_BUDGET_MB, 3072 when unset: the server's own default), so its heap follows that budget plus headroom for the
- *  runtime itself, as the server's does; never
- *  more than half the machine's memory (at most 16 GB), nor less than 1 GB. */
-export function nwdHeapMb(budgetMb: number = Number(process.env.P6CLONE_MEM_BUDGET_MB) || 3072, ramBytes: number = totalmem()): number {
-  const budget = Math.ceil(budgetMb) + NW_HEAP_HEADROOM_MB;
-  return Math.max(1024, Math.min(16384, Math.floor((ramBytes / 1048576) * 0.5), budget));
+ *  (P6CLONE_MEM_BUDGET_MB; unset, the server's own default, a quarter of the machine), so its heap follows that budget plus headroom for the
+ *  runtime itself, as the server's does; never more than half the machine's memory (its container's limit when it has one; no fixed ceiling,
+ *  owner 2026-11-30: every launch scales with the machine), nor less than 1 GB. */
+export function nwdHeapMb(budgetMb?: number, ramBytes: number = machineMemBytes()): number {
+  const budget = Math.ceil(budgetMb ?? (Number(process.env.P6CLONE_MEM_BUDGET_MB) || defaultBudgetMb(ramBytes))) + NW_HEAP_HEADROOM_MB;
+  return Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), budget));
 }
 const NW_HEAP_HEADROOM_MB = 512;
 

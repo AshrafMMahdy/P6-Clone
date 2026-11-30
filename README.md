@@ -242,7 +242,7 @@ changes is saved as `<name>.recovered-<YYYYMMDD-HHMMSS>.xer` in the write root (
 each file named on stderr.
 
 Endpoint `POST http://127.0.0.1:8765/mcp` (`GET /health` for liveness). Limits come from the environment:
-`P6CLONE_MAX_HANDLES` (8), `P6CLONE_MEM_BUDGET_MB` (3072), `P6CLONE_IDLE_MINUTES` (30), `P6CLONE_MEM_FACTOR` (3: memory reserved per byte of file before it is read, with room for the reader's peak; once a file of 4 MB or more is read, `projects_mb` is what it really holds, about 2x). Give Node a heap above the budget.
+`P6CLONE_MAX_HANDLES` (8), `P6CLONE_MEM_BUDGET_MB` (a quarter of the machine's memory, its container's limit when it has one, in 256 MB steps, at least 768), `P6CLONE_IDLE_MINUTES` (30), `P6CLONE_MEM_FACTOR` (3: memory reserved per byte of file before it is read, with room for the reader's peak; once a file of 4 MB or more is read, `projects_mb` is what it really holds, about 2x). Give Node a heap above the budget.
 Everything a call holds counts in the budget before it starts (`mcp/workset.ts`, measured): reading a file (its peak:
 about 6x an XER (read a chunk at a time), 6.5x a P6 XML and 12.5x an MSPDI (each read element by element)), and each heavy tool's working set beside its project (`schedule`,
 `monte_carlo` (plus 12 bytes per activity per iteration), `check_schedule` (every standard), `float_paths`,
@@ -352,7 +352,7 @@ first], `dry_run: true` = the leveled dates `moved` and per-resource `peaks` wit
 std, min_ratio, max_ratio} (default 1.12, 0.28, clipped to [0.3, 4]) or ratio_empirical {ratios, weight, normal?} (with
 probability weight a ratio bootstrapped from ratios when there are at least 10, else the normal: the platform's blended
 slippage sampler, draw for draw), `re_anchor` (three-point means rescaled to the remaining durations), `deadline` (its
-probability), `level: true` (Primavera Risk Analysis's "Resource level after each iteration": each iteration and the deterministic run levelled with the project's own settings; with no `iterations`, 2,000 up to 1,000 activities, 1,000 to 5,000, 500 to 10,000, 300 above; levelled runs at most the CPU count less one at a time), `finish_bands` (each P-value's 95% band), `working_days` from the data date with sigma marks; seeded, the project is not changed; progress in job_status
+probability), `level: true` (Primavera Risk Analysis's "Resource level after each iteration": each iteration and the deterministic run levelled with the project's own settings, forward and backward as P6 with "Preserve scheduled early and late dates" cleared, so the float and criticality are the levelled ones; with no `iterations`, 2,000 up to 1,000 activities, 1,000 to 5,000, 500 to 10,000, 300 above; levelled runs at most the CPU count less one at a time), `finish_bands` (each P-value's 95% band), `working_days` from the data date with sigma marks; seeded, the project is not changed; progress in job_status
 and as notifications/progress for a progressToken, stopped by notifications/cancelled), `evaluate` (a what-if: `overrides`
 edit operations, `options`, `data_date` on a scratch state with no undo entry; finish and its delta, the critical set, became
 / no longer critical and the changed rows; `scenarios` runs many what-ifs, the base scheduled once), `optimize_schedule` (the

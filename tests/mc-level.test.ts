@@ -89,14 +89,15 @@ test('the description tells the agent the time a levelled iteration takes by siz
   const { engineToolsList } = await import('../mcp/server.ts');
   const d = engineToolsList().find((t: any) => t.name === 'monte_carlo')!.description;
   assert.match(d, /Resource level after each iteration/);
-  assert.match(d, /0\.05-0\.2 s under 1,000 activities, 0\.5 s at 2-3k, 0\.9 s at 5-6k, 1\.8 s at 11k, 6 s at 16k/);
+  assert.match(d, /0\.05-0\.2 s under 1,000 activities, 0\.8 s at 2-6k, 3\.8 s at 11k, 8 s at 16k/);
+  assert.match(d, /as P6 levels with "Preserve scheduled early and late dates" cleared, whatever the project stores: forward and backward/);
   // measured where, and the worst case: the run's own time left is what to tell the user (owner 2026-11-30: the figures are one machine's)
   assert.match(d, /take these as the worst case \(the hosted server, 2 vCPU and 8 GiB, is the smallest the platform runs on\): a larger server or a PC is faster, and job_status gives the run\u2019s own time left/);
   // this server's own processors and cap, from the machine it runs on
   const { cpus } = await import('node:os');
   assert.ok(d.includes(`on this server ${cpus().length} processor${cpus().length === 1 ? '' : 's'}, so ${Math.max(1, cpus().length - 1)} at a time`), d.slice(d.indexOf('Levelled runs go'), d.indexOf('Levelled runs go') + 200));
   assert.match(d, /up to 1,000 — 2,000 iterations; 1,001-5,000 — 1,000; 5,001-10,000 — 500; over 10,000 — 300/);
-  assert.match(d, /say what it would cost \(10,000 at 11k activities is about five hours\)/);
+  assert.match(d, /say what it would cost \(10,000 at 11k activities is about ten hours\)/);
   assert.match(d, /at most the CPU count less one at a time \(at least one\)/);
 });
 
@@ -129,4 +130,24 @@ test('a programme that runs more than a century from its data date gets its fini
   for (const s of days.sigma) assert.ok(s.date && parseP6Date(s.date)! > parseP6Date('2120-01-01 00:00')!, JSON.stringify(s));
   const order = days.sigma.map((s: any) => parseP6Date(s.date)!);
   for (let i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1], 'sigma dates in order');
+});
+
+test('a levelled run reads the levelled float (P6 with the dates not preserved, whatever the project stores): a chain that drives the finish only by waiting for the crew is critical in every iteration', async () => {
+  // A: four activities of 5 days; B: two of 5 days with 10 days of logic float; one crew for all. Levelled, A goes first and B after it: B drives
+  // the finish. With the scheduled dates preserved (the project's own setting here) its Total Float stays the logic's, and B was never critical.
+  const np = (await call('new_project', { currency: 'USD', id: `LF${Math.random().toString(36).slice(2, 6)}`, start: '2026-03-02' })).d;
+  const ops: unknown[] = [{ op: 'add_resource', id: 'crew', name: 'Crew', max_units_per_hour: 1 }];
+  for (const [c, n] of [['A', 4], ['B', 2]] as const) for (let i = 1; i <= n; i++) {
+    ops.push({ op: 'add_activity', id: `${c}${i}`, name: `${c}${i}`, duration_days: 5 }, { op: 'assign_resource', activity: `${c}${i}`, resource: 'crew', units_per_day: 8 }, ...(i > 1 ? [{ op: 'add_relationship', pred: `${c}${i - 1}`, succ: `${c}${i}` }] : []));
+  }
+  assert.equal((await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: ops })).err, false);
+  await call('schedule', { handle: np.handle, owner_key: np.owner_key });
+  const lev = (await call('monte_carlo', { handle: np.handle, iterations: 40, seed: 3, level: true, ...est })).d;
+  const pct = new Map(lev.criticality.map((c: any) => [c.id, c.critical_pct]));
+  assert.deepEqual(['B1', 'B2'].map((id) => `${id} ${pct.get(id)}`), ['B1 100', 'B2 100']);
+  // (A has the hours its last activity leaves free on its last day: the levelling works in whole days, as P6's, so B starts the next day and A
+  // can slip those hours without moving the finish; with whole-day durations it has none, tests/level-rules.test.ts)
+  // the logic alone: B has its float
+  const plain = (await call('monte_carlo', { handle: np.handle, iterations: 40, seed: 3, ...est })).d;
+  assert.equal(new Map(plain.criticality.map((c: any) => [c.id, c.critical_pct])).get('B1') ?? 0, 0);
 });

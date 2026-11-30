@@ -537,7 +537,7 @@ function AnalysisTab() {
       <div className="layoutbar">
         <label>Iterations <input type="number" value={iterations} min={10} step={100} onChange={(e) => setIterations(Number(e.target.value))} style={{ width: 64 }} disabled={run.running} /></label>
         <label>Seed <input value={seed} placeholder="random" onChange={(e) => setSeed(e.target.value)} style={{ width: 70 }} disabled={run.running} /></label>
-        <label title="Each iteration is levelled with the project's levelling settings (Tools > Level Resources); much slower on a big programme"><input type="checkbox" checked={level} disabled={run.running} onChange={(e) => tickLevel(e.target.checked)} /> Resource level after each iteration</label>
+        <label title="Each iteration is levelled with the project's levelling settings (Tools > Level Resources), forward and backward as with Preserve scheduled early and late dates cleared, so the float and criticality are the levelled ones; much slower on a big programme"><input type="checkbox" checked={level} disabled={run.running} onChange={(e) => tickLevel(e.target.checked)} /> Resource level after each iteration</label>
         <label>Risk events <select value={events} onChange={(e) => setEvents(e.target.value as RiskPhase | 'off')} disabled={run.running}>
           <option value="pre">Pre-response</option><option value="post">Post-response</option><option value="off">Ignore</option>
         </select></label>

@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { LENGTH_UNITS, type LengthUnit } from './units.ts';
 import { createRequire } from 'node:module';
-import { tmpdir, totalmem } from 'node:os';
+import { tmpdir } from 'node:os';
+import { machineMemBytes } from '../machine.ts';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
@@ -227,7 +228,7 @@ interface RunSummary { elements: number; placements: number; meshes: number; fai
 
 // a child's own JS heap is small (typed arrays and WASM live outside it); the ceiling only keeps a runaway child from
 // growing past what the machine has
-const heapMb = () => Math.max(1024, Math.min(4096, Math.floor((totalmem() / 1048576) * 0.5)));
+const heapMb = () => Math.max(1024, Math.min(4096, Math.floor((machineMemBytes() / 1048576) * 0.5)));
 const childEnv = () => ({ ...process.env, ...heartbeatEnv(), P6CLONE_WEBIFC: webIfcEntry(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
 
 /** What the agent is told when the liveness watch ended a worker: the step, how long with no progress or the bound passed, what was

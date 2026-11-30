@@ -7,14 +7,15 @@
 // a failure is a message on stderr and exit code 3.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir, totalmem } from 'node:os';
+import { tmpdir } from 'node:os';
+import { defaultBudgetMb, machineMemBytes } from '../machine.ts';
 import { join } from 'node:path';
 import { childV8Flags, heartbeatEnv, heartbeatWatcher, StuckError, type StuckInfo } from './liveness.ts';
 
-/** The heap (MB) of a worker that holds a model's index: the memory budget plus headroom, never more than half the machine (at most 16 GB),
- *  nor less than 1 GB (as the Navisworks reader's, nwd.ts nwdHeapMb). */
-export const indexHeapMb = (budgetMb: number = Number(process.env.P6CLONE_MEM_BUDGET_MB) || 3072, ramBytes: number = totalmem()): number =>
-  Math.max(1024, Math.min(16384, Math.floor((ramBytes / 1048576) * 0.5), Math.ceil(budgetMb) + 512));
+/** The heap (MB) of a worker that holds a model's index: the memory budget plus headroom, never more than half the machine (its container's
+ *  limit when it has one; no fixed ceiling), nor less than 1 GB (as the Navisworks reader's, nwd.ts nwdHeapMb). */
+export const indexHeapMb = (budgetMb?: number, ramBytes: number = machineMemBytes()): number =>
+  Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), Math.ceil(budgetMb ?? (Number(process.env.P6CLONE_MEM_BUDGET_MB) || defaultBudgetMb(ramBytes))) + 512));
 
 export interface WorkerJob { script: string; job: Record<string, unknown>; heapMb?: number; what: string; tried: string; next: string }
 

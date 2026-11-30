@@ -235,18 +235,25 @@ test('the gatehouse NWD’s TimeLiner: two tasks with explicit selections (tree 
   await call('close', { handle: o.d.handle, owner_key: o.d.owner_key, discard: true });
 });
 
-test('the Navisworks reader’s heap follows the memory budget (plus headroom), never more than half the machine or 16 GB, never under 1 GB', async () => {
+test('the Navisworks reader’s heap follows the memory budget (plus headroom), never more than half the machine, never under 1 GB; unset, the budget is a quarter of the machine', async () => {
   const { nwdHeapMb } = await import('../core/bim/nwd.ts');
+  const { indexHeapMb } = await import('../core/bim/jobWorker.ts');
+  const { defaultBudgetMb } = await import('../core/machine.ts');
   const GB = 1024 * 1048576;
   assert.equal(nwdHeapMb(3072, 64 * GB), 3072 + 512, 'a big machine: the budget and its headroom, not half the RAM');
   assert.equal(nwdHeapMb(8192, 64 * GB), 8192 + 512);
-  assert.equal(nwdHeapMb(100000, 256 * GB), 16384, 'the 16 GB ceiling');
+  assert.equal(nwdHeapMb(100000, 256 * GB), 100000 + 512, 'no fixed ceiling: a 256 GB machine gives a big budget its heap (owner 2026-11-30)');
   assert.equal(nwdHeapMb(8192, 8 * GB), 4096, 'a small machine: half its memory');
   assert.equal(nwdHeapMb(256, 64 * GB), 1024, 'the floor');
+  // the budget when none is set: a quarter of the machine in 256 MB steps, at least 768 MB (the platform's own rule)
+  assert.deepEqual([4, 8, 16, 64, 2].map((g) => defaultBudgetMb(g * GB)), [1024, 2048, 4096, 16384, 768]);
   const was = process.env.P6CLONE_MEM_BUDGET_MB;
   try {
     process.env.P6CLONE_MEM_BUDGET_MB = '2048'; assert.equal(nwdHeapMb(undefined, 64 * GB), 2048 + 512);
-    delete process.env.P6CLONE_MEM_BUDGET_MB; assert.equal(nwdHeapMb(undefined, 64 * GB), 3072 + 512, 'unset: the server’s default budget');
+    delete process.env.P6CLONE_MEM_BUDGET_MB;
+    assert.equal(nwdHeapMb(undefined, 64 * GB), 16384 + 512, 'unset: the server’s default budget, a quarter of the machine');
+    assert.equal(indexHeapMb(undefined, 16 * GB), 4096 + 512, 'the index worker the same');
+    assert.equal(indexHeapMb(undefined, 8 * GB), 2048 + 512);
   } finally { if (was === undefined) delete process.env.P6CLONE_MEM_BUDGET_MB; else process.env.P6CLONE_MEM_BUDGET_MB = was; }
 });
 
