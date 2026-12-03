@@ -76,8 +76,9 @@ export const FROM_KEPT: Record<string, (rows: unknown[], a: Record<string, any>)
     const done = rows.filter((x) => !!x && typeof x === 'object' && typeof (x as { name?: unknown }).name === 'string');
     const resume = keptPath(rows);
     if (!done.length) return null;
-    return { ok: true, partial: true, stopped: 'cancelled', scenarios: done, scenarios_done: done.length, scenarios_requested: Array.isArray(a.scenarios) ? a.scenarios.length : done.length, best: null, ...(resume ? { resume } : {}),
-      note: `The worker stopped responding after the cancel and was ended; these are the scenarios it had finished (the base and the best are not worked out here).${resume ? ` They are kept in ${resume}: ${keepWords('evaluate_batch', resume, 'scenarios')}` : ''}` };
+    // (with replan there is no best: each scenario is a delay event)
+    return { ok: true, partial: true, stopped: 'cancelled', scenarios: done, scenarios_done: done.length, scenarios_requested: Array.isArray(a.scenarios) ? a.scenarios.length : done.length, ...(a.replan != null ? {} : { best: null }), ...(resume ? { resume } : {}),
+      note: `The worker stopped responding after the cancel and was ended; these are the scenarios it had finished (${a.replan != null ? 'the plan\'s base is' : 'the base and the best are'} not worked out here).${resume ? ` They are kept in ${resume}: ${keepWords('evaluate_batch', resume, 'scenarios')}` : ''}` };
   },
   // each finished iteration's project finish: the finish statistics are exact for those iterations; what needs every activity's samples
   // is in the file the iterations are kept in (its path is the first row sent out): continuing from it gives every statistic

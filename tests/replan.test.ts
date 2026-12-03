@@ -1,0 +1,102 @@
+// Item 39: evaluate {scenarios, replan} — each scenario a delay event, run as planned and re-planned (the soft links released, the work
+// ordered again within its crew). A two-zone job worked by hand: a delivery (DEL, 10 days) feeds zone A (A1→A2→A3, 5 days each), one
+// crew (limit 1) does zone A then zone B (B1→B2→B3); A3→B1 is the soft link (the crew's route, a choice). The plan finishes on day 40.
+// DEL 20 days late: as planned the crew waits, A ends day 45, B day 60 (slip 20); re-planned the crew does B first (days 0-15) and A
+// when the delivery comes (30-45): finish day 45. With no event, released, the crew does B1, B2, then A (10-25), then B3: day 30.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setRoots } from '../mcp/runtime.ts';
+import { reasonerModelPath } from '../core/analysis/hrmRuntime.ts';
+
+const root = mkdtempSync(join(tmpdir(), 'p6-replan-'));
+setRoots(null, root);
+process.env.P6CLONE_COMPUTE_WORKERS = '0';
+
+// the tools as an agent calls them (evaluate {scenarios} is evaluate_batch underneath)
+const call = async (name: string, args: Record<string, unknown>) => {
+  const { callTool, toolResult } = await import('../mcp/server.ts');
+  const r = await callTool(name, args);
+  return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
+};
+const job = async (started: boolean) => {
+  const np = (await call('new_project', { currency: 'USD', id: `RP${Math.random().toString(36).slice(2, 6)}`, start: '2026-03-02' })).d;
+  const h = { handle: np.handle as string, owner_key: np.owner_key as string };
+  const ops: unknown[] = [{ op: 'add_resource', id: 'CREW', name: 'Crew', max_units_per_hour: 1 }, { op: 'add_activity', id: 'DEL', name: 'Delivery zone A', duration_days: 10 }];
+  for (const z of ['A', 'B']) for (const k of [1, 2, 3]) ops.push({ op: 'add_activity', id: `${z}${k}`, name: `Zone ${z} step ${k}`, duration_days: 5 }, { op: 'assign_resource', activity: `${z}${k}`, resource: 'CREW', units_per_day: 8 }, ...(k > 1 ? [{ op: 'add_relationship', pred: `${z}${k - 1}`, succ: `${z}${k}` }] : []));
+  ops.push({ op: 'add_relationship', pred: 'DEL', succ: 'A1' }, { op: 'add_relationship', pred: 'A3', succ: 'B1' });
+  if (started) ops.push({ op: 'update_activity', id: 'DEL', actual_start: '2026-03-02 08:00' });
+  const e = await call('edit', { ...h, operations: ops });
+  assert.equal(e.err, false, JSON.stringify(e.d));
+  await call('schedule', { ...h, ...(started ? { data_date: '2026-03-02' } : {}) });
+  return h;
+};
+const late = (started: boolean) => ({ name: 'delivery 20 days late', overrides: [{ op: 'update_activity', id: 'DEL', ...(started ? { remaining_days: 30 } : { duration_days: 30 }) }] });
+const SOFT = { soft: [{ pred: 'A3', succ: 'B1' }] };
+const digest = async (h: object) => JSON.stringify((await call('activity_table', { ...h, limit: 50 })).d.rows);
+
+test('in progress: as planned waits, re-planned works around it by levelling; the slip, the recovery and the broken link', async () => {
+  const h = await job(true);
+  const before = await digest(h);
+  const r = await call('evaluate', { ...h, scenarios: [{ name: 'no event', overrides: [] }, late(true)], replan: SOFT });
+  assert.equal(r.err, false, JSON.stringify(r.d));
+  const d = r.d;
+  assert.equal(d.base.replanned_by, 'levelling');
+  assert.equal(d.soft_links, 1);
+  assert.equal(d.base.replanned_delta_days, -10, 'released, the crew does B1, B2, then zone A, then B3: day 30');
+  const [none, ev] = d.scenarios;
+  assert.equal(none.as_planned.delta_days, 0);
+  assert.equal(ev.as_planned.delta_days, 20, 'the crew waits for the delivery: B ends on day 60');
+  assert.equal(ev.replanned.delta_days, 5, 'the crew does zone B first: day 45');
+  assert.equal(ev.replanned.event_days, 15, 'day 45 against the no-event re-plan (day 30)');
+  assert.equal(ev.recovered_days, 5);
+  assert.equal(ev.replanned.released, 1);
+  assert.deepEqual(ev.replanned.broken, [{ pred: 'A3', succ: 'B1', type: 'FS' }], 'B1 starts before A3 finishes: out of sequence');
+  // what carries each slip: as planned the whole chain to B3, re-planned the delivery and zone A
+  assert.deepEqual(ev.as_planned.driving, ['DEL', 'A1', 'A2', 'A3', 'B1', 'B2', 'B3']);
+  assert.deepEqual(ev.replanned.driving, ['DEL', 'A1', 'A2', 'A3']);
+  assert.equal(await digest(h), before, 'nothing is kept');
+  // the original duration of a started activity does nothing: said, naming the scenario
+  const n = await call('evaluate', { ...h, scenarios: [late(false)], replan: SOFT });
+  assert.ok(n.d.notes.some((x: string) => /^delivery 20 days late: DEL has started.*remaining_days/.test(x)), JSON.stringify(n.d.notes));
+});
+
+test('the export: every run\'s driving chain with what each start waits on, and the broken links', async () => {
+  const h = await job(true);
+  const r = await call('evaluate', { ...h, scenarios: [late(true)], replan: SOFT, export: root, export_name: 'rp' });
+  const files = r.d.exported.files.map((f: { path: string }) => f.path);
+  const { readFileSync } = await import('node:fs');
+  const drv = readFileSync(files.find((p: string) => p.endsWith('-driving.csv')), 'utf8');
+  assert.match(drv, /\(the plan\),plan,1,DEL,/);
+  assert.match(drv, /delivery 20 days late,re-planned,2,A1,.*,logic/);
+  assert.match(readFileSync(files.find((p: string) => p.endsWith('-broken.csv')), 'utf8'), /delivery 20 days late,A3,B1,FS/);
+});
+
+test('before the project starts: the reasoner orders both runs; the re-plan never finishes later than keeping the plan\'s order', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
+  const h = await job(false);
+  const r = await call('evaluate', { ...h, scenarios: [late(false)], replan: SOFT });
+  assert.equal(r.err, false, JSON.stringify(r.d));
+  const ev = r.d.scenarios[0];
+  assert.equal(r.d.base.replanned_by, 'reasoner');
+  assert.equal(ev.as_planned.delta_days, 20);
+  assert.equal(ev.replanned.delta_days, 5);
+  assert.ok(['plan', 'reasoner'].includes(ev.replanned.sequence));
+  assert.equal(ev.recovered_days, Math.round((ev.as_planned.delta_days - ev.replanned.event_days) * 100) / 100);
+});
+
+test('the soft links are named three ways; a wrong one is refused in words, nothing run; one that names nothing is said', async () => {
+  const h = await job(true);
+  const bad = async (replan: unknown, re: RegExp) => { const r = await call('evaluate', { ...h, scenarios: [late(true)], replan }); assert.equal(r.err, true); assert.match(JSON.stringify(r.d), re); };
+  await bad({ soft: [] }, /non-empty list/);
+  await bad({ soft: [{ pred: 'A3', succ: 'ZZ' }] }, /no activity \\"ZZ\\"/);
+  await bad({ soft: [{ pred: 'A3', succ: 'B1', from: { wbs: 'X' } }] }, /mixes \\"from\\"/);
+  await bad({ soft: [{ across: 'Elevation' }] }, /no activity code type/);
+  await bad({ soft: [{ from: { colour: 'red' } }] }, /no filter \\"colour\\"/);
+  await bad({ hard: [] }, /takes soft only/);
+  const crew = await call('evaluate', { ...h, scenarios: [late(true)], replan: { soft: [{ from: { resource: 'CREW' }, to: { text: 'B1' } }, { pred: 'B1', succ: 'A1' }] } });
+  assert.equal(crew.err, false, JSON.stringify(crew.d));
+  assert.equal(crew.d.soft_links, 1, 'from/to by filters: the crew\'s link into B1');
+  assert.ok(crew.d.notes.some((x: string) => /replan\.soft\[1\] names no relationship/.test(x)));
+});

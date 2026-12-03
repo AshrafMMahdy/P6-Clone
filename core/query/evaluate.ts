@@ -36,6 +36,18 @@ export function computedFields(db: Db, projIds: string[], hpd = 8): Map<string, 
 export type EvaluateAnswer = { ok: true; data_date: string | null; data_dates?: Record<string, string | null>; base_finish: string | null; finish: string | null; finish_delta_days: number | null; critical: string[]; became_critical: string[]; no_longer_critical: string[]; changed: Record<string, unknown>[]; changed_total: number; loops: string[][]; notes: string[] }
   | { ok: false; error: { code: string; message: string; hint?: string; index?: number; loops?: string[][] } };
 
+/** A started activity is driven by its REMAINING duration: a new original duration alone cannot move its dates. One note per such
+ *  operation (evaluate's answer, and each scenario of evaluate {scenarios}). */
+export function startedDurationNotes(db: Db, projIds: string[], ops: unknown[]): string[] {
+  const out: string[] = [];
+  for (const op of ops as Record<string, unknown>[]) {
+    if (!op || op.op !== 'update_activity' || (op.duration_days == null && op.duration_hours == null) || op.remaining_days != null || op.remaining_hours != null || typeof op.id !== 'string') continue;
+    const t = rows(db, 'TASK').find((x) => x.task_code === op.id && projIds.includes(x.proj_id));
+    if (t && t.act_start_date && !t.act_end_date) out.push(`${op.id} has started: its remaining duration drives its dates, so the change of original duration has no effect; set remaining_days.`);
+  }
+  return out;
+}
+
 export function evaluate(db: Db, projIds: string[], o: EvaluateOptions = {}): EvaluateAnswer {
   let answer!: EvaluateAnswer;
   const hpd = o.hoursPerDay ?? 8;
@@ -44,13 +56,7 @@ export function evaluate(db: Db, projIds: string[], o: EvaluateOptions = {}): Ev
     const base = scheduleProjects(d, projIds, over);
     if (!base.ok) { const why = scheduleRefusal('the project as it is cannot be scheduled', base.findings.filter((f) => f.severity === 'error').map((f) => f.message)); answer = { ok: false, error: { code: 'schedule_failed', message: why.message, hint: why.hint ?? 'Fix what the message names, then call evaluate again; nothing was changed.', ...(base.loops?.length ? { loops: base.loops } : {}) } }; return; }
     const before = computedFields(d, projIds, hpd);
-    // a started activity is driven by its REMAINING duration: a new original duration alone cannot move its dates, and the answer says so
-    const startedNote: string[] = [];
-    for (const op of (o.overrides ?? []) as Record<string, unknown>[]) {
-      if (!op || op.op !== 'update_activity' || (op.duration_days == null && op.duration_hours == null) || op.remaining_days != null || op.remaining_hours != null || typeof op.id !== 'string') continue;
-      const t = rows(d, 'TASK').find((x) => x.task_code === op.id && projIds.includes(x.proj_id));
-      if (t && t.act_start_date && !t.act_end_date) startedNote.push(`${op.id} has started: its remaining duration drives its dates, so the change of original duration has no effect; set remaining_days.`);
-    }
+    const startedNote = startedDurationNotes(d, projIds, o.overrides ?? []);
     const r = applyOps(d, o.overrides ?? [], { hoursPerDay: hpd, calendarDays: true });
     if (!r.ok) { answer = { ok: false, error: { code: 'op_failed', message: r.error!.message, hint: `Fix override ${r.error!.index + 1} (the message says what is wrong) and call evaluate again; nothing was changed.`, index: r.error!.index } }; return; }
     const s = scheduleProjects(d, projIds, over);
