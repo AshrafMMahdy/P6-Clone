@@ -337,3 +337,22 @@ test('float_paths between: the reservation counts the activities between even wi
   assert.match(workNeed('float_paths', ask, s, () => Infinity)!.what, /\(2 activities between them\)/);
   assert.match(workNeed('float_paths', { ...ask, project: 'FPD' }, s, () => Infinity)!.what, /\(2 activities between them\)/);
 });
+
+test('MCP float_paths near_critical (item 30): the agreed 5 days by default, said; each activity’s own calendar; an activity the project calls critical is not listed', async () => {
+  const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
+  const np = (await call('new_project', { currency: 'USD', id: 'NC', start: '2026-03-02' })).d;
+  const ops = [{ op: 'add_activity', id: 'S', name: 'S', duration_days: 1 }, { op: 'add_activity', id: 'A', name: 'A', duration_days: 10 }, { op: 'add_activity', id: 'B', name: 'B', duration_days: 7 }, { op: 'add_activity', id: 'C', name: 'C', duration_days: 2 }, { op: 'add_activity', id: 'E', name: 'E', duration_days: 1 },
+    { op: 'add_relationship', pred: 'S', succ: 'A' }, { op: 'add_relationship', pred: 'S', succ: 'B' }, { op: 'add_relationship', pred: 'S', succ: 'C' }, { op: 'add_relationship', pred: 'A', succ: 'E' }, { op: 'add_relationship', pred: 'B', succ: 'E' }, { op: 'add_relationship', pred: 'C', succ: 'E' }];
+  assert.equal((await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: ops })).err, false);
+  assert.equal((await call('schedule', { handle: np.handle, owner_key: np.owner_key })).err, false);
+  // B has 3 days of float, C 8: by default (5 days) B only, and the value is said
+  const r = (await call('float_paths', { handle: np.handle })).d;
+  assert.equal(r.near_critical_days, 5);
+  assert.deepEqual(r.near_critical.map((x: any) => [x.id, x.total_float_days]), [['B', 3]]);
+  // the project calls total float of 3 days or less critical: B is critical, not near-critical
+  const so = await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: [{ op: 'set_schedule_options', critical_float_days: 3 }] });
+  assert.equal(so.err, false, JSON.stringify(so.d));
+  assert.equal((await call('schedule', { handle: np.handle, owner_key: np.owner_key })).err, false);
+  const crit = (await call('float_paths', { handle: np.handle, near_critical_days: 10 })).d;
+  assert.deepEqual(crit.near_critical.map((x: any) => x.id), ['C'], JSON.stringify(crit.near_critical));
+});

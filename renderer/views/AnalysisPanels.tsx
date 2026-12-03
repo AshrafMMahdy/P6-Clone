@@ -17,6 +17,7 @@ import { onlyProjects } from '../analysisDb.ts';
 import { AnalysisResults, goToActivity } from './AnalysisResults.tsx';
 import { ExportButton, errorText, numberOf, projectArgs } from './ExportButton.tsx';
 import { card } from './MonteCarloPanel.tsx';
+import { NEAR_CRITICAL_DAYS } from '../../core/analysis/forensic.ts';
 import { betweenCount, CHANGED_SINCE, floatPathsArgs, floatPathText, refusal, wasCancelled, type FloatPath, type RunStamp } from './toolAnswers.ts';
 import { stampNow, useChangedSince, useToolRun } from './toolRun.ts';
 import { LISTED } from '../../core/notes.ts';
@@ -90,7 +91,7 @@ export function FloatPathsPanel() {
   const [count, setCount] = useState('10');
   const [end, setEnd] = useState('');
   const [method, setMethod] = useState<'free_float' | 'total_float'>('free_float');
-  const [near, setNear] = useState('10');
+  const [near, setNear] = useState(String(NEAR_CRITICAL_DAYS));
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [most, setMost] = useState('');
@@ -106,7 +107,7 @@ export function FloatPathsPanel() {
   /** The settings; a number that is not one is refused. between (the tool's between): when either activity is given. */
   const opts = () => {
     const f = from.trim(), t = to.trim(), max = numberOf('The most paths between', most);
-    return { count: numberOf('The number of paths', count), endActivity: end.trim() || undefined, method, nearDays: numberOf('The near-critical float', near) ?? 10, between: f || t ? { from: f, to: t, ...(max != null ? { max } : {}) } : undefined };
+    return { count: numberOf('The number of paths', count), endActivity: end.trim() || undefined, method, nearDays: numberOf('The near-critical float', near) ?? NEAR_CRITICAL_DAYS, between: f || t ? { from: f, to: t, ...(max != null ? { max } : {}) } : undefined };
   };
   const args = () => floatPathsArgs(opts(), projectArgs());
   const run = async () => {
