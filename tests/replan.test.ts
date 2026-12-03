@@ -109,3 +109,42 @@ test('the soft links are named three ways; a wrong one is refused in words, noth
   assert.equal(crew.d.soft_links, 1, 'from/to by filters: the crew\'s link into B1');
   assert.ok(crew.d.notes.some((x: string) => /replan\.soft\[1\] names no relationship/.test(x)));
 });
+
+test('a stopped re-plan batch is continued from its kept file and answers what an uninterrupted one does; a plain batch\'s file is not it', async () => {
+  const h = await job(true);
+  const many = Array.from({ length: 120 }, (_, i) => ({ name: `late ${i}`, overrides: [{ op: 'update_activity', id: 'DEL', remaining_days: 10 + (i % 25) }] }));
+  const whole = await call('evaluate', { ...h, scenarios: many, replan: SOFT });
+  assert.equal(whole.err, false, JSON.stringify(whole.d).slice(0, 300));
+  const job0 = (await call('evaluate', { ...h, scenarios: many, replan: SOFT, async: true })).d.job_id;
+  for (let k = 0; k < 4000; k++) { const v = (await call('job_status', { job_id: job0 })).d; const m = /scenario (\d+) of/.exec(String(v.progress ?? '')); if (v.status !== 'running' || (m && Number(m[1]) > 30)) break; await new Promise((r) => setTimeout(r, 5)); }
+  await call('cancel_job', { job_id: job0 });
+  let stopped: any;
+  for (;;) { const v = (await call('job_status', { job_id: job0, wait_seconds: 2 })).d; if (v.status !== 'running') { stopped = v.result ?? v; break; } }
+  assert.equal(stopped.partial, true, JSON.stringify(stopped).slice(0, 300));
+  assert.ok(typeof stopped.resume === 'string');
+  // a plain batch with the same scenarios does not take the re-plan's file
+  const plain = await call('evaluate', { ...h, scenarios: many, resume: stopped.resume });
+  assert.equal(plain.err, true); assert.match(JSON.stringify(plain.d), /resume_mismatch/);
+  const rest = await call('evaluate', { ...h, scenarios: many, replan: SOFT, resume: stopped.resume });
+  assert.equal(rest.err, false, JSON.stringify(rest.d).slice(0, 300));
+  assert.equal(rest.d.resumed_scenarios, stopped.scenarios_done);
+  assert.deepEqual(rest.d.scenarios, whole.d.scenarios);
+  assert.deepEqual(rest.d.base, whole.d.base);
+});
+
+test('a file with two projects: an Activity ID in both is named with its project; the runs cover both projects', async () => {
+  const h = await job(true);
+  const ops: unknown[] = [{ op: 'add_project', id: 'RP2', start: '2026-03-02' }];
+  for (const k of [1, 2, 3]) ops.push({ op: 'add_activity', project: 'RP2', id: `A${k}`, name: `Second job ${k}`, duration_days: 5 }, ...(k > 1 ? [{ op: 'add_relationship', project: 'RP2', pred: `A${k - 1}`, succ: `A${k}` }] : []));
+  const e = await call('edit', { ...h, operations: ops });
+  assert.equal(e.err, false, JSON.stringify(e.d));
+  await call('schedule', { ...h, data_date: '2026-03-02' });
+  const amb = await call('evaluate', { ...h, scenarios: [late(true)], replan: { soft: [{ pred: 'A3', succ: 'B1' }] } });
+  assert.equal(amb.err, true); assert.match(JSON.stringify(amb.d), /in several projects/);
+  const first = (await call('project_summary', h)).d;
+  const p1 = (first.projects ?? first.all_projects ?? []).map((p: any) => p.id ?? p.project_id).find((x: string) => x !== 'RP2');
+  const r = await call('evaluate', { ...h, scenarios: [late(true)], replan: { soft: [{ pred: 'A3', succ: 'B1', project: p1 }] } });
+  assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 400));
+  assert.equal(r.d.soft_links, 1);
+  assert.equal(r.d.scenarios[0].as_planned.delta_days, 20, 'the first project still finishes 20 days later; the second one\'s 15 days do not hide it');
+});
