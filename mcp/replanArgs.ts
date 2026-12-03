@@ -18,10 +18,10 @@ const EG = 'e.g. {"soft": [{"across": "Elevation"}, {"from": {"resource": "ROOF"
 
 /** The test of a link (pred, succ task ids) the rules make, and, for each rule, how many relationships of the projects as they stand it
  *  names whose successor has not started (a rule that names none is said). */
-export function softLinks(db: Db, projIds: string[], replan: unknown, hpd: number): { soft: (pred: string, succ: string) => boolean; notes: string[] } {
+export function softLinks(db: Db, projIds: string[], replan: unknown, hpd: number): { soft: (pred: string, succ: string) => boolean; milestones: string[]; notes: string[] } {
   if (!replan || typeof replan !== 'object' || Array.isArray(replan)) fail('bad_input', 'replan must be an object {soft: [...]}.', EG);
-  const extra = Object.keys(replan as object).filter((k) => k !== 'soft');
-  if (extra.length) fail('bad_input', `replan has no ${extra.map((k) => `"${k}"`).join(', ')}: it takes soft only.`, EG);
+  const extra = Object.keys(replan as object).filter((k) => k !== 'soft' && k !== 'milestones');
+  if (extra.length) fail('bad_input', `replan has no ${extra.map((k) => `"${k}"`).join(', ')}: it takes soft and milestones.`, EG);
   const list = (replan as { soft?: unknown }).soft as unknown[];
   if (!Array.isArray(list) || !list.length) fail('bad_input', 'replan.soft must be a non-empty list of the soft links (the sequencing choices the site may change).', EG);
   const open = new Set(projIds), T = rows(db, 'TASK').filter((t) => open.has(t.proj_id) && t.task_type !== 'TT_WBS');
@@ -35,6 +35,17 @@ export function softLinks(db: Db, projIds: string[], replan: unknown, hpd: numbe
     if (r.error) fail('bad_input', `${where}: ${r.error.replace(/^Refused: /, '')}`, 'Fix that filter and call again; nothing was run.');
     return new Set((r.rows ?? []).map((t) => t.task_id));
   };
+  // the milestones followed besides the finish (sectional completions): Activity IDs, or {id, project} where an ID is in several projects
+  const mList = (replan as { milestones?: unknown }).milestones;
+  if (mList != null && (!Array.isArray(mList) || !mList.length)) fail('bad_input', 'replan.milestones must be a non-empty list of Activity IDs (the sectional completions to follow), or left out.', 'e.g. {"soft": [...], "milestones": ["S1-COMP", "S2-COMP"]}');
+  const milestones = ((mList as unknown[] | undefined) ?? []).map((m, i) => {
+    const id = m && typeof m === 'object' ? (m as { id?: unknown }).id : m, proj = m && typeof m === 'object' ? (m as { project?: unknown }).project : undefined;
+    if (typeof id !== 'string' || !id) fail('bad_input', `replan.milestones[${i}] must be an Activity ID.`, 'e.g. "S1-COMP", or {"id": "S1-COMP", "project": "P1"}.');
+    const hits = T.filter((t) => t.task_code === id && (proj == null || projName.get(t.proj_id)?.toLowerCase() === String(proj).toLowerCase()));
+    if (!hits.length) fail('bad_input', `replan.milestones[${i}]: no activity "${id}"${proj != null ? ` in project "${proj}"` : ''}.`, 'Use Activity IDs.');
+    if (hits.length > 1) fail('bad_input', `replan.milestones[${i}]: activity "${id}" is in several projects (${hits.map((t) => projName.get(t.proj_id)).join(', ')}).`, `Say which: {"id": "${id}", "project": "${projName.get(hits[0].proj_id)}"}.`);
+    return hits[0].task_id as string;
+  });
   const tests: ((p: string, s: string) => boolean)[] = [];
   list.forEach((e: unknown, i: number) => {
     const at = `replan.soft[${i}]`;
@@ -79,5 +90,5 @@ export function softLinks(db: Db, projIds: string[], replan: unknown, hpd: numbe
     tests.forEach((t, i) => { if (t(r.pred_task_id, r.task_id)) counts[i]++; });
   }
   const none = counts.flatMap((n, i) => (n ? [] : [i]));
-  return { soft: (a, b) => tests.some((t) => t(a, b)), notes: none.length ? [`${none.map((i) => `replan.soft[${i}]`).join(', ')} name${none.length === 1 ? 's' : ''} no relationship whose successor has not started: ${none.length === 1 ? 'it releases' : 'they release'} nothing.`] : [] };
+  return { soft: (a, b) => tests.some((t) => t(a, b)), milestones: [...new Set(milestones)], notes: none.length ? [`${none.map((i) => `replan.soft[${i}]`).join(', ')} name${none.length === 1 ? 's' : ''} no relationship whose successor has not started: ${none.length === 1 ? 'it releases' : 'they release'} nothing.`] : [] };
 }

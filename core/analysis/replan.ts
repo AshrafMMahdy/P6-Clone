@@ -21,7 +21,11 @@ import { isLoe, isWbs, type Tick } from './common.ts';
  *  (the crew it shares with the activity before it in the chain: levelling placed it after that one), "progress" (it has started), or
  *  "start" (the data date, a constraint, or the project's start). Dates as the run ends with them; `*_before` as the plan has them. */
 export interface ChainStep { id: string; name: string; start: string | null; finish: string | null; start_before: string | null; finish_before: string | null; after: string }
-export interface ReplanRun { finish: string | null; delta_days: number | null; driving: ChainStep[] }
+/** A milestone of the caller's (a sectional completion) in a run: its finish and its slip against the plan. (No slip "once worked around"
+ *  for a milestone: each re-plan orders the work for the project's finish, so a section's place can change from one re-plan to the next,
+ *  and two re-plans' milestones do not compare like for like.) */
+export interface MilestoneRun { id: string; finish: string | null; delta_days: number | null }
+export interface ReplanRun { finish: string | null; delta_days: number | null; driving: ChainStep[]; milestones?: MilestoneRun[] }
 /** A released link the re-plan went against: the successor starts (or finishes) before the link would let it. */
 export interface BrokenLink { pred: string; succ: string; type: string }
 export interface ReplanRow {
@@ -43,6 +47,8 @@ export interface ReplanOptions {
   soft: (pred: string, succ: string) => boolean;
   /** the soft links as the caller gave them (for the kept file's fingerprint) */
   spec: unknown;
+  /** the milestones to follow besides the project's finish (task ids): each run gives each one's finish and slip */
+  milestones?: string[];
   infer: Infer; hoursPerDay?: number; tick?: Tick; store?: RowStore;
   /** each finished scenario row, as it is done */ onRow?: (row: ReplanRow) => void;
 }
@@ -172,19 +178,34 @@ export async function evaluateReplan(db: Db, projIds: string[], scenarios: Scena
     return other.finish != null && kept.finish != null && other.finish < kept.finish ? { ...other, sequence: alt.sequence } : { ...kept, sequence: 'plan' };
   };
   // the plan re-planned with no event: what releasing the soft links gains on its own (part of every re-plan's gain is this)
-  let free: number | null = null;
+  let free: number | null = null, freeDates: Map<string, [string | null, string | null]> | null = null;
   try {
-    const x = await replan([], (order) => onScratch(db, (d) => { const r = run(d, projIds, [], hpd, order, o.soft); return r.ok ? { ok: true as const, finish: r.finish } : r; }), o.tick ? (k, n, say) => o.tick!(k, n, `the plan re-planned with no event: ${say}`) : undefined);
+    const x = await replan([], (order) => onScratch(db, (d) => { const r = run(d, projIds, [], hpd, order, o.soft); return r.ok ? { ok: true as const, finish: r.finish, dates: r.dates } : r; }), o.tick ? (k, n, say) => o.tick!(k, n, `the plan re-planned with no event: ${say}`) : undefined);
     free = x.ok ? x.finish ?? null : null;
+    freeDates = x.ok && 'dates' in x ? x.dates : null;
   } catch (e) { if (e instanceof ReasonerBadAnswer) return { ok: false as const, error: { code: 'reasoner_failed', message: e.message } }; throw e; }
   const p0 = rows(db, 'PROJECT').find((p) => p.proj_id === projIds[0]);
   const cal = calendarResolver(db, []).fallback(p0?.clndr_id ?? '');
-  const days = (a: number | null, b: number | null) => (a == null || b == null ? null : Math.round(((a <= b ? cal.workBetween(a, b) : -cal.workBetween(b, a)) / 60 / (cal.hoursPerDay() || hpd)) * 100) / 100);
+  // (working days of the project calendar, later positive; never -0)
+  const r2 = (v: number) => Math.round(v * 100) / 100 || 0;
+  const days = (a: number | null, b: number | null) => (a == null || b == null ? null : r2((a <= b ? cal.workBetween(a, b) : -cal.workBetween(b, a)) / 60 / (cal.hoursPerDay() || hpd)));
+  // the caller's milestones in a run's dates (its finish, as P6 shows it: actual, else remaining, else early)
+  const codeOf = new Map(rows(db, 'TASK').map((t) => [t.task_id, t.task_code as string]));
+  const mFin = (dates: Map<string, [string | null, string | null]>, id: string) => parseP6Date(dates.get(id)?.[1] ?? '') ?? null;
+  const ms = o.milestones ?? [];
   const iso = (v: number | null) => (v != null ? formatP6Date(v) : null);
   // the soft links of the plan as it stands whose successor uses no crew with a limit: nothing holds that work back once released
   const crewed = new Set(buildInstance(db, projIds, { hoursPerDay: hpd }).acts.filter((a) => a.crewSize > 0).map((a) => a.task.task_id));
   let softLinks = 0, uncrewed = 0;
-  for (const r of rows(db, 'TASKPRED')) { const s = task.get(r.task_id); if (!s || !task.has(r.pred_task_id) || s.act_start_date || s.act_end_date || !o.soft(r.pred_task_id, r.task_id)) continue; softLinks++; if (!crewed.has(r.task_id)) uncrewed++; }
+  // (and the activities every predecessor of which is released: once released they can start at the data date)
+  const held = new Set<string>(), freed = new Set<string>();
+  for (const r of rows(db, 'TASKPRED')) {
+    const s = task.get(r.task_id);
+    if (!s || !task.has(r.pred_task_id)) continue;
+    if (s.act_start_date || s.act_end_date || !o.soft(r.pred_task_id, r.task_id)) { held.add(r.task_id); continue; }
+    softLinks++; freed.add(r.task_id); if (!crewed.has(r.task_id)) uncrewed++;
+  }
+  const orphaned = [...freed].filter((id) => !held.has(id)).map((id) => task.get(id)!.task_code as string);
 
   const results: ReplanRow[] = [];
   const store = o.store;
@@ -221,7 +242,7 @@ export async function evaluateReplan(db: Db, projIds: string[], scenarios: Scena
             const rf = relationshipFloat(d, { taskById: view, proj: new Map(rows(d, 'PROJECT').map((p) => [p.proj_id, p])) });
             broken = x.released.filter((r) => (rf(r) ?? 0) < 0).map((r) => ({ pred: view.get(r.pred_task_id)!.task_code, succ: view.get(r.task_id)!.task_code, type: String(r.pred_type ?? 'PR_FS').replace(/^PR_/, '') }));
           }
-          return { ok: true as const, finish: x.finish, released: x.released.length, broken, driving: drivingChain(d, projIds, plan) };
+          return { ok: true as const, finish: x.finish, dates: x.dates, released: x.released.length, broken, driving: drivingChain(d, projIds, plan) };
         });
         const asPlanned = one(false, planOrder);
         if (!asPlanned.ok) row = { name, ok: false, error: `Scenario ${name} not run: ${asPlanned.error.replace(/\.$/, '')}.` };
@@ -230,10 +251,12 @@ export async function evaluateReplan(db: Db, projIds: string[], scenarios: Scena
           if (!re.ok) row = { name, ok: false, error: `Scenario ${name}: the re-plan could not be run: ${re.error.replace(/\.$/, '')}.` };
           else {
             const a = days(base.finish, asPlanned.finish), b = days(base.finish, re.finish), ev = days(free, re.finish);
+            const msAs = ms.map((id) => ({ id: codeOf.get(id)!, finish: iso(mFin(asPlanned.dates, id)), delta_days: days(mFin(base.dates, id), mFin(asPlanned.dates, id)) }));
+            const msRe = ms.map((id) => ({ id: codeOf.get(id)!, finish: iso(mFin(re.dates, id)), delta_days: days(mFin(base.dates, id), mFin(re.dates, id)) }));
             row = { name, ok: true,
-              as_planned: { finish: iso(asPlanned.finish), delta_days: a, driving: asPlanned.driving },
-              replanned: { finish: iso(re.finish), delta_days: b, event_days: ev, sequence: re.sequence, released: re.released, broken: re.broken, driving: re.driving },
-              recovered_days: a == null || ev == null ? null : Math.round((a - ev) * 100) / 100 };
+              as_planned: { finish: iso(asPlanned.finish), delta_days: a, driving: asPlanned.driving, ...(ms.length ? { milestones: msAs } : {}) },
+              replanned: { finish: iso(re.finish), delta_days: b, event_days: ev, sequence: re.sequence, released: re.released, broken: re.broken, driving: re.driving, ...(ms.length ? { milestones: msRe } : {}) },
+              recovered_days: a == null || ev == null ? null : r2(a - ev) };
           }
         }
       } catch (e) {
@@ -254,8 +277,9 @@ export async function evaluateReplan(db: Db, projIds: string[], scenarios: Scena
   const kept = stopped ? store?.stop(results.length) ?? null : null;
   const keptNote = !stopped && store ? store.finish() : undefined;
   return { ok: true as const,
-    base: { finish: iso(base.finish), driving: base.driving, replanned_finish: iso(free), replanned_delta_days: days(base.finish, free), replanned_by: inProgress ? 'levelling' as const : planOrder ? 'reasoner' as const : 'logic' as const },
-    soft_links: softLinks, uncrewed_soft_links: uncrewed, scenarios: results,
+    base: { finish: iso(base.finish), driving: base.driving, replanned_finish: iso(free), replanned_delta_days: days(base.finish, free),
+      ...(ms.length ? { milestones: ms.map((id) => ({ id: codeOf.get(id)!, finish: iso(mFin(base.dates, id)), replanned_finish: iso(freeDates ? mFin(freeDates, id) : null) })) } : {}), replanned_by: inProgress ? 'levelling' as const : planOrder ? 'reasoner' as const : 'logic' as const },
+    soft_links: softLinks, uncrewed_soft_links: uncrewed, orphaned, scenarios: results,
     ...(stopped ? { partial: true as const, stopped, scenarios_done: results.length, scenarios_requested: scenarios.length, ...(failed ? { error: failed.message } : {}), ...(kept ? { kept } : {}) } : {}),
     ...(store ? { resumed } : {}), ...(redone ? { redone } : {}), ...(keptNote ? { keptNote } : {}) };
 }

@@ -58,6 +58,13 @@ test('in progress: as planned waits, re-planned works around it by levelling; th
   assert.deepEqual(ev.as_planned.driving, ['DEL', 'A1', 'A2', 'A3', 'B1', 'B2', 'B3']);
   assert.deepEqual(ev.replanned.driving, ['DEL', 'A1', 'A2', 'A3']);
   assert.equal(await digest(h), before, 'nothing is kept');
+  // B1 has no predecessor once A3→B1 is released: said (here it is the workaround itself: zone B needs nothing)
+  assert.ok(d.notes.some((x: string) => /leaves 1 activity with no predecessor at all \(B1\)/.test(x)), JSON.stringify(d.notes));
+  // the sections followed: each run gives each one's finish and its slip against the plan
+  const m = await call('evaluate', { ...h, scenarios: [late(true)], replan: { ...SOFT, milestones: ['A3', 'B3'] } });
+  assert.deepEqual(m.d.base.milestones.map((x: any) => x.id), ['A3', 'B3']);
+  assert.deepEqual(m.d.scenarios[0].as_planned.milestones.map((x: any) => [x.id, x.delta_days]), [['A3', 20], ['B3', 20]]);
+  assert.deepEqual(m.d.scenarios[0].replanned.milestones.map((x: any) => [x.id, x.delta_days]), [['A3', 20], ['B3', -25]], 'zone A waits for the delivery; zone B is done first');
   // the original duration of a started activity does nothing: said, naming the scenario
   const n = await call('evaluate', { ...h, scenarios: [late(false)], replan: SOFT });
   assert.ok(n.d.notes.some((x: string) => /^delivery 20 days late: DEL has started.*remaining_days/.test(x)), JSON.stringify(n.d.notes));
@@ -94,7 +101,9 @@ test('the soft links are named three ways; a wrong one is refused in words, noth
   await bad({ soft: [{ pred: 'A3', succ: 'B1', from: { wbs: 'X' } }] }, /mixes \\"from\\"/);
   await bad({ soft: [{ across: 'Elevation' }] }, /no activity code type/);
   await bad({ soft: [{ from: { colour: 'red' } }] }, /no filter \\"colour\\"/);
-  await bad({ hard: [] }, /takes soft only/);
+  await bad({ hard: [] }, /takes soft and milestones/);
+  await bad({ soft: [{ pred: 'A3', succ: 'B1' }], milestones: ['ZZ'] }, /milestones\[0\]: no activity/);
+  await bad({ soft: [{ pred: 'A3', succ: 'B1' }], milestones: [] }, /non-empty list of Activity IDs/);
   const crew = await call('evaluate', { ...h, scenarios: [late(true)], replan: { soft: [{ from: { resource: 'CREW' }, to: { text: 'B1' } }, { pred: 'B1', succ: 'A1' }] } });
   assert.equal(crew.err, false, JSON.stringify(crew.d));
   assert.equal(crew.d.soft_links, 1, 'from/to by filters: the crew\'s link into B1');
