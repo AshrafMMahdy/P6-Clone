@@ -263,7 +263,7 @@ export class ScenarioFile implements RowStore {
   async open(inputs: unknown): Promise<Iterable<KeptScenario>> {
     const fingerprint = hashOf(inputs);
     if (!this.u.resuming) { await this.u.start({ fingerprint }, fingerprint.slice(0, 12)); return []; }
-    await this.u.load((h) => (h.fingerprint !== fingerprint ? 'the project, the scenarios or an argument (project, top) is not what the kept run was made from' : null));
+    await this.u.load((h) => (h.fingerprint !== fingerprint ? 'the project, the scenarios or an argument (project, top, replan; with replan, also the schedule reasoner\'s model) is not what the kept run was made from' : null));
     const units = this.u.units();
     return { *[Symbol.iterator]() { for (const b of units) { let k: KeptScenario; try { k = JSON.parse(Buffer.from(b).toString('utf8')); } catch { return; } yield k; } } };
   }

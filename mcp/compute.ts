@@ -9,6 +9,8 @@
 // reserves the copy. What does not move, and why: opening and saving files (they CREATE or serialise the session's database: the main
 // thread would pay the copy of the whole result), editing (finite, fast operations on the database itself), and the 4D tools, which work on
 // models held in the main process (their heavy parts already run in worker processes: geometry, index, readers).
+import { cutReplanRow, type ReplanRow } from '../core/analysis/replan.ts';
+import { LISTED } from '../core/analysis/common.ts';
 import { envNumber } from '../core/env.ts';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
@@ -77,7 +79,8 @@ export const FROM_KEPT: Record<string, (rows: unknown[], a: Record<string, any>)
     const resume = keptPath(rows);
     if (!done.length) return null;
     // (with replan there is no best: each scenario is a delay event)
-    return { ok: true, partial: true, stopped: 'cancelled', scenarios: done, scenarios_done: done.length, scenarios_requested: Array.isArray(a.scenarios) ? a.scenarios.length : done.length, ...(a.replan != null ? {} : { best: null }), ...(resume ? { resume } : {}),
+    // (a re-plan's rows as its answer shows them: each run's chain as IDs and its broken links, the first LISTED with their totals)
+    return { ok: true, partial: true, stopped: 'cancelled', scenarios: a.replan != null ? done.map((x) => cutReplanRow(x as ReplanRow, LISTED)) : done, scenarios_done: done.length, scenarios_requested: Array.isArray(a.scenarios) ? a.scenarios.length : done.length, ...(a.replan != null ? {} : { best: null }), ...(resume ? { resume } : {}),
       note: `The worker stopped responding after the cancel and was ended; these are the scenarios it had finished (${a.replan != null ? 'the plan\'s base is' : 'the base and the best are'} not worked out here).${resume ? ` They are kept in ${resume}: ${keepWords('evaluate_batch', resume, 'scenarios')}` : ''}` };
   },
   // each finished iteration's project finish: the finish statistics are exact for those iterations; what needs every activity's samples
