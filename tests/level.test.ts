@@ -48,3 +48,28 @@ test('fixed units: changing units changes duration; fixed duration: changes unit
   assert.equal(t.target_drtn_hr_cnt, '32');
   assert.equal(a.target_cost, '3200');
 });
+
+test('item 30: "Consider assignments in other projects with priority equal/higher than" - the other project\'s work holds the resource first and is not moved', () => {
+  const db = db2();
+  // a second project B (Project Leveling Priority 1) with one activity on the same one-unit crew, the same days as A and B of project 1
+  db.tables.PROJECT.rows.push({ proj_id: '2', proj_short_name: 'Q', clndr_id: '1', plan_start_date: '2024-01-08 00:00', last_recalc_date: '2024-01-08 00:00', priority_num: '1' });
+  db.tables.PROJECT.rows[0].priority_num = '10';
+  db.tables.PROJWBS.rows.push({ wbs_id: '20', proj_id: '2', parent_wbs_id: '', proj_node_flag: 'Y' });
+  db.tables.TASK.rows.push({ task_id: '200', proj_id: '2', wbs_id: '20', clndr_id: '1', task_code: 'Q1', task_type: 'TT_Task', duration_type: 'DT_FixedDUR2', target_drtn_hr_cnt: '16', remain_drtn_hr_cnt: '16', act_start_date: '', act_end_date: '', priority_type: 'PT_Normal' });
+  scheduleProjects(db, ['1', '2']);
+  for (const t of db.tables.TASK.rows) assignResource(db, t, '7');
+  const so = (flag: string, prio: string) => { db.tables.SCHEDOPTIONS = tbl('SCHEDOPTIONS', [{ proj_id: '1', level_outer_assign_flag: flag, level_outer_assign_priority: prio }]); };
+  const level = () => { const d = structuredClone(db); levelResources(d, ['1'], {}); return d.tables.TASK.rows.filter((t) => t.proj_id === '1').map((t) => t.restart_date); };
+  // off: project 1 alone, A then B
+  so('N', '5');
+  assert.deepEqual(level(), ['2024-01-08 08:00', '2024-01-10 08:00']);
+  // on, Q's priority 1 within 5: Q holds the crew on its two days, A and B follow
+  so('Y', '5');
+  assert.deepEqual(level(), ['2024-01-10 08:00', '2024-01-12 08:00']);
+  // on, but Q's priority 1 is not within 0 (a priority of 0 or better): not considered
+  so('Y', '0');
+  assert.deepEqual(level(), ['2024-01-08 08:00', '2024-01-10 08:00']);
+  // Q itself is never moved by a leveling of project 1
+  const d = structuredClone(db); so('Y', '5'); levelResources(d, ['1'], {});
+  assert.equal(d.tables.TASK.rows.find((t) => t.task_id === '200')!.restart_date || d.tables.TASK.rows.find((t) => t.task_id === '200')!.early_start_date, '2024-01-08 08:00');
+});

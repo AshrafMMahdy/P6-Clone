@@ -445,7 +445,13 @@ export function scheduleProjects(db: Db, projIds: string[], over: Partial<SchedO
       // remaining. Progress set again since the file (stale _msp_done) is progress as of the data date: P6's rule.
       const resume = a.status === 'IP' && a.proj.opts.resumeAfterActuals && !(a.row._msp_done && a.row._msp_done_of !== progressKey(a.row));
       const done = resume ? Math.max(0, Math.round((a.row._msp_done ? Number(a.row._msp_done) : (Number(a.row.target_drtn_hr_cnt) || 0) - a.dur / H) * H)) : 0;
-      const floor = a.status === 'NS' ? a.proj.floor : resume ? a.cal.addWork(a.cal.nextWorkStart(a.as!), done) : a.proj.dd;
+      let floor = a.status === 'NS' ? a.proj.floor : resume ? a.cal.addWork(a.cal.nextWorkStart(a.as!), done) : a.proj.dd;
+      // P6's Suspend / Resume (item 30): the remaining work of a suspended task or resource dependent activity starts no earlier than its Resume date (the time
+      // between is non-work time for it); a Suspend date with no Resume date is ignored, as P6 ignores it
+      if (a.status === 'IP' && (a.type === 'TT_Task' || a.type === 'TT_Rsrc')) {
+        const sus = parseP6Date(a.row.suspend_date), res = parseP6Date(a.row.resume_date);
+        if (sus != null && res != null && res > sus && res > floor) floor = res;
+      }
       let raw = floor;
       let finDriver: number | null = null; // required finish from an FF/SF link, when it drives
       const applyLogic = a.status === 'NS' || a.proj.opts.logic !== 'override';

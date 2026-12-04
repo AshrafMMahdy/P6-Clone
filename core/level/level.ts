@@ -112,10 +112,20 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
   const assigns = new Map<string, Row[]>();
   for (const a of rows(db, 'TASKRSRC')) if (byId.has(a.task_id) && leveled(a.rsrc_id)) { if (!assigns.has(a.task_id)) assigns.set(a.task_id, []); assigns.get(a.task_id)!.push(a); }
   const leveledIds = [...new Set([...assigns.values()].flat().map((a) => a.rsrc_id))];
+  // P6's "Consider assignments in other projects with priority equal/higher than" (the first project's level_outer_assign_flag and
+  // level_outer_assign_priority): the remaining work of the open activities of the file's other projects (not baselines) whose Project Leveling
+  // Priority is that number or better (1 is the highest) holds the leveled resources first, where it stands, and is not moved (item 30)
+  const so0 = rows(db, 'SCHEDOPTIONS').find((r) => r.proj_id === projIds[0]);
+  const outerLimit = so0?.level_outer_assign_flag === 'Y' && so0.level_outer_assign_priority !== '' && so0.level_outer_assign_priority != null ? Number(so0.level_outer_assign_priority) : NaN;
+  const allProjects = new Map(rows(db, 'PROJECT').map((p) => [p.proj_id, p]));
+  const outerProjects = new Set(Number.isFinite(outerLimit) ? [...allProjects.values()].filter((p) => !projects.has(p.proj_id) && !p._baseline_of && p.priority_num !== '' && p.priority_num != null && Number(p.priority_num) <= outerLimit).map((p) => p.proj_id) : []);
+  const outerTasks = outerProjects.size ? rows(db, 'TASK').filter((t) => outerProjects.has(t.proj_id) && !t.act_end_date && t.task_type !== 'TT_WBS') : [];
+  const outerIds = new Set(outerTasks.map((t) => t.task_id)), leveledSet = new Set(leveledIds);
+  for (const a of rows(db, 'TASKRSRC')) if (outerIds.has(a.task_id) && leveledSet.has(a.rsrc_id)) { if (!assigns.has(a.task_id)) assigns.set(a.task_id, []); assigns.get(a.task_id)!.push(a); }
 
   // the calendar an activity's remaining work runs on and its remaining duration, as the schedule reads them (a resource dependent activity: its resource's calendar)
   const work = activityWork(db, cals), worked = new Map<string, { cal: WorkCalendar; dur: number }>();
-  const workOf = (t: Row) => { let w = worked.get(t.task_id); if (!w) { const x = work(t, cals.fallback(projects.get(t.proj_id)?.clndr_id)); worked.set(t.task_id, (w = { cal: x.cal, dur: t.task_type === 'TT_Mile' || t.task_type === 'TT_FinMile' ? 0 : Math.max(0, Math.round((Number.isFinite(x.hrs) ? x.hrs : 0) * 60)) })); } return w; };
+  const workOf = (t: Row) => { let w = worked.get(t.task_id); if (!w) { const x = work(t, cals.fallback(allProjects.get(t.proj_id)?.clndr_id)); worked.set(t.task_id, (w = { cal: x.cal, dur: t.task_type === 'TT_Mile' || t.task_type === 'TT_FinMile' ? 0 : Math.max(0, Math.round((Number.isFinite(x.hrs) ? x.hrs : 0) * 60)) })); } return w; };
   const calOf = (t: Row): WorkCalendar => workOf(t).cal;
   // the lag of a relationship runs on the calendar the project's schedule options name, as in the schedule
   const lagCalOf = (pred: Row, succ: Row): WorkCalendar => {
@@ -159,6 +169,8 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
     const cal = calOf(t);
     for (const [rid, days] of demand(t, s, f)) { const use = at(u.use, rid), hrs = at(u.hours, rid); for (const [d, h] of days) { use.set(d, (use.get(d) ?? 0) + h); hrs.set(d, Math.max(hrs.get(d) ?? 0, dayHours(cal, d))); } }
   };
+  /** A tally that starts with the other projects' work this leveling considers (P6: it holds its resources and is not moved). */
+  const tallyWithOthers = (): Tally => { const u = tally(); for (const t of outerTasks) { const s = remStart(t), f = remFinish(t); if (s != null && f != null) add(u, t, s, f); } return u; };
   type Clash = { day: number; /** the activity alone is over the limit that day: what it needs (h) against the limit (h) */ alone?: { need: number; limit: number } };
   /** The day of [s, f) on which the activity does not fit (the earliest, or with `latest` the latest). */
   const clashOf = (u: Tally, t: Row, s: number, f: number, raise: number, latest = false): Clash | null => {
@@ -291,7 +303,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
   // (no resource to level: nothing is placed, calculated or written)
   while (!refused && leveledIds.length) {
     cannot = []; floors.clear(); placed.clear(); for (const [k, v] of done) placed.set(k, v);
-    const usage = tally();
+    const usage = tallyWithOthers();
     const pushedOn = new Set<string>();
     const remaining = new Set(pending.map((t) => t.task_id));
     const waiting = new Map<string, number>();
@@ -405,7 +417,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
   // activity there, it is advanced to an earlier date, and with it the activities before it. The leveling reversed: the last of the forward order first.
   if (!refused && !settings.preserve && dated.size) {
     const todo = pending;
-    const back = tally();
+    const back = tallyWithOthers();
     const adjusted = new Map<string, { s: number; f: number }>();
     const left = new Set(todo.map((t) => t.task_id)), wait = new Map<string, number>();
     for (const t of todo) wait.set(t.task_id, comesAfter.get(t.task_id)!.size);
@@ -460,7 +472,7 @@ export function levelResources(db: Db, projIds: string[], opts: LevelOptions): L
   if (written.size) syncAssignmentDates(db, written);
 
   // ---- what is still over its limit, and each resource's peak day: read from the dates as they now stand
-  const final = tally();
+  const final = tallyWithOthers();
   if (!refused) for (const t of pending) { const s = remStart(t), f = remFinish(t); if (s != null && f != null) add(final, t, s, f); }
   const still: string[] = [];
   const peaks: LevelResult['peaks'] = [];
