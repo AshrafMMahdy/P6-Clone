@@ -338,7 +338,7 @@ test('float_paths between: the reservation counts the activities between even wi
   assert.match(workNeed('float_paths', { ...ask, project: 'FPD' }, s, () => Infinity)!.what, /\(2 activities between them\)/);
 });
 
-test('MCP float_paths near_critical (item 30): the agreed 5 days by default, said; each activity’s own calendar; an activity the project calls critical is not listed', async () => {
+test('MCP float_paths near_critical (item 30): the agreed 5 days by default, said as a default the user can change; each activity’s own calendar; an activity the project calls critical is not listed', async () => {
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
   const np = (await call('new_project', { currency: 'USD', id: 'NC', start: '2026-03-02' })).d;
   const ops = [{ op: 'add_activity', id: 'S', name: 'S', duration_days: 1 }, { op: 'add_activity', id: 'A', name: 'A', duration_days: 10 }, { op: 'add_activity', id: 'B', name: 'B', duration_days: 7 }, { op: 'add_activity', id: 'C', name: 'C', duration_days: 2 }, { op: 'add_activity', id: 'E', name: 'E', duration_days: 1 },
@@ -349,10 +349,13 @@ test('MCP float_paths near_critical (item 30): the agreed 5 days by default, sai
   const r = (await call('float_paths', { handle: np.handle })).d;
   assert.equal(r.near_critical_days, 5);
   assert.deepEqual(r.near_critical.map((x: any) => [x.id, x.total_float_days]), [['B', 3]]);
+  // a filter, said to the agent as the default the user can change (owner 2026-12-04); not said when the caller chose the value
+  assert.ok((r.notes ?? []).some((n: string) => /up to 5 working days: the default filter/.test(n) && /Tell the user/.test(n)), JSON.stringify(r.notes));
   // the project calls total float of 3 days or less critical: B is critical, not near-critical
   const so = await call('edit', { handle: np.handle, owner_key: np.owner_key, operations: [{ op: 'set_schedule_options', critical_float_days: 3 }] });
   assert.equal(so.err, false, JSON.stringify(so.d));
   assert.equal((await call('schedule', { handle: np.handle, owner_key: np.owner_key })).err, false);
   const crit = (await call('float_paths', { handle: np.handle, near_critical_days: 10 })).d;
   assert.deepEqual(crit.near_critical.map((x: any) => x.id), ['C'], JSON.stringify(crit.near_critical));
+  assert.ok(!(crit.notes ?? []).some((n: string) => /default filter/.test(n)), JSON.stringify(crit.notes));
 });

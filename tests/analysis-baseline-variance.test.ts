@@ -237,7 +237,7 @@ test('the slip class is judged on the exact variance: an activity one minute beh
   const s = makeScope(b.db, { calendarDays: true }), pairs = F.baselinePairs(s);
   assert.ok(pairs.result === 'assessed');
   if (pairs.result === 'assessed') {
-    assert.deepEqual(F.varianceRows(s, pairs).map((x) => [x.id, x.finish_variance_days, x.slip_class]), [['A', 0, 'minor_slip'], ['B', 0, 'on_time']]);
+    assert.deepEqual(F.varianceDetail(s, pairs).map((x) => x.row).map((x) => [x.id, x.finish_variance_days, x.slip_class]), [['A', 0, 'minor_slip'], ['B', 0, 'on_time']]);
     const d = F.varianceDetail(s, pairs).find((x) => x.task.task_code === 'A')!;
     assert.equal(d.exact.finish, 1, 'exact working minutes');
     assert.equal(d.exact.day, 24 * 60);

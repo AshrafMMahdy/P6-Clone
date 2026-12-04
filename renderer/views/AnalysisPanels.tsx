@@ -17,7 +17,7 @@ import { onlyProjects } from '../analysisDb.ts';
 import { AnalysisResults, goToActivity } from './AnalysisResults.tsx';
 import { ExportButton, errorText, numberOf, projectArgs } from './ExportButton.tsx';
 import { card } from './MonteCarloPanel.tsx';
-import { NEAR_CRITICAL_DAYS } from '../../core/analysis/forensic.ts';
+import { NEAR_CRITICAL_DAYS } from '../../core/schedule/floatPaths.ts';
 import { betweenCount, CHANGED_SINCE, floatPathsArgs, floatPathText, refusal, wasCancelled, type FloatPath, type RunStamp } from './toolAnswers.ts';
 import { stampNow, useChangedSince, useToolRun } from './toolRun.ts';
 import { LISTED } from '../../core/notes.ts';
