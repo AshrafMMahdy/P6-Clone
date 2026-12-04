@@ -75,13 +75,15 @@ test('an edit that moves no date says nothing about the saved dates', async () =
 
 test('float_paths reads the saved dates: when they are not current it says so once, and not when they are', async () => {
   const h = await project();
+  // (the near-critical default's own note is there either way: item 30.6)
+  const staleNotes = (r: any) => ((r.notes ?? []) as string[]).filter((n) => STALE.test(n));
   const clean = await call('float_paths', { handle: h });
-  assert.equal(clean.notes, undefined);
+  assert.deepEqual(staleNotes(clean), []);
   await call('edit', { handle: h, operations: [{ op: 'update_activity', id: 'A', duration_days: 9 }] });
   const stale = await call('float_paths', { handle: h });
   assert.equal(stale.notes.filter((n: string) => STALE.test(n)).length, 1, JSON.stringify(stale.notes));
   await call('schedule', { handle: h });
-  assert.equal((await call('float_paths', { handle: h })).notes, undefined);
+  assert.deepEqual(staleNotes(await call('float_paths', { handle: h })), []);
 });
 
 test('every named operation confirms its change in P6’s words: no column name, no file code, no internal number, no row without a name (a file with two projects)', async () => {
