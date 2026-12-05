@@ -87,6 +87,13 @@ function reschedule(d: Db, projIds: string[], over: Parameters<typeof schedulePr
 
 /** The names of the baselines saved from these projects (any number; BL1-BL3 are only the assigned ones). */
 export const savedBaselines = (db: Db, projIds: string[]) => rows(db, 'PROJECT').filter((p) => projIds.includes(p._baseline_of ?? '')).map((p) => p.proj_short_name);
+/** What to do about a baseline that is not there. A slot asked for by its own name (project, bl1-bl3) with nothing assigned is not offered back as the way out (the platform's tests of 2026-12-05: 'No baseline "project" … Use project, bl1 …'). */
+export const baselineHint = (db: Db, projIds: string[], asked: unknown): string => {
+  const saved = savedBaselines(db, projIds).join(', ') || 'none saved';
+  return ['project', 'bl1', 'bl2', 'bl3'].includes(String(asked))
+    ? `"${asked}" is a baseline slot of the project and nothing is assigned to it: assign one (edit assign_baseline), or name a saved baseline: ${saved}.`
+    : `Use project, bl1, bl2, bl3 or a saved baseline's name: ${saved}.`;
+};
 
 /** The answer, and with export the full result and its tables written (the answer names them in exported). changed: the tool has
  *  changed the project already (apply, keep, write), so a failure to write the export is said beside the result (export_error).
@@ -137,7 +144,7 @@ export function loadUpdates(a: Record<string, any>, s: Session, h: Pick<Analysis
     for (const [i, u] of (a.updates as Record<string, unknown>[]).entries()) {
       if (u?.handle) { const o = getSession(u.handle), pid = mainProj(o.db, label(i, String(u.name ?? o.path ?? 'the open file')), u, asPlanned).proj_id; updates.push({ name: String(u.name ?? updateName(o.db, pid, o.path ?? undefined)), db: o.db, projId: pid }); }
       else if (u?.path) { const p = pathArg(u.path); releases.push(reserveMemory(estimateBytes(sizeOf(p)), `Reading ${asPlanned ? 'the as_planned file' : `update ${i + 1}`} (${basename(p)}) for ${o.tool}`, asPlanned ? 'open the file with open_file and pass its handle when there is room' : 'open the updates with open_file and pass their handles when there is room')); let db: Db; try { db = detectFormat(p, headOf(p)) === 'xer' ? readXerFile(p).db : (() => { const b = new Uint8Array(readFileSync(p)); return readRaw(b, detectFormat(p, b)).db; })(); } catch (e) { if (e instanceof Error && /^E[A-Z]+$/.test(String((e as { code?: unknown }).code ?? ''))) return fail('file_unreadable', `Cannot read ${p}.`, 'Check the path.', { data: readCause(e) }); return fail('bad_input', `Cannot read ${asPlanned ? 'the as_planned file' : `update ${i + 1}`} (${basename(p)}): ${(e as Error).message}`, 'Give an XER, P6 XML or Microsoft Project XML (.xml) file, or open it with open_file and pass its handle.'); } { const pid = mainProj(db, label(i, basename(p)), u, asPlanned).proj_id; updates.push({ name: String(u.name ?? updateName(db, pid, p)), db, projId: pid }); } }
-      else if (u?.baseline) { const cur = current(), bl = baselineOf(s.db, cur, String(u.baseline) as 'project') ?? fail('bad_input', `The project has no ${u.baseline} baseline in this file.`, `Use project, bl1, bl2, bl3 or a saved baseline's name: ${savedBaselines(s.db, [cur.proj_id]).join(', ') || 'none saved'}.`); updates.push({ name: String(u.name ?? bl.name), db: s.db, projId: bl.projId }); }
+      else if (u?.baseline) { const cur = current(), bl = baselineOf(s.db, cur, String(u.baseline) as 'project') ?? fail('bad_input', `The project has no ${u.baseline} baseline in this file.`, baselineHint(s.db, [cur.proj_id], u.baseline)); updates.push({ name: String(u.name ?? bl.name), db: s.db, projId: bl.projId }); }
       else if (u?.data_date && Array.isArray(u.progress)) {
         // built from the last update that is a schedule of its own (a stored baseline is a snapshot, not edited), else the current project
         const cur = current(), prev = [...updates].reverse().find((x) => x.db !== s.db || x.projId === cur.proj_id) ?? { name: 'current', db: s.db, projId: cur.proj_id };
@@ -262,7 +269,7 @@ export async function runAnalysis(name: string, a: Record<string, any>, s: Sessi
     }
     case 'dcma_14': {
       if (a.profile != null && !DCMA_PROFILES[a.profile]) fail('bad_input', `Unknown profile "${a.profile}".`, `Profiles: ${Object.keys(DCMA_PROFILES).join(', ')}.`);
-      if (a.baseline != null && !projIds.some((id) => baselineOf(s.db, s.db.tables.PROJECT.rows.find((p) => p.proj_id === id)!, String(a.baseline)))) fail('bad_input', `No baseline "${a.baseline}" for this project.`, `Use project, bl1, bl2, bl3 or a saved baseline's name: ${savedBaselines(s.db, projIds).join(', ') || 'none saved'}.`);
+      if (a.baseline != null && !projIds.some((id) => baselineOf(s.db, s.db.tables.PROJECT.rows.find((p) => p.proj_id === id)!, String(a.baseline)))) fail('bad_input', `No baseline "${a.baseline}" for this project.`, baselineHint(s.db, projIds, a.baseline));
       const limit = a.limit_days === 'dynamic' ? 'dynamic' : numArg(a.limit_days, 'limit_days', { min: 0, hint: 'Pass limit_days as a number of working days, or "dynamic", or leave it out for 44.' });
       return checked(dcma14(s.db, { projIds, hoursPerDay: s.hpd, profile: a.profile, thresholds: a.thresholds, baseline: a.baseline, statusDate: h.dd(a.status_date), targetFinish: h.dd(a.target_finish), cptSlipDays: numArg(a.cpt_slip_days, 'cpt_slip_days', { above: 0, hint: 'Pass cpt_slip_days as a number of working days above 0, or leave it out for 600.' }), cptActivity: a.cpt_activity, limitDays: limit, exempt: a.exempt, maxIds: 0 }), CHECK_COLUMNS, 'failing_activities');
     }
@@ -490,7 +497,7 @@ export async function runAnalysis(name: string, a: Record<string, any>, s: Sessi
       const cur = rows(s.db, 'PROJECT').find((p) => p.proj_id === projIds[0])!;
       let baseline: { name: string; finish: number | null; how: string } | undefined;
       if (a.baseline) {
-        const bl = baselineOf(s.db, cur, String(a.baseline) as 'project') ?? fail('bad_input', `The project has no ${a.baseline} baseline in this file.`, `Use project, bl1, bl2, bl3 or a saved baseline's name: ${savedBaselines(s.db, [cur.proj_id]).join(', ') || 'none saved'}.`);
+        const bl = baselineOf(s.db, cur, String(a.baseline) as 'project') ?? fail('bad_input', `The project has no ${a.baseline} baseline in this file.`, baselineHint(s.db, [cur.proj_id], a.baseline));
         baseline = tiaBaseline(bl, a.milestone, h.dd); // (as the TIA panel works it out)
       }
       const dd = a.data_date != null ? h.dd(a.data_date) ?? fail('bad_input', 'data_date is not a date.', 'YYYY-MM-DD') : undefined;

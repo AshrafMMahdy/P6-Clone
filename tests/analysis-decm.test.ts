@@ -416,6 +416,10 @@ test('decm through the server: read-only, summary first, 25 activities per check
     assert.equal(bad.err, true, JSON.stringify(args));
     assert.match(bad.d.error.message, msg);
   }
+  // a slot asked for by its own name is not offered back as the way out; a name that is no slot gets the list (the platform's tests of 2026-12-05)
+  const slot = await call('decm', { handle: h, baseline: 'project' }), named = await call('decm', { handle: h, baseline: 'As tendered' });
+  assert.equal(slot.d.error.hint, '"project" is a baseline slot of the project and nothing is assigned to it: assign one (edit assign_baseline), or name a saved baseline: none saved.');
+  assert.equal(named.d.error.hint, "Use project, bl1, bl2, bl3 or a saved baseline's name: none saved.");
   // the series through the tool: files and a handle, the open project last
   const cur = await openSample('Tower-A_edited.xer'), earlier = await openSample('Tower-A.xer');
   const viaPath = await call('decm', { handle: cur, updates: [{ path: sampleCopy('Tower-A.xer') }] });

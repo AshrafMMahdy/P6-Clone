@@ -8,7 +8,7 @@ import { baselineVariance, shapeVariance, DRIVER_MIN_DAYS } from '../core/analys
 import { changeTracking, shapeChanges, MODES, DATE_MATERIAL_DAYS, PROGRESS_MATERIAL_POINTS } from '../core/analysis/changeTracking.ts';
 import { config, fail, type Session } from './runtime.ts';
 import { exportDoc, exportNameProp, exportProp, RESULT_FILE_TOOLS, firstOf, type Table } from './export.ts';
-import { loadUpdates, resultExporter, savedBaselines, type AnalysisHelpers } from './analysis.ts';
+import { loadUpdates, resultExporter, baselineHint, type AnalysisHelpers } from './analysis.ts';
 import { WORK, type Work } from './workset.ts';
 
 /** What a tool's `run` is given besides its arguments: the answer-and-files helper the analysis tools use, the list rule, the series loader. */
@@ -54,7 +54,7 @@ const BASELINE = { type: 'string', description: 'project (default), bl1, bl2, bl
 function dateAndBaseline(c: ForensicCall): { statusDate: number | null; baseline?: string } {
   const statusDate = c.h.dd(c.a.status_date); // (a value that is not a date is refused by dd itself)
   const db = c.s.db;
-  if (c.a.baseline != null && !c.projIds.some((id) => baselineOf(db, db.tables.PROJECT.rows.find((p) => p.proj_id === id)!, String(c.a.baseline)))) fail('bad_input', `No baseline "${c.a.baseline}" for this project.`, `Use project, bl1, bl2, bl3 or a saved baseline's name: ${savedBaselines(db, c.projIds).join(', ') || 'none saved'}.`);
+  if (c.a.baseline != null && !c.projIds.some((id) => baselineOf(db, db.tables.PROJECT.rows.find((p) => p.proj_id === id)!, String(c.a.baseline)))) fail('bad_input', `No baseline "${c.a.baseline}" for this project.`, baselineHint(db, c.projIds, c.a.baseline));
   return { statusDate, baseline: c.a.baseline != null ? String(c.a.baseline) : undefined };
 }
 
