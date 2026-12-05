@@ -691,6 +691,13 @@ export function mspLossNote(db: Db, projIds: string[], format: 'mspdi' | 'mpx'):
     [n('TASKPROC', (r) => tasks.has(r.task_id)), 'step', 'steps'],
     [format === 'mpx' ? n('UDFVALUE', (r) => tasks.has(r.fk_id) || open.has(r.fk_id)) : 0, 'user-defined field value', 'user-defined field values'],
     [n('WBSMEMO', (r) => open.has(r.proj_id)) + n('TASKMEMO', (r) => tasks.has(r.task_id)), 'notebook topic', 'notebook topics'],
+    // what neither writer has a place for and the note did not name (the platform's tests of 2026-12-05: activity codes, the OBS, roles, curves and
+    // cost accounts were absent from the file and from the note)
+    [n('TASKACTV', (r) => tasks.has(r.task_id)), 'activity code assignment', 'activity code assignments'],
+    [n('TASKRSRC', (r) => tasks.has(r.task_id) && !!r.role_id), 'role on an assignment', 'roles on assignments'],
+    [n('TASKRSRC', (r) => tasks.has(r.task_id) && !!r.curv_id), 'resource curve on an assignment', 'resource curves on assignments'],
+    [n('TASKRSRC', (r) => tasks.has(r.task_id) && !!r.acct_id), 'cost account on an assignment', 'cost accounts on assignments'],
+    [n('PROJWBS', (r) => open.has(r.proj_id) && !!r.obs_id), 'responsible manager (OBS) of a WBS element', 'responsible managers (OBS) of WBS elements'],
   ];
   const lost = kinds.filter((k) => k[0] > 0).map(([c, one, many]) => `${c === 1 ? one : many} (${c})`);
   return lost.length ? droppedOnSave(format === 'mpx' ? 'MPX' : 'Microsoft Project XML', lost) : null;

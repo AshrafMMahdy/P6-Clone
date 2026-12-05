@@ -110,10 +110,15 @@ test('15: saving to MPX or Microsoft Project XML says every kind of data the for
   const o = await call('open_file', { path: sampleCopy('Tower-A_edited.xer'), lenient: true });
   const s = await call('save', { handle: o.handle, path: 'tower-a-edited.mpx' });
   const lost = (s.notes ?? []).filter((n: string) => /^Not written to /.test(n));
-  assert.deepEqual(lost, ['Not written to MPX: expenses (2), steps (2), user-defined field values (2), notebook topics (2); save as XER to keep them.']);
+  assert.deepEqual(lost, ['Not written to MPX: expenses (2), steps (2), user-defined field values (2), notebook topics (2), activity code assignments (2), role on an assignment (1), resource curve on an assignment (1), cost accounts on assignments (3), responsible managers (OBS) of WBS elements (3); save as XER to keep them.']);
   const x = await call('save', { handle: o.handle, path: 'tower-a-edited.xml', format: 'mspdi' });
   const lostX = (x.notes ?? []).filter((n: string) => /^Not written to /.test(n));
-  assert.deepEqual(lostX, ['Not written to Microsoft Project XML: expenses (2), steps (2), notebook topics (2); save as XER to keep them.']);
+  assert.deepEqual(lostX, ['Not written to Microsoft Project XML: expenses (2), steps (2), notebook topics (2), activity code assignments (2), role on an assignment (1), resource curve on an assignment (1), cost accounts on assignments (3), responsible managers (OBS) of WBS elements (3); save as XER to keep them.']);
+  // …and each is truly not in the file: read back, the XML holds none of them (the platform's tests of 2026-12-05)
+  const back = await call('open_file', { path: x.saved, lenient: true }); assert.ok(back.handle, JSON.stringify({ x, back }).slice(0, 900)); const bdb = sessions.get(back.handle)!.db, odb = sessions.get(o.handle)!.db;
+  const held = (db: Db) => [rows(db, 'TASKACTV').length, ...(['role_id', 'curv_id', 'acct_id'] as const).map((k) => rows(db, 'TASKRSRC').filter((r) => r[k]).length), rows(db, 'PROJWBS').filter((r) => r.obs_id).length];
+  assert.ok(held(odb).every((c) => c > 0), JSON.stringify(held(odb)));
+  assert.deepEqual(held(bdb), [0, 0, 0, 0, 0]);
 });
 
 test('17: the activity count says when duplicate rows were merged', async () => {
