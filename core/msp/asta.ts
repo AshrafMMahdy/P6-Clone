@@ -7,7 +7,7 @@ import { addField } from '../db.ts';
 export const ppReadNote = (path: string): { severity: 'info'; code: 'PP_READ'; message: string; p6: string } => ({
   severity: 'info', code: 'PP_READ',
   message: `Read without Asta Powerproject: MPXJ turned the ${/\.ppb$/i.test(path) ? '.ppb (an Asta baseline file, read as a project of its own)' : '.pp'} into Microsoft Project XML, read as such (every task, resource, assignment and calendar element is kept: read_table, msp:<Name>), with Asta's unique task IDs as the Activity IDs (a task without one gets a generated ID, as in Asta's own export to Primavera). ` +
-    `Not read: Asta's own % complete (% complete is the duration % complete from the actual and remaining durations, as Asta's own export to Primavera gives), the project's title (MPXJ does not read it: the project is named by its Project ID), and baselines (Asta keeps each in a .ppb file of its own beside the project).`,
+    `Not read: Asta's own % complete (% complete is the duration % complete from the actual and remaining durations, as Asta's own export to Primavera gives), the project's title (MPXJ does not read it: the project is named by its Project ID), task pools (template networks Asta keeps beside the programme and leaves out of its own exports too), and baselines (Asta keeps each in a .ppb file of its own beside the project).`,
   p6: 'P6 does not read .pp files; Asta Powerproject exports P6 XML (with its baselines) and XER.',
 });
 

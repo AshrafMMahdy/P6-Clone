@@ -63,7 +63,7 @@ test('open_file reads a .pp without Asta: the report date as the data date, prog
   const H = { handle: o.d.handle, owner_key: o.d.owner_key };
   const notes = JSON.stringify(o.d.diagnostics);
   assert.match(notes, /PP_READ/);
-  assert.match(notes, /Not read: Asta's own % complete .*the project's title .*baselines \(Asta keeps each in a \.ppb file of its own beside the project\)/);
+  assert.match(notes, /Not read: Asta's own % complete .*the project's title .*task pools \(template networks .*baselines \(Asta keeps each in a \.ppb file of its own beside the project\)/);
 
   const rows = async (table: string, columns: string[]) => {
     const r = (await call('read_table', { handle: H.handle, table, columns })).d;
@@ -154,30 +154,31 @@ test('a file only named .pp is told for what it is; a missing SQLite driver is t
   } finally { if (was == null) delete process.env.P6CLONE_MPXJ; else process.env.P6CLONE_MPXJ = was; }
 });
 
-test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows say: every live task and milestone, none of the deleted items Asta keeps in the file, the completed ones, the links between them (a link to a summary is dropped and said), the report date; F9 keeps Asta\'s dates', { timeout: 300_000 }, async (t) => {
+test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows say: every live task and milestone, none of the task pools Asta keeps beside the programme, the completed ones, the links between them (a link to a summary is dropped and said), the report date; F9 keeps Asta\'s dates', { timeout: 300_000 }, async (t) => {
   if (noReader(t)) return;
-  // what the file holds, from its rows: Asta keeps deleted items in the file under a bar that is its own parent (SUBPROJECT_ID = ID) —
-  // MPXJ leaves them out ("Improve identification of deleted items when reading certain Asta Powerproject PP files", MPXJ 16.5.0)
+  // what the file holds, from its rows: Asta's task pools (template networks shown under "Task Pools" in its project view, excluded from its
+  // calculations, reports and exports) sit under a top-level bar that is its own parent (SUBPROJECT_ID = ID); MPXJ leaves them out (it calls
+  // them deleted items: "Improve identification of deleted items when reading certain Asta Powerproject PP files", MPXJ 16.5.0)
   const db = new DatabaseSync(REAL, { readOnly: true });
   const all = (sql: string) => db.prepare(sql).all() as Array<Record<string, any>>;
   const barOfExpanded = new Map(all('SELECT ID, BAR FROM EXPANDED_TASK').map((r) => [r.ID, r.BAR]));
   const bars = all('SELECT ID, EXPANDED_TASK, SUBPROJECT_ID FROM BAR');
-  const deleted = new Set(bars.filter((b) => b.SUBPROJECT_ID === b.ID).map((b) => b.ID));
-  for (let grew = true; grew;) { grew = false; for (const b of bars) if (!deleted.has(b.ID) && deleted.has(barOfExpanded.get(b.EXPANDED_TASK))) { deleted.add(b.ID); grew = true; } }
-  const live = (table: string) => all(`SELECT * FROM ${table}`).filter((r) => !deleted.has(r.BAR));
+  const pooled = new Set(bars.filter((b) => b.SUBPROJECT_ID === b.ID).map((b) => b.ID));
+  for (let grew = true; grew;) { grew = false; for (const b of bars) if (!pooled.has(b.ID) && pooled.has(barOfExpanded.get(b.EXPANDED_TASK))) { pooled.add(b.ID); grew = true; } }
+  const live = (table: string) => all(`SELECT * FROM ${table}`).filter((r) => !pooled.has(r.BAR));
   const tasks = live('TASK'), miles = live('MILESTONE');
   const leaf = new Set([...tasks, ...miles].map((r) => r.ID));
   const sectionOf = new Map(all('SELECT ID, TASK FROM TASK_COMPLETED_SECTION').map((r) => [r.ID, r.TASK]));   // a link may end on a completed section of a task
   const summary = new Set([...barOfExpanded.keys(), ...bars.map((b) => b.ID)]);
-  const end = (id: number) => (leaf.has(id) ? 'leaf' : leaf.has(sectionOf.get(id)) ? 'leaf' : summary.has(id) ? 'summary' : 'deleted');
+  const end = (id: number) => (leaf.has(id) ? 'leaf' : leaf.has(sectionOf.get(id)) ? 'leaf' : summary.has(id) ? 'summary' : 'pool');
   const links = all('SELECT START_TASK, END_TASK FROM LINK').map((l) => [end(l.START_TASK), end(l.END_TASK)]);
   const leafLinks = links.filter(([a, b]) => a === 'leaf' && b === 'leaf').length;
-  const summaryLinks = links.filter(([a, b]) => !a.startsWith('del') && !b.startsWith('del') && (a === 'summary' || b === 'summary')).length;
+  const summaryLinks = links.filter(([a, b]) => a !== 'pool' && b !== 'pool' && (a === 'summary' || b === 'summary')).length;
   const done = new Set([...tasks.filter((r) => r.OVERALL_PERCENT_COMPLETE === 100), ...miles.filter((r) => r.COMPLETED === 1)].map((r) => String(r.ID)));
   const [{ REPORT_DATE }] = all('SELECT p.REPORT_DATE FROM PROGRESS_PERIOD p JOIN USERR u ON u.CURRENT_PROGRESS_PERIOD = p.ID');
   const [{ PROJECT_END }] = all('SELECT PROJECT_END FROM PROJECT_SUMMARY');
   db.close();
-  assert.ok(deleted.size > 0 && tasks.length > 500 && done.size > 100 && summaryLinks > 0, 'the fixture holds deleted items, progress and links to summaries');
+  assert.ok(pooled.size > 0 && tasks.length > 500 && done.size > 100 && summaryLinks > 0, 'the fixture holds task pools, progress and links to summaries');
 
   const file = join(root, 'Real.pp');
   copyFileSync(REAL, file);
@@ -197,7 +198,7 @@ test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows sa
   const [proj] = await rows('PROJECT', ['last_recalc_date']);
   assert.equal(proj.last_recalc_date, String(REPORT_DATE).slice(0, 16), 'Asta\'s report date is the data date');
   const T = await rows('TASK', ['task_id', 'task_code', 'task_type', 'status_code']);
-  assert.deepEqual(new Set(T.map((x) => x.task_id)), new Set([...leaf].map(String)), 'every live task and milestone, no deleted item');
+  assert.deepEqual(new Set(T.map((x) => x.task_id)), new Set([...leaf].map(String)), 'every live task and milestone, nothing of a task pool');
   const uniqueId = new Map([...tasks, ...miles].map((r) => [String(r.ID), r.UNIQUE_TASK_ID]));
   assert.ok(T.every((x) => x.task_code === uniqueId.get(x.task_id)), 'each activity\'s ID is Asta\'s unique task ID');
   assert.equal(T.filter((x) => /Mile/.test(x.task_type)).length, miles.length);
