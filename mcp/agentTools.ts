@@ -99,7 +99,7 @@ export const SPECS: Spec[] = [
   { name: 'import_file', set: 'core', lead: "Read a file into this open file, like P6's Import wizard.",
     selector: { key: 'kind', default: 'schedule', text: 'What the file is' },
     parts: [
-      { impl: 'import_file', value: 'schedule', label: 'a project (XER, P6 XML, Microsoft Project XML, MPX, .mpp) or another open project (the default)' },
+      { impl: 'import_file', value: 'schedule', label: 'a project (XER, P6 XML, Microsoft Project XML, MPX, .mpp, Asta Powerproject .pp) or another open project (the default)' },
       { impl: 'import_excel', value: 'spreadsheet', label: "P6's spreadsheet import (the save format xlsx layout)" },
       { impl: 'transfer_progress', value: 'progress', label: "the progress of another schedule only (a subcontractor's update)" },
       { impl: 'lob_import', value: 'lob', label: 'an LOB plan from Vico (.dpp) or a Tactplan folder, as a new project' },

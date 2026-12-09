@@ -105,6 +105,8 @@ const api = {
   },
   /** .mpp bytes -> Microsoft Project XML bytes, converted by the installed Microsoft Project. Rejects with the bridge error. */
   mppToXml: (bytes: Uint8Array): Promise<Uint8Array> => ipcRenderer.invoke('msp:mppToXml', bytes),
+  /** item 61: Asta Powerproject .pp bytes -> Microsoft Project XML bytes, read by MPXJ (the engine's reader; no Asta needed). Rejects with the reader's error. */
+  ppToXml: (bytes: Uint8Array): Promise<Uint8Array> => ipcRenderer.invoke('asta:ppToXml', bytes),
   /** Ask for an .mpp path and save Microsoft Project XML bytes there through Microsoft Project. Null when cancelled. */
   xmlToMpp: (defaultName: string, xmlBytes: Uint8Array): Promise<string | null> => ipcRenderer.invoke('msp:xmlToMpp', defaultName, xmlBytes),
 };

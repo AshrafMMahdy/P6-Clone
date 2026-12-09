@@ -119,7 +119,8 @@ export const MC_BARS = 20;
  *  measured on the hosted budget: an XER 5.4-6.7x (most of it the import checks' scheduling pass), read a chunk at a time; a 215 MB P6 XML 5.8x and a 137 MB MSPDI
  *  10.4-12.5x, each read element by element (8x and 16x as whole trees); an MSPDI keeps every element's own text for the
  *  save that merges back into it). The part above the project's own estimate is reserved while the file is read. */
-export const READ_PEAK: Record<string, number> = { xer: 6, xml: 6.5, mspdi: 12.5, mpp: 12.5, mpx: 6 };
+//  A .pp (item 61) is read as the Microsoft Project XML MPXJ makes of it, as an .mpp is: the .mpp's factor (that XML was 0.6-1.2x the .pp in two real files).
+export const READ_PEAK: Record<string, number> = { xer: 6, xml: 6.5, mspdi: 12.5, mpp: 12.5, pp: 12.5, mpx: 6 };
 export const readPeak = (format: string, bytes: number) => Math.round((READ_PEAK[format] ?? 5.5) * bytes + 8 * MB);
 
 /** The activities the work runs on: the file's projects, not the baselines stored in it */

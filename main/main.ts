@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { buildMenu } from './menu.ts';
 import { mppToXml, xmlToMpp } from './msproject.ts';
+import { mppToMspdi } from '../core/msp/mpp.ts';
 import { nodeInfer, ReasonerUnavailable } from '../core/analysis/hrmRuntime.ts';
 import { registerBim, BIM_SCHEME } from './bim.ts';
 import { registerSandboxScheme } from './sandbox/pyodideService.ts';
@@ -234,6 +235,15 @@ ipcMain.handle('msp:mppToXml', (_e, bytes: Uint8Array) => withTempDir(async (dir
   writeFileSync(mpp, bytes);
   await mppToXml(mpp, xml);
   return new Uint8Array(readFileSync(xml));
+}));
+
+// item 61: Asta Powerproject .pp through MPXJ — the reader the packaged p6clone engine ships beside it (the repository's .cache/mpxj in
+// development, as analysis-export-ipc.ts finds it); no Asta needed. The clone writes no .pp: an Asta user is handed P6 XML, which Asta imports.
+ipcMain.handle('asta:ppToXml', (_e, bytes: Uint8Array) => withTempDir(async (dir) => {
+  const pp = join(dir, 'import.pp');
+  writeFileSync(pp, bytes);
+  if (app.isPackaged && !process.env.P6CLONE_MPXJ) process.env.P6CLONE_MPXJ = join(process.resourcesPath, 'whiq-agent', 'engines', 'p6clone', 'mpxj');
+  return new TextEncoder().encode((await mppToMspdi(pp, 'pp')).slice());
 }));
 
 ipcMain.handle('msp:xmlToMpp', async (_e, defaultName: string, xmlBytes: Uint8Array) => {

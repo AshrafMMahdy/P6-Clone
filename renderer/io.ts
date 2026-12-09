@@ -15,11 +15,14 @@ import { decodeText, encodeText, encodingLabel, keepOrChoose, type TextEncodingN
 import type { Db } from '../core/db.ts';
 import type { Finding } from '../core/findings.ts';
 
-/** xml = P6 XML (APIBusinessObjects); mspdi = Microsoft Project XML; mpp goes through Microsoft Project. */
-export type Format = 'xer' | 'xml' | 'mspdi' | 'mpx' | 'mpp';
+/** xml = P6 XML (APIBusinessObjects); mspdi = Microsoft Project XML; mpp goes through Microsoft Project (the MCP server: MPXJ); pp = Asta
+ *  Powerproject, read only, through MPXJ (item 61). */
+export type Format = 'xer' | 'xml' | 'mspdi' | 'mpx' | 'mpp' | 'pp';
 
 export const MSP_FORMATS: Format[] = ['mspdi', 'mpx', 'mpp'];
 export const isMspFormat = (f: Format) => MSP_FORMATS.includes(f);
+/** Read as Microsoft Project XML: the Microsoft Project formats, and a .pp, which MPXJ turns into Microsoft Project XML. */
+export const readAsMsp = (f: Format) => isMspFormat(f) || f === 'pp';
 
 export const FORMAT_INFO: Record<Format, { label: string; ext: string; filter: { name: string; extensions: string[] } }> = {
   xer: { label: 'Primavera PM - (XER)', ext: 'xer', filter: { name: 'Primavera PM (XER)', extensions: ['xer'] } },
@@ -27,6 +30,7 @@ export const FORMAT_INFO: Record<Format, { label: string; ext: string; filter: {
   mspdi: { label: 'Microsoft Project XML (*.xml)', ext: 'xml', filter: { name: 'Microsoft Project XML', extensions: ['xml'] } },
   mpx: { label: 'Microsoft Project MPX (*.mpx)', ext: 'mpx', filter: { name: 'Microsoft Project MPX', extensions: ['mpx'] } },
   mpp: { label: 'Microsoft Project (*.mpp) - requires Microsoft Project', ext: 'mpp', filter: { name: 'Microsoft Project (MPP)', extensions: ['mpp'] } },
+  pp: { label: 'Asta Powerproject (*.pp) - import only', ext: 'pp', filter: { name: 'Asta Powerproject (PP)', extensions: ['pp'] } },
 };
 
 export interface ParsedFile { format: Format; db: Db; findings: Finding[] }
@@ -87,8 +91,11 @@ export function xmlRootName(bytes: Uint8Array): string | null {
   }
 }
 
+/** "SQLite format 3" and its zero: the first bytes of a SQLite database, which an Asta Powerproject .pp (13 onwards) and its .ppb baseline are. */
+const SQLITE_HEAD = [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00];
 export function detectFormat(name: string, bytes: Uint8Array): Format {
   if (/\.mpp$/i.test(name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0)) return 'mpp';
+  if (/\.ppb?$/i.test(name) || SQLITE_HEAD.every((b, i) => bytes[i] === b)) return 'pp';
   if (/\.mpx$/i.test(name)) return 'mpx';
   const head = xmlText(bytes.subarray(0, 4000)).replace(/^﻿/, '').trimStart();
   if (/^MPX[^\w\s]/.test(head)) return 'mpx';
@@ -104,6 +111,9 @@ export function detectFormat(name: string, bytes: Uint8Array): Format {
 
 /** Parse and validate the way P6's import would. .mpp needs Microsoft Project: use parseFileAsync. */
 export function parseFile(name: string, bytes: Uint8Array, format = detectFormat(name, bytes), encoding?: TextEncodingName | 'auto', converted = false): ParsedFile {
+  if (format === 'pp') {
+    return { format, db: { tables: {} }, findings: [{ severity: 'fatal', code: 'PP_NEEDS_READER', message: 'An Asta Powerproject .pp is read through MPXJ: open it with File > Import > Asta Powerproject.', p6: 'P6 does not import Asta Powerproject files; Asta exports P6 XML and XER.' }] };
+  }
   if (format === 'mpp') {
     return { format, db: { tables: {} }, findings: [{ severity: 'fatal', code: 'MPP_NEEDS_PROJECT', message: '.mpp files are converted by Microsoft Project; open it with File > Import > Microsoft Project.', p6: 'P6 imports .mpp only through an installed Microsoft Project.' }] };
   }
@@ -114,13 +124,14 @@ export function parseFile(name: string, bytes: Uint8Array, format = detectFormat
 /** P6's import checks for a parsed file: XER field lists only apply to XER, saved dates only to P6 files. */
 export function importChecks(db: Db, parsed: Finding[], format: Format, dates = true): Finding[] {
   const f = validateXer(db, parsed).filter((x) => format === 'xer' || x.code !== 'MISSING_FIELD');
-  return dates && !isMspFormat(format) ? withDateCheck(db, f) : f;
+  return dates && !readAsMsp(format) ? withDateCheck(db, f) : f;
 }
 
 /** Parse only (no P6 import checks) for any format but .mpp. Used by parseFile, the CLI and the MCP server. */
 /** `converted`: Microsoft Project XML that a converter made of an .mpp (always the format's own representation, see parseMspdi). */
 export function readRaw(bytes: Uint8Array, format: Format, encoding?: TextEncodingName | 'auto', converted = false): { db: Db; findings: Finding[] } {
   if (format === 'mpp') throw new Error('.mpp files need Microsoft Project: save them as Microsoft Project XML (or import them in the desktop app).');
+  if (format === 'pp') throw new Error('Asta Powerproject .pp files are read through MPXJ: open them with the MCP server\'s open_file or the desktop app\'s File > Import, or export them from Asta as P6 XML or Microsoft Project XML.');
   if (format === 'xml') return parseP6Xml(xmlText(bytes));
   if (format === 'mspdi') return parseMspdi(xmlText(bytes), { converted });
   if (format === 'mpx') return parseMpx(decodeText(bytes, encoding).text);
@@ -129,7 +140,7 @@ export function readRaw(bytes: Uint8Array, format: Format, encoding?: TextEncodi
   return r;
 }
 
-export interface MppBridge { mppToXml(bytes: Uint8Array): Promise<Uint8Array> }
+export interface MppBridge { mppToXml(bytes: Uint8Array): Promise<Uint8Array>; ppToXml?(bytes: Uint8Array): Promise<Uint8Array> }
 
 /** Like parseFile, but .mpp is first converted to Microsoft Project XML by Microsoft Project (rejects with the bridge error). */
 export async function parseFileAsync(name: string, bytes: Uint8Array, format = detectFormat(name, bytes), bridge?: MppBridge, onStage?: (msg: string) => Promise<void>, encoding?: TextEncodingName | 'auto'): Promise<ParsedFile> {
@@ -145,6 +156,12 @@ export async function parseFileAsync(name: string, bytes: Uint8Array, format = d
     await stage('Comparing the saved dates with what P6 would calculate...');
     return { format, db: r.db, findings: [...f, ...checkStoredDates(r.db)] };
   }
+  if (format === 'pp') {
+    // item 61: Asta Powerproject through MPXJ (the engine's reader, in the desktop app's main process): read as the Microsoft Project XML it makes
+    const p = bridge ?? (globalThis as { p6?: MppBridge }).p6;
+    if (!p?.ppToXml) throw new Error('This installation has no Asta Powerproject reader (MPXJ): export the schedule from Asta as P6 XML or Microsoft Project XML and import that.');
+    return { ...parseFile(name, await p.ppToXml(bytes), 'mspdi', undefined, true), format: 'pp' };
+  }
   if (format !== 'mpp') return parseFile(name, bytes, format, encoding);
   const b = bridge ?? (globalThis as { p6?: MppBridge }).p6;
   if (!b?.mppToXml) throw new Error('Microsoft Project must be installed to import/export .mpp files (Primavera P6 has the same requirement).');
@@ -155,6 +172,7 @@ export async function parseFileAsync(name: string, bytes: Uint8Array, format = d
 /** File bytes for an export. For 'mpp' this is the Microsoft Project XML that Microsoft Project converts to .mpp. */
 /** readAs: the encoding the file was read in, kept for XER / MPX when no encoding is given (and the text fits it). */
 export function exportFile(db: Db, format: Format, opts: { version: string; projIds: string[]; encoding?: TextEncodingName | 'auto'; readAs?: TextEncodingName; report?: string[] }): Uint8Array {
+  if (format === 'pp') throw new Error('The clone does not write Asta Powerproject files (only Asta writes them): export as P6 XML, which Asta imports with its baselines, or as Microsoft Project XML.');
   if (format === 'xml') { opts.report?.push(...p6xmlLossNotes(p6xmlLosses(db, opts.projIds))); return new TextEncoder().encode(writeP6Xml(db, { projIds: opts.projIds, version: opts.version })); }
   if (format === 'mspdi' || format === 'mpp') {
     try { return new TextEncoder().encode(writeMspdi(db, { projIds: opts.projIds, report: opts.report })); }

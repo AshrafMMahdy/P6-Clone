@@ -75,7 +75,7 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
 
   const load = async (path: string, name: string, bytes: Uint8Array, fmt: Format, enc: TextEncodingName | 'auto' = encoding) => {
     setBridgeError(null);
-    if (fmt !== 'mpp') {
+    if (fmt !== 'mpp' && fmt !== 'pp') {
       setFile(null);
       try {
         const parsed = fmt === 'xer' || fmt === 'xml' ? await parseFileAsync(name, bytes, fmt, undefined, stage, enc) : parseFile(name, bytes, fmt, enc);
@@ -85,9 +85,9 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
       return;
     }
     setFile(null);
-    setBusy('Converting the .mpp file with Microsoft Project...');
+    setBusy(fmt === 'pp' ? 'Reading the Asta Powerproject file (MPXJ)...' : 'Converting the .mpp file with Microsoft Project...');
     try {
-      const parsed = await parseFileAsync(name, bytes, 'mpp', window.p6);
+      const parsed = await parseFileAsync(name, bytes, fmt, window.p6);
       setFile({ name: path, parsed });
       setPlan(defaultRows(parsed));
     } catch (e) {
@@ -154,6 +154,8 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
         <label style={{ display: 'block', margin: '6px 0' }}><input type="radio" checked={format === 'xer'} onChange={() => setFormat('xer')} /> Primavera PM - (XER)</label>
         <label style={{ display: 'block', margin: '6px 0' }}><input type="radio" checked={format === 'xml'} onChange={() => setFormat('xml')} /> Primavera PM/EPPM - (XML)</label>
         <MspFormatChoice format={format} setFormat={setFormat} />
+        <label style={{ display: 'block', margin: '6px 0' }}><input type="radio" checked={format === 'pp'} onChange={() => setFormat('pp')} /> Asta Powerproject - (PP)</label>
+        {format === 'pp' && <div className="muted" style={{ margin: '2px 0 10px 24px' }}>Read without Asta (MPXJ). The clone does not write .pp: to send the project back to Asta, export it as Primavera PM/EPPM - (XML), which Asta imports.</div>}
         <label style={{ display: 'block', margin: '6px 0', color: '#999' }}><input type="radio" disabled /> Spreadsheet - (XLS) (not available in this clone)</label>
       </>}
       {step === 1 && <>
@@ -170,9 +172,9 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
         </div>
         {busy && <div style={{ marginTop: 12, padding: 8, border: '1px solid #ccc', background: '#f4f4f4' }}>{busy}</div>}
         {bridgeError && <div style={{ marginTop: 12, padding: 8, border: '1px solid #ccc', background: '#fde4e4' }}>
-          <b>The .mpp file could not be imported.</b>
+          <b>The {format === 'pp' ? 'Asta Powerproject' : '.mpp'} file could not be imported.</b>
           <div style={{ marginTop: 4 }}>{bridgeError}</div>
-          <div className="muted" style={{ marginTop: 4 }}>You can save the file from Microsoft Project as XML or MPX and import that instead.</div>
+          <div className="muted" style={{ marginTop: 4 }}>{format === 'pp' ? 'You can export the file from Asta Powerproject as Primavera XML or Microsoft Project XML and import that instead.' : 'You can save the file from Microsoft Project as XML or MPX and import that instead.'}</div>
         </div>}
         {file && <div style={{ marginTop: 12 }}>
           <div>Format: <b>{isMspFormat(file.parsed.format) ? FORMAT_INFO[file.parsed.format].label : file.parsed.format.toUpperCase()}</b>{file.parsed.db.header && <> · ERMHDR version <b>{file.parsed.db.header.version}</b> · exported {file.parsed.db.header.exportDate} by {file.parsed.db.header.raw[5] ?? file.parsed.db.header.raw[4]}</>}</div>

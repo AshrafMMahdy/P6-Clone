@@ -179,10 +179,10 @@ else {
   const again = JSON.stringify((await call('lob_view', { handle, project: 'SLOB' })).tasks?.map((t) => [t.code, t.start, t.finish]));
   if (again !== slob) failures.push(`lob_import moved the first plan: ${slob} -> ${again}`);
 }
-// .mpp without Microsoft Project: MPXJ and the Java runtime for this machine in mpxj/ beside the bundle
+// .mpp without Microsoft Project and .pp without Asta: MPXJ and the Java runtime for this machine in mpxj/ beside the bundle
 {
   const jre = join(folder, 'mpxj', 'jre', `${process.platform === 'win32' ? 'win' : 'linux'}-${process.arch}`, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
-  for (const f of [join(folder, 'mpxj', 'lib', 'mpxj-16.10.0.jar'), join(folder, 'mpxj', 'README.txt'), join(folder, 'mpxj', 'LICENSE-LGPL-2.1.txt'), jre]) if (!existsSync(f)) failures.push(`the archive has no ${f.slice(folder.length + 1)}`);
+  for (const f of [join(folder, 'mpxj', 'lib', 'mpxj-16.10.0.jar'), join(folder, 'mpxj', 'lib', 'sqlite-jdbc-3.51.2.0.jar'), join(folder, 'mpxj', 'README.txt'), join(folder, 'mpxj', 'LICENSE-LGPL-2.1.txt'), jre]) if (!existsSync(f)) failures.push(`the archive has no ${f.slice(folder.length + 1)}`);
   const mpp = resolve(process.argv[4] ?? join(import.meta.dirname, '..', 'Sample MPPs', 'Schedule 1 Gemma 1B Instruct.mpp'));
   if (!existsSync(mpp)) failures.push(`no .mpp fixture at ${mpp}`);
   else {
@@ -190,6 +190,15 @@ else {
     const t = m.handle ? await call('read_table', { handle: m.handle, table: 'TASK', limit: 1 }) : {};
     if (m.format !== 'mpp' || !(t.total > 0)) failures.push(`open_file .mpp: ${JSON.stringify(m).slice(0, 200)}`);
     if (m.handle) await call('close', { handle: m.handle, owner_key: m.owner_key, discard: true });
+  }
+  // item 61: an Asta Powerproject .pp (a SQLite database: the sqlite-jdbc jar, and its native library for this machine)
+  const pp = join(import.meta.dirname, '..', 'tests', 'fixtures', 'asta', 'synthetic.pp');
+  if (!existsSync(pp)) failures.push(`no .pp fixture at ${pp}`);
+  else {
+    const a = await call('open_file', { path: pp });
+    const t = a.handle ? await call('read_table', { handle: a.handle, table: 'TASK', limit: 1 }) : {};
+    if (a.format !== 'pp' || !(t.total > 0)) failures.push(`open_file .pp: ${JSON.stringify(a).slice(0, 200)}`);
+    if (a.handle) await call('close', { handle: a.handle, owner_key: a.owner_key, discard: true });
   }
 }
 await call('save', { handle, owner_key, path: 'smoke.xer' });

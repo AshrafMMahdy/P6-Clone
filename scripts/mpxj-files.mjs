@@ -1,5 +1,5 @@
-// The .mpp reader beside a bundle: mpxj/lib/ with MPXJ (LGPL-2.1+, used unmodified) and the jars it needs to read .mpp
-// and write Microsoft Project XML, each pinned by its SHA-256 (fetched from Maven Central once into .cache/mpxj/), and
+// The .mpp and Asta Powerproject .pp reader beside a bundle: mpxj/lib/ with MPXJ (LGPL-2.1+, used unmodified) and the jars it
+// needs to read .mpp and .pp (a .pp of Powerproject 13 onwards is a SQLite database: sqlite-jdbc) and write Microsoft Project XML, each pinned by its SHA-256 (fetched from Maven Central once into .cache/mpxj/), and
 // mpxj/jre/<os>-<arch>/ with a Java runtime made by jlink of only the modules they use. core/msp/mpp.ts runs it.
 // Not a node_modules folder: the White Hat IQ platform's signed manifest and patch builder skip those.
 import { createHash } from 'node:crypto';
@@ -30,6 +30,8 @@ export const MPXJ_JARS = [
   ['com/fasterxml/jackson/core/jackson-core/2.22.3/jackson-core-2.22.3.jar', '8a501126a385b25841915d839508f8a66e2a0dbc8a6709d055ef3b3e852b094c', 'Apache-2.0'],
   ['com/fasterxml/jackson/core/jackson-databind/2.22.3/jackson-databind-2.22.3.jar', '556db5439e206114346043f68d200497dc96a0bca62a360a81784092ebd0e0a9', 'Apache-2.0'],
   ['com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar', '21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0', 'Apache-2.0'],
+  // item 61: MPXJ reads a SQLite .pp (Asta Powerproject) through JDBC — the version MPXJ 16.10.0 is built against (its pom)
+  ['org/xerial/sqlite-jdbc/3.51.2.0/sqlite-jdbc-3.51.2.0.jar', '5454be00f3a04b4d67ef6179121aa900a904da53b9cbffea742d548d737f0ebc', 'Apache-2.0'],
 ];
 /** The Java modules MPXJ and its jars use (jdeps; java.desktop for its colours, jdk.charsets for MacRoman and kin). */
 export const JRE_MODULES = 'java.base,java.desktop,java.logging,java.sql,java.xml,java.naming,jdk.unsupported,jdk.charsets';
@@ -67,8 +69,8 @@ export async function copyMpxj(root, dest) {
     if (r.status !== 0) throw new Error(`jlink for ${target}: ${r.stderr || r.error}`);
   }
   writeFileSync(join(out, 'README.txt'), [
-    'The .mpp reader (core/msp/mpp.ts): MPXJ turns a Microsoft Project .mpp into Microsoft Project XML, which the clone reads.',
-    'Run as: java -cp "lib/*" org.mpxj.sample.MpxjConvert <in.mpp> <out.xml>. MPXJ and every jar here are used unmodified.',
+    'The .mpp and .pp reader (core/msp/mpp.ts): MPXJ turns a Microsoft Project .mpp or an Asta Powerproject .pp into Microsoft Project XML,',
+    'which the clone reads. Run as: java -cp "lib/*" org.mpxj.sample.MpxjConvert <in.mpp|in.pp> <out.xml>. MPXJ and every jar here are used unmodified.',
     'Licences: MPXJ is LGPL-2.1-or-later, and its text is LICENSE-LGPL-2.1.txt beside this file (the jar does not carry it); the Apache-2.0 jars are under',
     'LICENSE-Apache-2.0.txt; the jars that carry their own licence text keep it in META-INF. You may replace lib/mpxj-*.jar with your own build of MPXJ.',
     'Sources: https://repo1.maven.org/maven2/<path> (-sources.jar beside each jar; MPXJ: https://github.com/joniles/mpxj).',

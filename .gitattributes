@@ -1,2 +1,3 @@
 *.xer binary
 *.xml -text
+*.pp binary

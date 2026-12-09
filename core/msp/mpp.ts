@@ -1,8 +1,9 @@
-// Microsoft Project .mpp files read without Microsoft Project: MPXJ (LGPL-2.1+, mpxj/ beside the program; the
+// Microsoft Project .mpp and Asta Powerproject .pp files read without Microsoft Project or Asta: MPXJ (LGPL-2.1+, mpxj/ beside the program; the
 // repository's .cache/mpxj, filled by scripts/mpxj-files.mjs) turns the file into Microsoft Project XML in a Java process
 // of its own, and the clone reads that XML as it reads any (mspdi.ts): every element of every task, resource,
 // assignment and calendar, as the file has it. Java: P6CLONE_JAVA, else the runtime shipped in mpxj/jre/<os>-<arch>/,
-// else the machine's own. MPXJ reads .mpp; it does not write it (save as Microsoft Project XML, which Project opens).
+// else the machine's own. MPXJ reads .mpp and .pp (item 61); it writes neither (save as Microsoft Project XML, which Project opens, or as
+// P6 XML or Microsoft Project XML, which Asta imports).
 import { envNumber } from '../env.ts';
 import { spawn } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs';
@@ -37,7 +38,7 @@ export function javaPath(home = mpxjHome()): string {
 }
 export const classPath = (home: string) => (existsSync(join(home, 'lib')) ? join(home, 'lib', '*') : join(home, '*'));
 
-/** The .mpp reader is not here (no MPXJ, or no Java): refused in words, with what to do. */
+/** The .mpp / .pp reader is not here (no MPXJ, or no Java): refused in words, with what to do. */
 export class MppReaderMissing extends Error {}
 
 /** A text file read in pieces of about `pieceBytes` (never one string: a document can be larger than the longest string, about 512 MB). A BOM is dropped. */
@@ -57,18 +58,26 @@ export function readChunked(path: string, pieceBytes = envNumber('P6CLONE_XML_CH
 }
 
 /** What the conversion was doing when it was ended, in words: the step, the silence or the bound with its value, what was tried, the alternatives. */
-export const mppStuck = (stuck: StuckInfo): StuckError => new StuckError({ ...stuck, step: 'reading the .mpp (MPXJ, in a Java process of its own)' }, {
-  what: 'The .mpp reader (MPXJ)', tried: 'one conversion of the file to Microsoft Project XML in a Java process of its own; the file was read the one way this installation reads an .mpp without Microsoft Project',
-  next: 'open the .mpp in Microsoft Project and save it as Microsoft Project XML (File > Save As > XML), then open that; or export the schedule from the source tool as XER or XML; or split a very large project',
+/** The kinds of file MPXJ reads for the clone (item 61: Asta Powerproject's .pp beside Microsoft Project's .mpp): the file's name in a sentence,
+ *  and where the user turns when the clone cannot read it (the file's own program exports a format the clone reads). */
+export type MpxjKind = 'mpp' | 'pp';
+export const MPXJ_KIND: Record<MpxjKind, { file: string; without: string; route: string }> = {
+  mpp: { file: 'the .mpp', without: 'an .mpp without Microsoft Project', route: 'open the .mpp in Microsoft Project and save it as Microsoft Project XML (File > Save As > XML), then open that' },
+  pp: { file: 'the Asta Powerproject .pp', without: 'an Asta Powerproject .pp without Asta', route: 'open the .pp in Asta Powerproject and export it as P6 XML or Microsoft Project XML, then open that' },
+};
+export const mppStuck = (stuck: StuckInfo, kind: MpxjKind = 'mpp'): StuckError => new StuckError({ ...stuck, step: `reading ${MPXJ_KIND[kind].file} (MPXJ, in a Java process of its own)` }, {
+  what: `The ${kind === 'pp' ? '.pp' : '.mpp'} reader (MPXJ)`, tried: `one conversion of the file to Microsoft Project XML in a Java process of its own; the file was read the one way this installation reads ${MPXJ_KIND[kind].without}`,
+  next: `${MPXJ_KIND[kind].route}; or export the schedule from the source tool as XER or XML; or split a very large project`,
 });
 
-/** The Microsoft Project XML of a .mpp file (MPXJ in its own process; no time limit: watched for life). Read in pieces, never as one string. */
-export async function mppToMspdi(path: string): Promise<Chunked> {
-  const home = mpxjHome();
-  if (!home) throw new MppReaderMissing('The .mpp reader (MPXJ, in mpxj/ beside the program) is missing from this installation.');
+/** The Microsoft Project XML of a .mpp or .pp file (MPXJ in its own process; no time limit: watched for life). Read in pieces, never as one
+ *  string. MPXJ tells the file's kind by its content; `kind` is only how the answers name it. */
+export async function mppToMspdi(path: string, kind: MpxjKind = 'mpp'): Promise<Chunked> {
+  const home = mpxjHome(), name = MPXJ_KIND[kind].file;
+  if (!home) throw new MppReaderMissing(`The reader of ${name} (MPXJ, in mpxj/ beside the program) is missing from this installation.`);
   const dir = mkdtempSync(join(tmpdir(), 'p6clone-mpp-'));
   // a plain name: Java on Windows reads its arguments in the system code page, which mangles an Arabic or Chinese name
-  const input = join(dir, 'in.mpp'), out = join(dir, 'out.xml');
+  const input = join(dir, `in.${kind}`), out = join(dir, 'out.xml');
   try {
     copyFileSync(path, input);
     const java = javaPath(home), size = statSync(input).size;
@@ -79,18 +88,18 @@ export async function mppToMspdi(path: string): Promise<Chunked> {
       child.stdout.on('data', (d) => { text = (text + d).slice(-4000); });
       child.stderr.on('data', (d) => { text = (text + d).slice(-4000); });
       // no time limit: alive while the XML grows or Java uses the processor (frozen: neither, two windows in a row)
-      const stop = externalWatch({ step: 'reading the .mpp (MPXJ)', expectMs: expectedMs(size, 'mpxj'), output: () => (existsSync(out) ? statSync(out).size : 0), cpu: () => treeCpuMs(child.pid ?? 0), onStuck: (i) => { stuck = i; child.kill(); } });
+      const stop = externalWatch({ step: `reading ${name} (MPXJ)`, expectMs: expectedMs(size, 'mpxj'), output: () => (existsSync(out) ? statSync(out).size : 0), cpu: () => treeCpuMs(child.pid ?? 0), onStuck: (i) => { stuck = i; child.kill(); } });
       child.on('error', (e) => { stop(); done((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'no-java' : e.message); });
       child.on('close', (c) => { stop(); done(c ?? -1); });
     });
-    if (code === 'no-java') throw new MppReaderMissing(`Reading .mpp needs Java, and there is none here (${java}): this installation ships one in mpxj/jre/ for Windows and Linux on x64; elsewhere install a Java runtime (the jars are Java 8 class files), or set P6CLONE_JAVA.`);
-    if (stuck) throw mppStuck(stuck);
+    if (code === 'no-java') throw new MppReaderMissing(`Reading ${name} needs Java, and there is none here (${java}): this installation ships one in mpxj/jre/ for Windows and Linux on x64; elsewhere install a Java runtime (the jars are Java 8 class files), or set P6CLONE_JAVA.`);
+    if (stuck) throw mppStuck(stuck, kind);
     if (code !== 0 || !existsSync(out)) {
       const why = /MPXJException: ([^\n\r]*)|Exception: ([^\n\r]*)/.exec(text);
-      throw new Error(`MPXJ could not read this .mpp: ${(why?.[1] ?? why?.[2] ?? text.trim().split(/\r?\n/).pop() ?? `exit ${code}`).trim()}.`);
+      throw new Error(`MPXJ could not read ${name.replace(/^the /, 'this ')}: ${(why?.[1] ?? why?.[2] ?? text.trim().split(/\r?\n/).pop() ?? `exit ${code}`).trim()}.`);
     }
     return readChunked(out);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-/** Whether this installation can read .mpp (MPXJ and a Java). */
+/** Whether this installation can read .mpp and .pp (MPXJ and a Java). */
 export const mppReadable = () => !!mpxjHome();
