@@ -2,10 +2,12 @@
 // the pinned sqlite-jdbc jar), as the Microsoft Project XML MPXJ makes of it. The clone writes no .pp: a save to one is refused, naming the
 // formats Asta imports. The file is tests/fixtures/asta/synthetic.pp (made by make-synthetic-pp.mjs: Asta's tables, a programme of our own),
 // and every date below is worked out by hand from it: reported to 16 March 2026, foundations half done, the frame 20 working days over Good
-// Friday (the calendar's one holiday).
+// Friday (the calendar's one holiday). tests/fixtures/asta/real-anonymised.pp is a real programme saved by Asta and progressed to 30 November
+// 2026, anonymised (anonymise-pp.py); what the read must give is recomputed from its own rows (node:sqlite), not by the clone's code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setRoots } from '../mcp/runtime.ts';
@@ -14,6 +16,7 @@ import { mpxjHome } from '../core/msp/mpp.ts';
 import { skipWithoutReference } from './mpxj-reference.ts';
 
 const FIXTURE = join(import.meta.dirname, 'fixtures', 'asta', 'synthetic.pp');
+const REAL = join(import.meta.dirname, 'fixtures', 'asta', 'real-anonymised.pp');
 const root = mkdtempSync(join(tmpdir(), 'p6-asta-'));
 setRoots(null, root);
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -40,14 +43,18 @@ test('the synthetic .pp is a SQLite database, as a real .pp of Powerproject 13 o
   assert.deepEqual([...b.subarray(0, 16)], [...SQLITE]);
 });
 
-test('open_file reads a .pp without Asta: the report date as the data date, progress, links, the calendar\'s holiday; F9 follows from there; P6 XML and Microsoft Project XML written back carry the data date; a save to .pp is refused with the formats Asta imports', { timeout: 300_000 }, async (t) => {
-  if (skipWithoutReference(t)) return;
+/** Whether MPXJ and the pinned sqlite-jdbc jar are here (a release run requires them: P6CLONE_REQUIRE_REFERENCE=1). */
+const noReader = (t: { skip: (m: string) => void }): boolean => {
+  if (skipWithoutReference(t as never)) return true;
   const home = mpxjHome()!;
-  const sqlite = [join(home, 'sqlite-jdbc-3.51.2.0.jar'), join(home, 'lib', 'sqlite-jdbc-3.51.2.0.jar')].some((f) => existsSync(f));
-  if (!sqlite) {
-    if (process.env.P6CLONE_REQUIRE_REFERENCE === '1') assert.fail('the pinned sqlite-jdbc jar is not beside MPXJ (fetchMpxj puts it there)');
-    return t.skip('the pinned sqlite-jdbc jar is not here (fetchMpxj from scripts/mpxj-files.mjs fetches it)');
-  }
+  if ([join(home, 'sqlite-jdbc-3.51.2.0.jar'), join(home, 'lib', 'sqlite-jdbc-3.51.2.0.jar')].some((f) => existsSync(f))) return false;
+  if (process.env.P6CLONE_REQUIRE_REFERENCE === '1') assert.fail('the pinned sqlite-jdbc jar is not beside MPXJ (fetchMpxj puts it there)');
+  t.skip('the pinned sqlite-jdbc jar is not here (fetchMpxj from scripts/mpxj-files.mjs fetches it)');
+  return true;
+};
+
+test('open_file reads a .pp without Asta: the report date as the data date, progress, links, the calendar\'s holiday; F9 follows from there; P6 XML and Microsoft Project XML written back carry the data date; a save to .pp is refused with the formats Asta imports', { timeout: 300_000 }, async (t) => {
+  if (noReader(t)) return;
   const file = join(root, 'Programme.pp');
   copyFileSync(FIXTURE, file);
   const o = await call('open_file', { path: file });
@@ -90,4 +97,61 @@ test('open_file reads a .pp without Asta: the report date as the data date, prog
   assert.match(readFileSync(join(root, 'back.xml'), 'utf8'), /<DataDate>2026-03-16T00:00:00<\/DataDate>/);
   assert.equal((await call('save', { ...H, path: join(root, 'back-msp.xml'), format: 'mspdi' })).err, false);
   assert.match(readFileSync(join(root, 'back-msp.xml'), 'utf8'), /<StatusDate>2026-03-16T00:00:00<\/StatusDate>/);
+});
+
+test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows say: every live task and milestone, none of the deleted items Asta keeps in the file, the completed ones, the links between them (a link to a summary is dropped and said), the report date; F9 keeps Asta\'s dates', { timeout: 300_000 }, async (t) => {
+  if (noReader(t)) return;
+  // what the file holds, from its rows: Asta keeps deleted items in the file under a bar that is its own parent (SUBPROJECT_ID = ID) —
+  // MPXJ leaves them out ("Improve identification of deleted items when reading certain Asta Powerproject PP files", MPXJ 16.5.0)
+  const db = new DatabaseSync(REAL, { readOnly: true });
+  const all = (sql: string) => db.prepare(sql).all() as Array<Record<string, any>>;
+  const barOfExpanded = new Map(all('SELECT ID, BAR FROM EXPANDED_TASK').map((r) => [r.ID, r.BAR]));
+  const bars = all('SELECT ID, EXPANDED_TASK, SUBPROJECT_ID FROM BAR');
+  const deleted = new Set(bars.filter((b) => b.SUBPROJECT_ID === b.ID).map((b) => b.ID));
+  for (let grew = true; grew;) { grew = false; for (const b of bars) if (!deleted.has(b.ID) && deleted.has(barOfExpanded.get(b.EXPANDED_TASK))) { deleted.add(b.ID); grew = true; } }
+  const live = (table: string) => all(`SELECT * FROM ${table}`).filter((r) => !deleted.has(r.BAR));
+  const tasks = live('TASK'), miles = live('MILESTONE');
+  const leaf = new Set([...tasks, ...miles].map((r) => r.ID));
+  const sectionOf = new Map(all('SELECT ID, TASK FROM TASK_COMPLETED_SECTION').map((r) => [r.ID, r.TASK]));   // a link may end on a completed section of a task
+  const summary = new Set([...barOfExpanded.keys(), ...bars.map((b) => b.ID)]);
+  const end = (id: number) => (leaf.has(id) ? 'leaf' : leaf.has(sectionOf.get(id)) ? 'leaf' : summary.has(id) ? 'summary' : 'deleted');
+  const links = all('SELECT START_TASK, END_TASK FROM LINK').map((l) => [end(l.START_TASK), end(l.END_TASK)]);
+  const leafLinks = links.filter(([a, b]) => a === 'leaf' && b === 'leaf').length;
+  const summaryLinks = links.filter(([a, b]) => !a.startsWith('del') && !b.startsWith('del') && (a === 'summary' || b === 'summary')).length;
+  const done = new Set([...tasks.filter((r) => r.OVERALL_PERCENT_COMPLETE === 100), ...miles.filter((r) => r.COMPLETED === 1)].map((r) => String(r.ID)));
+  const [{ REPORT_DATE }] = all('SELECT p.REPORT_DATE FROM PROGRESS_PERIOD p JOIN USERR u ON u.CURRENT_PROGRESS_PERIOD = p.ID');
+  const [{ PROJECT_END }] = all('SELECT PROJECT_END FROM PROJECT_SUMMARY');
+  db.close();
+  assert.ok(deleted.size > 0 && tasks.length > 500 && done.size > 100 && summaryLinks > 0, 'the fixture holds deleted items, progress and links to summaries');
+
+  const file = join(root, 'Real.pp');
+  copyFileSync(REAL, file);
+  const o = await call('open_file', { path: file });
+  assert.equal(o.err, false, JSON.stringify(o.d).slice(0, 400));
+  assert.equal(o.d.format, 'pp');
+  const H = { handle: o.d.handle, owner_key: o.d.owner_key };
+  const rows = async (table: string, columns: string[]) => {
+    const out: Array<Record<string, string>> = [];
+    for (let offset = 0; ;) {
+      const r = (await call('read_table', { handle: H.handle, table, columns, offset })).d;
+      out.push(...r.rows.map((x: unknown[]) => Object.fromEntries(columns.map((c, i) => [c, x[i]]))));
+      if (!r.next_offset) return out;
+      offset = r.next_offset;
+    }
+  };
+  const [proj] = await rows('PROJECT', ['last_recalc_date']);
+  assert.equal(proj.last_recalc_date, String(REPORT_DATE).slice(0, 16), 'Asta\'s report date is the data date');
+  const T = await rows('TASK', ['task_id', 'task_type', 'status_code']);
+  assert.deepEqual(new Set(T.map((x) => x.task_id)), new Set([...leaf].map(String)), 'every live task and milestone, no deleted item');
+  assert.equal(T.filter((x) => /Mile/.test(x.task_type)).length, miles.length);
+  assert.deepEqual(new Set(T.filter((x) => x.status_code === 'TK_Complete').map((x) => x.task_id)), done);
+  assert.equal((await rows('TASKPRED', ['task_id'])).length, leafLinks);
+  const said = (o.d.diagnostics.findings as Array<{ code: string }>).filter((f) => f.code === 'MSP_SUMMARY_LINK').length;
+  assert.equal(said, summaryLinks, 'each link to a summary task is said as dropped');
+
+  const f9 = (await call('schedule', H)).d;
+  assert.equal(f9.data_date, String(REPORT_DATE).slice(0, 16));
+  assert.equal(f9.finish, String(PROJECT_END).slice(0, 16), 'F9 keeps the finish Asta calculated');
+  assert.equal((await call('save', { ...H, path: join(root, 'real-back.xml') })).err, false);
+  assert.match(readFileSync(join(root, 'real-back.xml'), 'utf8'), new RegExp(`<DataDate>${String(REPORT_DATE).slice(0, 10)}T00:00:00</DataDate>`));
 });
