@@ -118,8 +118,11 @@ function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean;
 // ---------- parser
 
 /** Microsoft Project XML as text, or as pieces (Chunked: a document larger than one string, e.g. what MPXJ writes for a big .mpp; its first piece has no BOM). */
-/** `converted`: the XML is what MPXJ (or Microsoft Project) made of an .mpp / MPX file: always the format's own representation, never a file of the clone's earlier writer. */
-export function parseMspdi(text: string | Chunked, opts: { converted?: boolean } = {}): { db: Db; findings: Finding[] } {
+/** `converted`: the XML is what MPXJ (or Microsoft Project) made of an .mpp / MPX file: always the format's own representation, never a file of the clone's earlier writer.
+ *  `source: 'pp'`: what MPXJ made of an Asta Powerproject .pp (item 61) — `activityIds` holds Asta's unique task IDs by Unique ID (MPXJ's JSON: Microsoft Project XML
+ *  has no place for them), and the XML's Title is MPXJ's guess (it does not read Asta's title), so the project is named by its Project ID. */
+export type MspdiOptions = { converted?: boolean; source?: 'pp'; activityIds?: Map<string, string> };
+export function parseMspdi(text: string | Chunked, opts: MspdiOptions = {}): { db: Db; findings: Finding[] } {
   const findings: Finding[] = [];
   const empty: Db = { tables: {} };
   let root: XNode;
@@ -139,7 +142,7 @@ export function parseMspdi(text: string | Chunked, opts: { converted?: boolean }
   }
   try {
     const m = reader.finish(p);
-    if (!m.tasks.length) findings.push({ severity: 'warning', code: 'MSP_NO_TASKS', message: 'The Microsoft Project file contains no tasks.', p6: 'P6 imports an empty project.' });
+    if (!m.tasks.length) findings.push({ severity: 'warning', code: 'MSP_NO_TASKS', message: 'The file contains no tasks.', p6: 'P6 imports an empty project.' });
     const db = projectToDb(m, findings, 'The Microsoft Project XML file');
     snapshotKept(db);
     // Baseline and Baseline1-10: saved baselines of the project (after the snapshot: they are not edits of the file)
@@ -154,7 +157,7 @@ export function parseMspdi(text: string | Chunked, opts: { converted?: boolean }
 
 /** The project read element by element: the project's own fields, its custom fields and its calendars when the first
  *  task, resource or assignment arrives (Microsoft Project writes them first), then each of those as it closes. */
-function projectReader(findings: Finding[], src: string | Chunked, opts: { converted?: boolean }) {
+function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOptions) {
   const baselines: FoundBaselines = new Map(); // (a document in pieces: collected task by task as they are read)
   let doc: XNode | null = null, p: XNode | null = null, headDone = false;
   // what the conversions of values.ts need of the file: the length of its day (set by head), whether it is a file of the clone's revision 1
@@ -299,6 +302,8 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: { conve
       const text = child(e, 'Value')?.text ?? '';
       if (!m.summary && slotOfField(fid)?.subject === 'Task' && text.trim()) { (m.udf ??= []).push([fid, text]); cfValued.add(fid); }
     }
+    // an Asta task's own ID (Asta writes it as the P6 Activity ID when it exports to Primavera); a task without one gets a generated ID, as from Asta
+    if (!m.extra.activityId && opts.activityIds?.has(uid)) m.extra.activityId = opts.activityIds.get(uid)!;
     m.links = [];
     for (const l of kids(t, 'PredecessorLink')) {
       m.links.push(null); // replaced below by the link read from it; null: a link the clone does not import
@@ -370,6 +375,22 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: { conve
   if (!headDone) head(p);
   decidePlain();
   tasks.sort((a, b) => a.id - b.id);
+  // the outline numbers are what the rows' outline levels make of them, as Microsoft Project numbers them when it opens the file. Stored numbers that say
+  // otherwise (MPXJ numbers an Asta programme's top summary 0, as if it were the project summary task, so every task under it reads one level short) are
+  // replaced by the levels' own, so a save does not report its tasks as moved; without a WBS code mask the WBS is the outline number, so it follows
+  {
+    const masks = p.children.find((c) => c.name === 'WBSMasks'), masked = !!masks && /<WBSMask>/.test(raw(masks));
+    const counters: number[] = [];
+    let prev = 0, steps = true;
+    const levels = tasks.map((t) => { if (t.level > prev + 1) steps = false; prev = t.level; counters.length = t.level; counters[t.level - 1] = (counters[t.level - 1] ?? 0) + 1; return counters.map((n) => n ?? 0).join('.'); });
+    const setKid = (t: MTask, name: string, v: string) => { const k = t.keep?.kids.find((x) => x[0] === name); if (k) k[1] = `<${name}>${v}</${name}>`; };
+    if (steps) tasks.forEach((t, i) => {
+      const was = t.outline, now = levels[i];
+      if (!was || was === now) return;
+      t.outline = now; setKid(t, 'OutlineNumber', now);
+      if (!masked && t.wbs === was) { t.wbs = now; setKid(t, 'WBS', now); }
+    });
+  }
   // percentage lags: percent of the predecessor's duration
   const byUid = new Map(tasks.map((t) => [t.uid, t]));
   for (const t of tasks) for (const l of t.preds) if (l.lagPct != null) l.lagHrs = percentLagHours(l.lagPct, byUid.get(l.uid)?.durHrs ?? 0);
@@ -390,12 +411,12 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: { conve
   const order = (['Task', 'Resource'] as CfSubject[]).flatMap((s) => CF_KINDS.flatMap((k) => CF_SLOTS[s][k].map(String)));
   const unnamed: string[] = [];
   for (const fid of order) if (!cfDefs.get(fid) && cfValued.has(fid)) { add(fid, ''); unnamed.push(`${custom[custom.length - 1].subject === 'Task' ? 'activity' : 'resource'} ${custom[custom.length - 1].name}`); }
-  if (unnamed.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_UNNAMED', message: `${unnamed.length} Microsoft Project custom field(s) have values but no name (alias) in the file, so they were read as P6 custom fields under their Microsoft Project field name (the name Microsoft Project itself shows): ${unnamed.join(', ')}.`, p6: 'P6 custom fields always have a name; a Microsoft Project custom field without an alias is shown under its field name.' });
-  if (sumFields.size) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_SUMMARY', message: `Custom field values on summary tasks were not read as P6 custom fields: ${[...sumFields].map(([fid, n]) => { const { kind, n: i } = slotOfField(fid)!; return `${cfDefs.get(fid) || slotName(kind, i)} (${slotName(kind, i)}, ${n} value${n === 1 ? '' : 's'})`; }).join(', ')} on ${sumTasks.size} summary task(s) (the project summary task counts as one). They stay in the Microsoft Project file when it is saved again as Microsoft Project XML, but they are not in the P6 data, so an XER or P6 XML made from it does not have them.`, p6: 'P6 activities are the non-summary tasks; a summary task is a WBS element, which the clone does not carry custom values on.' });
+  if (unnamed.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_UNNAMED', message: `${unnamed.length} Microsoft Project custom field(s) have values but no name (alias) in the file, so they were read as P6 custom fields under their Microsoft Project field name (${opts.source === 'pp' ? 'the field MPXJ carried each in' : 'the name Microsoft Project itself shows'}): ${unnamed.join(', ')}.`, p6: 'P6 custom fields always have a name; a Microsoft Project custom field without an alias is shown under its field name.' });
+  if (sumFields.size) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_SUMMARY', message: `Custom field values on summary tasks were not read as P6 custom fields: ${[...sumFields].map(([fid, n]) => { const { kind, n: i } = slotOfField(fid)!; return `${cfDefs.get(fid) || slotName(kind, i)} (${slotName(kind, i)}, ${n} value${n === 1 ? '' : 's'})`; }).join(', ')} on ${sumTasks.size} summary task(s) (the project summary task counts as one). They are kept when the project is saved as Microsoft Project XML, but they are not in the P6 data, so an XER or P6 XML made from it does not have them.`, p6: 'P6 activities are the non-summary tasks; a summary task is a WBS element, which the clone does not carry custom values on.' });
   if (cfUnread.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_KIND', message: `${cfUnread.length} Microsoft Project custom field(s) of a kind P6 has no custom field type for (flag, duration, outline code) were not read as P6 custom fields: ${cfUnread.join(', ')}. They stay in the file as they are when it is saved again as Microsoft Project XML.`, p6: 'P6 maps Microsoft Project custom fields only through a template set up by hand; the clone reads those with a P6 equivalent (text, number, cost, date) as P6 custom fields.' });
 
   return {
-    name: val(p, 'Name'), title: val(p, 'Title'), start: rDate('Project', p, 'StartDate'), finish: rDate('Project', p, 'FinishDate'),
+    name: val(p, 'Name'), title: opts.source === 'pp' ? '' : val(p, 'Title'), start: rDate('Project', p, 'StartDate'), finish: rDate('Project', p, 'FinishDate'),
     statusDate: rDate('Project', p, 'StatusDate'), calUid: val(p, 'CalendarUID'), minutesPerDay: ctx.minutesPerDay, minutesPerWeek: ctx.minutesPerWeek!,
     splitsInProgress: rFlag('Project', p, 'SplitsInProgressTasks'), criticalHrs: rNum('Project', p, 'CriticalSlackLimit') ?? 0,
     ...(val(p, 'CurrencyCode') ? { currency: { code: val(p, 'CurrencyCode'), ...(val(p, 'CurrencySymbol') ? { symbol: val(p, 'CurrencySymbol') } : {}), ...(/^\d+$/.test(val(p, 'CurrencyDigits') ?? '') ? { digits: Number(val(p, 'CurrencyDigits')) } : {}), ...(/^[0-3]$/.test(val(p, 'CurrencySymbolPosition') ?? '') ? { position: Number(val(p, 'CurrencySymbolPosition')) } : {}) } } : {}),

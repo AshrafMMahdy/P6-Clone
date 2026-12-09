@@ -10,6 +10,7 @@ const withDateCheck = (db: Db, f: Finding[]): Finding[] => (worst(f) === 'fatal'
 import { writeXer } from '../core/xer/write.ts';
 import { p6xmlLossNotes, p6xmlLosses, parseP6Xml, writeP6Xml } from '../core/xml/p6xml.ts';
 import { MspSaveRefused, parseMspdi, writeMspdi } from '../core/msp/mspdi.ts';
+import { markAsta, ppReadNote } from '../core/msp/asta.ts';
 import { parseMpx, writeMpx } from '../core/msp/mpx.ts';
 import { decodeText, encodeText, encodingLabel, keepOrChoose, type TextEncodingName } from '../core/encoding.ts';
 import type { Db } from '../core/db.ts';
@@ -140,7 +141,8 @@ export function readRaw(bytes: Uint8Array, format: Format, encoding?: TextEncodi
   return r;
 }
 
-export interface MppBridge { mppToXml(bytes: Uint8Array): Promise<Uint8Array>; ppToXml?(bytes: Uint8Array): Promise<Uint8Array> }
+/** ppToXml: the Microsoft Project XML MPXJ makes of a .pp, and Asta's unique task IDs by Unique ID (core/msp/mpp.ts astaTaskIds). */
+export interface MppBridge { mppToXml(bytes: Uint8Array): Promise<Uint8Array>; ppToXml?(bytes: Uint8Array): Promise<{ xml: Uint8Array; ids: [string, string][] }> }
 
 /** Like parseFile, but .mpp is first converted to Microsoft Project XML by Microsoft Project (rejects with the bridge error). */
 export async function parseFileAsync(name: string, bytes: Uint8Array, format = detectFormat(name, bytes), bridge?: MppBridge, onStage?: (msg: string) => Promise<void>, encoding?: TextEncodingName | 'auto'): Promise<ParsedFile> {
@@ -160,7 +162,10 @@ export async function parseFileAsync(name: string, bytes: Uint8Array, format = d
     // item 61: Asta Powerproject through MPXJ (the engine's reader, in the desktop app's main process): read as the Microsoft Project XML it makes
     const p = bridge ?? (globalThis as { p6?: MppBridge }).p6;
     if (!p?.ppToXml) throw new Error('This installation has no Asta Powerproject reader (MPXJ): export the schedule from Asta as P6 XML or Microsoft Project XML and import that.');
-    return { ...parseFile(name, await p.ppToXml(bytes), 'mspdi', undefined, true), format: 'pp' };
+    const { xml, ids } = await p.ppToXml(bytes);
+    const r = parseMspdi(xmlText(xml), { converted: true, source: 'pp', activityIds: new Map(ids) });
+    markAsta(r.db);
+    return { format: 'pp', db: r.db, findings: importChecks(r.db, [...r.findings, ppReadNote(name)], 'pp') };
   }
   if (format !== 'mpp') return parseFile(name, bytes, format, encoding);
   const b = bridge ?? (globalThis as { p6?: MppBridge }).p6;

@@ -408,7 +408,7 @@ export function ComparePanel() {
   const otherId = other || others[0]?.proj_id || '';
   const hpd = ui.prefs.hoursPerDay;
   const pick = async () => {
-    const f = await window.p6.openFile([{ name: 'Schedules', extensions: ['xer', 'xml', 'mpx', 'mpp'] }], 'Compare with a file');
+    const f = await window.p6.openFile([{ name: 'Schedules', extensions: ['xer', 'xml', 'mpx', 'mpp', 'pp'] }], 'Compare with a file');
     if (!f) return;
     try { setFile({ path: f.path, name: f.name, db: (await parseFileAsync(f.name, f.bytes, undefined, window.p6)).db }); setErr(''); } catch (e) { setErr((e as Error).message); }
   };

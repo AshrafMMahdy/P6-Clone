@@ -79,7 +79,7 @@ export function reviewSchedule(db: Db, opts: { hoursPerDay?: number; projIds?: s
   // saved dates: of the open activities that could be compared (those of a project a loop runs through cannot: with none left, the check is not assessed)
   // (the dates sentence sends the reader to schedule, which calculates every project of the file: a loop in a project outside this review stops it, so it is said with it)
   const elsewhere = loopGroups(db).filter((l) => !l.projIds.some((id) => open.has(id)));
-  const datesSaid = [...stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptMsp)), ...(stale.length ? elsewhere.map((l) => loopStopsDates(l.projs, l.loops)) : [])];
+  const datesSaid = [...stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptBy)), ...(stale.length ? elsewhere.map((l) => loopStopsDates(l.projs, l.loops)) : [])];
   const noneJudged = state.judged === 0 && (live.length > 0 || state.loops.length > 0);
   const why = state.loops.length ? 'a loop in the logic stops the calculation' : state.notStored.length ? 'the open activities have no calculated dates' : 'the schedule cannot be calculated';
   add('saved_dates', 'Saved dates P6 would change on F9', stale.reduce((a, x) => a + x.differ, 0), state.judged, 0, null, 'none', noneJudged ? notAssessedNote('Saved dates P6 would change on F9', why) : datesSaid.join(' '), stale.flatMap((x) => x.examples.map((f) => f.message)), noneJudged);

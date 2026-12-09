@@ -155,9 +155,19 @@ export function mspUntouched(db: Db, projId: string): boolean | null {
   return !(db.tables.CALENDAR?.rows ?? []).some((c) => c._msp_snap && changedSince('CALENDAR', c, k)(['clndr_data', 'base_clndr_id']));
 }
 
-/** The dates F9 changed on activities read from Microsoft Project XML (against what the file said). */
-export function mspDateChanges(db: Db, projId: string, max = 25): { activities: number; changes: { id: string; source_uid: string; field: string; ms_project: string; now: string }[] } {
-  const out: { id: string; source_uid: string; field: string; ms_project: string; now: string }[] = [];
+/** The program whose dates a project read from Microsoft Project XML holds: Microsoft Project, or Asta Powerproject for a .pp read through MPXJ (item 61). */
+export const sourceApp = (db: Db, projId: string): string => (db.tables.PROJECT?.rows ?? []).find((p) => p.proj_id === projId)?._source_app || 'Microsoft Project';
+/** "X keeps the dates Microsoft Project calculated" for the projects that keep their file's dates, by the program that calculated them. */
+export function keptDatesText(db: Db, ids: string[]): string {
+  const name = (id: string) => (db.tables.PROJECT?.rows ?? []).find((p) => p.proj_id === id)?.proj_short_name ?? id;
+  const by = new Map<string, string[]>();
+  for (const id of ids) by.set(sourceApp(db, id), [...(by.get(sourceApp(db, id)) ?? []), name(id)]);
+  return [...by].map(([app, names]) => `${names.join(', ')} ${names.length === 1 ? 'keeps' : 'keep'} the dates ${app} calculated`).join('; ');
+}
+
+/** The dates F9 changed on activities read from Microsoft Project XML (against what the file said: `in_file`). */
+export function mspDateChanges(db: Db, projId: string, max = 25): { activities: number; changes: { id: string; source_uid: string; field: string; in_file: string; now: string }[] } {
+  const out: { id: string; source_uid: string; field: string; in_file: string; now: string }[] = [];
   let n = 0;
   const resume = (db.tables.PROJECT?.rows ?? []).find((p) => p.proj_id === projId)?._msp_resume === 'Y';
   for (const t of (db.tables.TASK?.rows ?? []).filter((x) => x.proj_id === projId && x._msp_snap)) {
@@ -169,7 +179,7 @@ export function mspDateChanges(db: Db, projId: string, max = 25): { activities: 
     const diff = DATES.filter((f) => !(started && (f === 'early_start_date' || f === 'late_start_date')) && (t[f] ?? '') !== (before[f] ?? ''));
     if (!diff.length) continue;
     n++;
-    for (const f of diff) if (out.length < max) out.push({ id: t.task_code, source_uid: t._msp_uid, field: f, ms_project: before[f] ?? '', now: t[f] ?? '' });
+    for (const f of diff) if (out.length < max) out.push({ id: t.task_code, source_uid: t._msp_uid, field: f, in_file: before[f] ?? '', now: t[f] ?? '' });
   }
   return { activities: n, changes: out };
 }

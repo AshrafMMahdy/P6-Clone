@@ -240,13 +240,19 @@ test('a file P6 would reject, or that is no schedule: the answer lists what P6 r
     assert.ok(bad.data.error.fatal_kinds.some((k: any) => k.code === 'NO_HEADER') && bad.data.error.fatal_kinds.some((k: any) => k.code === 'NO_PROJECT'));
     assert.equal(bad.data.error.next_step, 'The clone could not read a project from this file, so lenient: true cannot open it either. Carry on outside the clone: the file is text (an XER is tab-separated tables: %T table, %F fields, %R rows): read it with your file-reading tool, do what the user asked from the tables directly (code or a spreadsheet), and tell the user the file is damaged, what is wrong with it, and that the analysis was done outside the P6 engine.');
   }
-  // a binary .mpp the reader cannot take: the cause, and the way on (Project XML, else tell the user)
+  // a binary .mpp the reader cannot take (an OLE file, as a real .mpp is): the cause, and the way on (Project XML, else tell the user)
   const mpp = join(dir, 'broken.mpp');
-  writeFileSync(mpp, Buffer.from(Array.from({ length: 600 }, (_, i) => (i * 37 + 11) & 255)));
+  writeFileSync(mpp, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...Array.from({ length: 600 }, (_, i) => (i * 37 + 11) & 255)]));
   const m = await call('open_file', { path: mpp });
   assert.equal(m.data.error.code, 'file_unreadable');
   assert.match(m.data.error.message, /^Cannot read broken\.mpp: /);
   assert.match(m.data.error.next_step, /binary file that cannot be read as text: open it in Microsoft Project and save it as Microsoft Project XML.*tell the user the file could not be read, the cause given/);
+  // a file only named .mpp (other bytes) is told for what it is, not sent to Microsoft Project (item 61 review)
+  const other = join(dir, 'other.mpp');
+  writeFileSync(other, Buffer.from(Array.from({ length: 600 }, (_, i) => (i * 37 + 11) & 255)));
+  const o = await call('open_file', { path: other });
+  assert.equal(o.data.error.code, 'file_unreadable');
+  assert.match(o.data.error.next_step, /the file is binary \(not text\) and not one of the schedule formats the clone reads/);
 });
 
 test('a file that is no schedule is told for what it is: an Office file, a PDF, an empty file and other binary each have their own true route; only text gets the read-the-tables route (owner 2026-11-10)', async () => {

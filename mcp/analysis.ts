@@ -280,7 +280,7 @@ export async function runAnalysis(name: string, a: Record<string, any>, s: Sessi
       const maxPaths = a.between != null ? betweenMax(a.between) : undefined; // refused, before any work, when it is not a positive whole number
       const opts = { count: countArg(a.count, 'count', { min: 1 }) ?? 10, endActivity: a.end_activity, method: method as 'free_float' | 'total_float' };
       const r = computeFloatPaths(s.db, projIds, opts);
-      const stale = [...dataDateGaps(rows(s.db, 'PROJECT').filter((p) => projIds.includes(p.proj_id)), '', 'data_date', false), ...storedDatesState(s.db, projIds).stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptMsp))]; // the paths read the saved float
+      const stale = [...dataDateGaps(rows(s.db, 'PROJECT').filter((p) => projIds.includes(p.proj_id)), '', 'data_date', false), ...storedDatesState(s.db, projIds).stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptBy))]; // the paths read the saved float
       if (a.write) h.apply('Float paths', (d) => writeFloatPaths(d, projIds, computeFloatPaths(d, projIds, opts).assign));
       // near-critical: a filter on total float (no date, float or critical flag depends on it), the agreed default said in the answer as a default the user
       // can change (owner, 2026-12-04); float in days of each activity's own calendar (item 30: it took one project-wide hours-per-day), and an activity the

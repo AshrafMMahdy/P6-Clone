@@ -29,7 +29,7 @@ import { cutAnswer, fitPage, pagedCut, truncationNote } from './answerCap.ts';
 import { evenly } from '../core/notes.ts';
 import { argumentNotUsed, cancelledAfter, cap, dataDateWritten, leveledDatesNote, offBaselineNotes, scheduleRemovesLeveling, splitRefusal, datesNotCurrent, datesNotStored, isDuplicateRowNote, droppedOnSave, listCut, stillWorking, namesText, notRepaired, openedRepaired, plural, withoutAdvice } from '../core/notes.ts';
 import { MAX_LEN, validateXer } from '../core/xer/validate.ts';
-import { mspDateChanges, mspUntouched } from '../core/msp/keep.ts';
+import { keptDatesText, mspDateChanges, mspUntouched } from '../core/msp/keep.ts';
 import { mspLossNote } from '../core/msp/shared.ts';
 import { p6xmlLossNotes, p6xmlLosses, writeP6Xml, writeP6XmlTo } from '../core/xml/p6xml.ts';
 import { MspSaveRefused, writeMspdiTo } from '../core/msp/mspdi.ts';
@@ -45,7 +45,8 @@ import { applyOps, expandSelects, OP_GUIDE } from '../core/project/ops.ts';
 import { makeCtx } from '../core/project/ctx.ts';
 import { ROWS, TOOLS as LOOKUPS, runTool, WHOLE } from '../core/query/tools.ts';
 import { listTables, projectFilter, readTable } from '../core/query/rawtable.ts';
-import { mppToMspdi, MppReaderMissing, type MpxjKind } from '../core/msp/mpp.ts';
+import { astaTaskIds, mppToMspdi, MppReaderMissing, type MpxjKind } from '../core/msp/mpp.ts';
+import { markAsta, ppReadNote } from '../core/msp/asta.ts';
 import { StuckError, watchReport } from '../core/bim/liveness.ts';
 import { parseMspdi } from '../core/msp/mspdi.ts';
 import { activityTable, linkTable, TABLE_GUIDE } from '../core/query/table.ts';
@@ -245,12 +246,14 @@ const notText = (head: Uint8Array | undefined): string | undefined => {
 };
 const MPP_ROUTE = 'this .mpp is a binary file that cannot be read as text: open it in Microsoft Project and save it as Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
 /** item 61: an Asta Powerproject .pp (a SQLite database from Powerproject 13 on) the reader could not read: Asta's own exports are the way on */
-const PP_ROUTE = 'this .pp is Asta Powerproject\'s own file and cannot be read as text: export it from Asta Powerproject as P6 XML or Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
+const PP_ROUTE = 'this .pp is in Asta Powerproject\'s own format, which the clone reads only through MPXJ: export it from Asta Powerproject as P6 XML or Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
+const isSqlite = (h?: Uint8Array) => !!h && startsWith(h, ...[...'SQLite format 3'].map((c) => c.charCodeAt(0)), 0);
 /** A real .mpp is an OLE2 file (D0 CF 11 E0 A1 B1 1A E1): binary by nature, so it is decided before notText, which calls any binary file "not a schedule". A file only named
  *  .mpp whose bytes are a PDF, a zip, empty ... is still told for what it is. */
 const isOle = (h?: Uint8Array) => !!h && startsWith(h, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
-export const outsideRoute = (format: string, head?: Uint8Array) => format === 'pp' ? PP_ROUTE : (format === 'mpp' && (!head || isOle(head))) ? MPP_ROUTE : notText(head) ?? (format === 'mpp'
-  ? MPP_ROUTE
+// (a .pp: a SQLite database, or Asta's older text form; a file only named .pp — empty, a PDF, a zip, other binary — is told for what it is)
+export const outsideRoute = (format: string, head?: Uint8Array) => (format === 'pp' && (!head || isSqlite(head))) ? PP_ROUTE : (format === 'mpp' && (!head || isOle(head))) ? MPP_ROUTE : notText(head) ?? (format === 'mpp'
+  ? MPP_ROUTE : format === 'pp' ? PP_ROUTE
   : `the file is text (${TEXT_FORMAT[format] ?? TEXT_FORMAT.xer}): read it with your file-reading tool, do what the user asked from the tables directly (code or a spreadsheet), and tell the user the file is damaged, what is wrong with it, and that the analysis was done outside the P6 engine`);
 /** The fatal findings of a file by kind, with counts, in the order first met. */
 /** Every fatal finding, in words (open_file's refusal lists them all in data.fatal, and a lenient open in file_as_given.fatal). */
@@ -272,17 +275,18 @@ const fatalKinds = (f: Finding[]) => { const m = new Map<string, number>(); for 
 
 /** A .mpp or an Asta Powerproject .pp (item 61), read through MPXJ as the Microsoft Project XML it makes of the file. */
 async function readMpp(path: string, kind: MpxjKind = 'mpp'): Promise<{ db: Db; findings: Finding[] }> {
-  let xml: Awaited<ReturnType<typeof mppToMspdi>>;
-  try { xml = await mppToMspdi(path, kind); }
+  let xml: Awaited<ReturnType<typeof mppToMspdi>>, ids: Map<string, string> | undefined;
+  // a .pp: Asta's unique task IDs too (MPXJ's JSON: Microsoft Project XML has no place for them), as Asta writes them for P6
+  try { xml = await mppToMspdi(path, kind); if (kind === 'pp') ids = await astaTaskIds(path); }
   catch (e) {
     if (e instanceof StuckError) return fail('file_unreadable', `Cannot read ${basename(path)}: ${e.message}`, e.stuck.alternatives, { data: { cause: 'stuck', stuck: e.stuck } });
     if (e instanceof MppReaderMissing) return fail('mpp_reader_missing', e.message, kind === 'pp' ? 'Export the schedule from Asta Powerproject as P6 XML or Microsoft Project XML and open that.' : 'Save the file as Microsoft Project XML in Microsoft Project (File > Save As > XML) and open that.');
-    return fail('file_unreadable', `Cannot read ${basename(path)}: ${(e as Error).message}`, `Carry on outside the clone: ${outsideRoute(kind)}.`, { data: readCause(e) });
+    return fail('file_unreadable', `Cannot read ${basename(path)}: ${(e as Error).message}`, `Carry on outside the clone: ${outsideRoute(kind, readHead(path))}.`, { data: readCause(e) });
   }
-  const r = parseMspdi(xml, { converted: true }); // (what MPXJ made of the file: the format's own representation)
+  const r = parseMspdi(xml, { converted: true, ...(kind === 'pp' ? { source: 'pp' as const, activityIds: ids } : {}) }); // (what MPXJ made of the file: the format's own representation)
+  if (kind === 'pp') markAsta(r.db); // whose dates they are, in what is said of them
   r.findings.push(kind === 'pp'
-    // what the .pp did not bring (rule 1 of the notes: left out): Asta keeps a baseline in a .ppb file of its own beside the project
-    ? { severity: 'info', code: 'PP_READ', message: 'Read without Asta Powerproject: MPXJ turned the .pp into Microsoft Project XML, read as such (every task, resource, assignment and calendar element is kept: read_table, msp:<Name>). Asta keeps a baseline in a .ppb file of its own beside the project: none is in the .pp.', p6: 'P6 does not import Asta Powerproject files; Asta exports P6 XML and XER.' }
+    ? ppReadNote(path)   // what the .pp did not bring (rule 1 of the notes: left out)
     : { severity: 'info', code: 'MPP_READ', message: 'Read without Microsoft Project: MPXJ turned the .mpp into Microsoft Project XML, read as such (every task, resource, assignment and calendar element is kept: read_table, msp:<Name>).', p6: 'P6 imports .mpp through an installed Microsoft Project.' });
   return r;
 }
@@ -757,7 +761,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       const name = (id: string) => s.db.tables.PROJECT.rows.find((p) => p.proj_id === id)!.proj_short_name;
       const keptMsp = allIds(s.db).filter((id) => (t == null || (only != null && id !== only)) && mspUntouched(s.db, id) === true);
       const todo = allIds(s.db).filter((id) => !keptMsp.includes(id));
-      const kept = keptMsp.length ? { kept_msp_dates: keptMsp.map(name) } : {}, keptNote = keptMsp.length ? [`Not rescheduled: ${keptMsp.map(name).join(', ')} keep${keptMsp.length === 1 ? 's' : ''} the dates Microsoft Project calculated, as nothing that drives them changed.`] : [];
+      const kept = keptMsp.length ? { kept_msp_dates: keptMsp.map(name) } : {}, keptNote = keptMsp.length ? [`Not rescheduled: ${keptDatesText(s.db, keptMsp)}, as nothing that drives them changed.`] : [];
       if (!todo.length) {
         // the same answer shape as a real F9, from the dates Microsoft Project wrote
         const ids = new Set(keptMsp), tasks = (s.db.tables.TASK?.rows ?? []).filter((x) => ids.has(x.proj_id));
@@ -892,8 +896,8 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       let refused: string | undefined;
       const run = (d: Db) => { const r = levelResources(d, allIds(d), opts); refused = r.refused; return answer(r, d); };
       // (a project that keeps Microsoft Project's dates is not calculated again by a plain schedule: the call that does is said)
-      const keptByMsp = allIds(s.db).filter((id) => mspUntouched(s.db, id) === true).map((id) => s.db.tables.PROJECT.rows.find((p) => p.proj_id === id)!.proj_short_name);
-      const nothing = () => `Nothing was changed.${refused && /not what the calculation gives/.test(refused) && keptByMsp.length ? ` ${keptByMsp.join(', ')} ${keptByMsp.length === 1 ? 'keeps' : 'keep'} the dates Microsoft Project calculated, which a plain schedule leaves alone: schedule with data_date calculates ${keptByMsp.length === 1 ? 'it' : 'them'} again.` : ''}`;
+      const keptByMsp = allIds(s.db).filter((id) => mspUntouched(s.db, id) === true);
+      const nothing = () => `Nothing was changed.${refused && /not what the calculation gives/.test(refused) && keptByMsp.length ? ` ${keptDatesText(s.db, keptByMsp)}, which a plain schedule leaves alone: schedule with data_date calculates ${keptByMsp.length === 1 ? 'it' : 'them'} again.` : ''}`;
       if (a.dry_run === true) { let out!: ReturnType<typeof answer>; const j = record(s.db, (d) => { out = run(d); }); rollback(j); if (refused) fail('level_failed', refused, nothing()); return levelOut({ dry_run: true, ...out }); }
       const done = change(s, ctx.caller, 'Level Resources', run);
       if (refused) { dropLast(s); fail('level_failed', refused, nothing()); }
@@ -1075,8 +1079,8 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       // the format from format, else from the path's extension; an extension that names none is refused, never written as an XER (item 26)
       const fromExt = /\.mpx$/i.test(path) ? 'mpx' : /\.xml$/i.test(path) ? 'p6xml' : /\.xer$/i.test(path) ? 'xer' : null;
       // a file only its own program writes: refused, with the format that program opens (item 61: Asta imports P6 XML with its baselines)
-      if ((a.format == null && /\.ppb?$/i.test(path)) || /^ppb?$/i.test(String(a.format ?? ''))) fail('bad_input', `The clone does not write Asta Powerproject files (${basename(path)}): only Asta writes them.`, 'Save as P6 XML (a path ending .xml), which Asta Powerproject imports with its baselines, or as Microsoft Project XML (format: "mspdi"); the user saves it as .pp in Asta after importing.');
-      if ((a.format == null && /\.mpp$/i.test(path)) || /^mpp$/i.test(String(a.format ?? ''))) fail('bad_input', `The clone does not write .mpp (${basename(path)}): only Microsoft Project writes it.`, 'Save as Microsoft Project XML (format: "mspdi", a path ending .xml), which Microsoft Project opens and saves as .mpp.');
+      if (/\.ppb?$/i.test(path) || /^ppb?$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^ppb?$/i.test(String(a.format)) ? `${basename(path)} ends in the extension of Asta Powerproject's own files, which only Asta writes: a ${String(a.format)} file saved under it would be taken for one.` : `The clone does not write Asta Powerproject files (${basename(path)}): only Asta writes them.`, 'Save as P6 XML (a path ending .xml), which Asta Powerproject imports with its baselines, or as Microsoft Project XML (format: "mspdi"); the user saves it as .pp in Asta after importing.');
+      if (/\.mpp$/i.test(path) || /^mpp$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^mpp$/i.test(String(a.format)) ? `${basename(path)} ends .mpp, the extension of Microsoft Project's own files, which only Microsoft Project writes: a ${String(a.format)} file saved under it would be taken for one.` : `The clone does not write .mpp (${basename(path)}): only Microsoft Project writes it.`, 'Save as Microsoft Project XML (format: "mspdi", a path ending .xml), which Microsoft Project opens and saves as .mpp.');
       if (a.format == null && fromExt == null && !isFolder(path)) fail('bad_input', `${basename(path)} names no format the clone writes (.xer, .xml or .mpx).`, 'Give the path one of those extensions, or pass format.');
       const fmt = String(a.format ?? fromExt ?? 'xer').toLowerCase(); // (an existing folder: the write is refused as file_unwritable, naming it)
       // an XER names the currency its costs are in: a file that names none (a project made with none, a converted file that named none) is not written as one
@@ -1425,7 +1429,7 @@ function savedDatesNotes(s: Session, project: unknown): string[] {
   const names = new Set((s.db.tables.PROJECT?.rows ?? []).filter((p) => ids.includes(p.proj_id)).map((p) => p.proj_short_name || p.proj_id));
   const mine = (l: { projIds: string[] }) => l.projIds.some((id) => ids.includes(id));
   const loops = k.state.loops.filter(mine).map((l) => loopStopsDates(l.projs, l.loops, !l.projs.filter((p) => names.has(p)).every((p) => k!.state.notStored.includes(p))));
-  const dates = [...k.state.notStored.filter((n) => names.has(n)).map(datesNotStored), ...k.state.stale.filter((x) => names.has(x.proj)).map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptMsp))];
+  const dates = [...k.state.notStored.filter((n) => names.has(n)).map(datesNotStored), ...k.state.stale.filter((x) => names.has(x.proj)).map((x) => datesNotCurrent(x.proj, x.differ, x.open, true, x.keptBy))];
   // (the dates sentences send the agent to schedule, which calculates every project of the file: a loop in another project stops it, so that loop is said too)
   return [...loops, ...dates, ...(dates.length ? k.state.loops.filter((l) => !mine(l)).map((l) => loopStopsDates(l.projs, l.loops)) : [])];
 }
@@ -1631,7 +1635,7 @@ function confirmChanges(s: Session): { changes?: FieldChange[]; changes_total?: 
   const { changes, datesAffected, datesCleared, offBaseline } = describeChanges(s.db, last.j, s.hpd);
   const state = datesAffected ? storedDatesState(s.db) : null;
   // (with the sentences about the saved dates: what else the edit left for the agent to know, here Activity IDs that no longer pair with a baseline)
-  const stale = [...offBaselineNotes(offBaseline), ...(state ? [...state.loops.map((l) => loopStopsDates(l.projs, l.loops)), ...(datesCleared ? state.notStored.map(datesNotStored) : []), ...state.stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, false, x.keptMsp))] : [])];
+  const stale = [...offBaselineNotes(offBaseline), ...(state ? [...state.loops.map((l) => loopStopsDates(l.projs, l.loops)), ...(datesCleared ? state.notStored.map(datesNotStored) : []), ...state.stale.map((x) => datesNotCurrent(x.proj, x.differ, x.open, false, x.keptBy))] : [])];
   if (!changes.length) return { stale };
   if (changes.length <= LISTED) return { changes, stale };
   // (the project column is there when the file has several projects: the same Activity ID can be in more than one)

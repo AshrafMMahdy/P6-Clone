@@ -357,7 +357,7 @@ test('M4: custom field values on summary tasks are not read, stay in the file, a
   assert.equal(f.length, 1);
   assert.equal(f[0].severity, 'info');
   assert.match(f[0].message, /Room \(Text1, 1 value\) on 1 summary task\(s\)/);
-  assert.match(f[0].message, /stay in the Microsoft Project file.*not in the P6 data.*XER or P6 XML made from it does not have them/);
+  assert.match(f[0].message, /are kept when the project is saved as Microsoft Project XML.*not in the P6 data.*XER or P6 XML made from it does not have them/);
   assert.ok(writeMspdi(db).includes('<Value>WING A</Value>'), 'an in-place save keeps it');
   assert.ok(!parseMspdi(readFileSync(FILE, 'utf8')).findings.some((x) => x.code === 'MSP_CUSTOM_FIELD_SUMMARY'), 'no values on summary tasks: no finding');
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from '../components/Layout.tsx';
 import { closeDialog, getDb, mutate, openDialog, setUi, toast, useStore } from '../store.ts';
-import { bridgeMessage, detectFormat, exportFile, FORMAT_INFO, isMspFormat, MSP_FORMATS, parseFile, parseFileAsync, type Format, type ParsedFile } from '../io.ts';
+import { bridgeMessage, detectFormat, exportFile, FORMAT_INFO, isMspFormat, MSP_FORMATS, parseFile, parseFileAsync, readAsMsp, type Format, type ParsedFile } from '../io.ts';
 import { importIntoDb, REMOVABLE, type ImportPlan, type ProjectAction, type DictAction, type DataAction } from '../../core/xer/import.ts';
 import { EXPORT_VERSIONS, verification } from '../../core/xer/schema.ts';
 import { worst } from '../../core/findings.ts';
@@ -177,7 +177,7 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
           <div className="muted" style={{ marginTop: 4 }}>{format === 'pp' ? 'You can export the file from Asta Powerproject as Primavera XML or Microsoft Project XML and import that instead.' : 'You can save the file from Microsoft Project as XML or MPX and import that instead.'}</div>
         </div>}
         {file && <div style={{ marginTop: 12 }}>
-          <div>Format: <b>{isMspFormat(file.parsed.format) ? FORMAT_INFO[file.parsed.format].label : file.parsed.format.toUpperCase()}</b>{file.parsed.db.header && <> · ERMHDR version <b>{file.parsed.db.header.version}</b> · exported {file.parsed.db.header.exportDate} by {file.parsed.db.header.raw[5] ?? file.parsed.db.header.raw[4]}</>}</div>
+          <div>Format: <b>{readAsMsp(file.parsed.format) ? FORMAT_INFO[file.parsed.format].label : file.parsed.format.toUpperCase()}</b>{file.parsed.db.header && <> · ERMHDR version <b>{file.parsed.db.header.version}</b> · exported {file.parsed.db.header.exportDate} by {file.parsed.db.header.raw[5] ?? file.parsed.db.header.raw[4]}</>}</div>
           {(file.fmt === 'xer' || file.fmt === 'mpx') && <div>Text encoding: <select value={encoding} onChange={(e) => { const v = e.target.value as TextEncodingName | 'auto'; setEncoding(v); void load(file.name, file.name, file.bytes!, file.fmt!, v); }}>
             <option value="auto">Recognise automatically{file.parsed.db.header?.encoding ? ` (${encodingLabel(file.parsed.db.header.encoding)})` : ''}</option>{ENCODINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <span className="muted" style={{ marginLeft: 6 }}>Change it if names look garbled (P6 writes XER in the exporting computer's Windows code page).</span></div>}

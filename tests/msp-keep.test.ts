@@ -96,7 +96,7 @@ test('MSPDI through MCP: F9 keeps Microsoft Project\'s dates until something tha
   const sc = await call('schedule', { handle: h });
   assert.equal(sc.kept_msp_dates, undefined);
   const ch = sc.msp_dates_changed['Clinic Fitout'];
-  assert.ok(ch.activities >= 1 && ch.changes.every((c: { source_uid: string; field: string; ms_project: string; now: string }) => c.source_uid && c.field && c.ms_project !== c.now), JSON.stringify(ch));
+  assert.ok(ch.activities >= 1 && ch.changes.every((c: { source_uid: string; field: string; in_file: string; now: string }) => c.source_uid && c.field && c.in_file !== c.now), JSON.stringify(ch));
 });
 
 /** The file edited with `ops` (and `mutate`), saved: what changed (diff lines), the output, the save's report. */

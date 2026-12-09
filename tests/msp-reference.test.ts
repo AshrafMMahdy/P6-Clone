@@ -207,6 +207,6 @@ test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber,
 });
 
 test('the server reads an .mpp as a conversion (parseMspdi\'s converted flag), so no .mpp is ever read as one of the old writer\'s files', () => {
-  assert.match(readFileSync(join(ROOT, 'mcp', 'server.ts'), 'utf8'), /parseMspdi\(xml, \{ converted: true \}\)/);
+  assert.match(readFileSync(join(ROOT, 'mcp', 'server.ts'), 'utf8'), /parseMspdi\(xml, \{ converted: true\b/);
   assert.match(readFileSync(join(ROOT, 'renderer', 'io.ts'), 'utf8'), /parseFile\(name, xml, 'mspdi', undefined, true\)/);
 });

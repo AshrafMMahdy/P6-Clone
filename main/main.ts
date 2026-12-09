@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { buildMenu } from './menu.ts';
 import { mppToXml, xmlToMpp } from './msproject.ts';
-import { mppToMspdi } from '../core/msp/mpp.ts';
+import { astaTaskIds, mppToMspdi } from '../core/msp/mpp.ts';
 import { nodeInfer, ReasonerUnavailable } from '../core/analysis/hrmRuntime.ts';
 import { registerBim, BIM_SCHEME } from './bim.ts';
 import { registerSandboxScheme } from './sandbox/pyodideService.ts';
@@ -243,7 +243,8 @@ ipcMain.handle('asta:ppToXml', (_e, bytes: Uint8Array) => withTempDir(async (dir
   const pp = join(dir, 'import.pp');
   writeFileSync(pp, bytes);
   if (app.isPackaged && !process.env.P6CLONE_MPXJ) process.env.P6CLONE_MPXJ = join(process.resourcesPath, 'whiq-agent', 'engines', 'p6clone', 'mpxj');
-  return new TextEncoder().encode((await mppToMspdi(pp, 'pp')).slice());
+  const xml = new TextEncoder().encode((await mppToMspdi(pp, 'pp')).slice());
+  return { xml, ids: [...(await astaTaskIds(pp))] };
 }));
 
 ipcMain.handle('msp:xmlToMpp', async (_e, defaultName: string, xmlBytes: Uint8Array) => {

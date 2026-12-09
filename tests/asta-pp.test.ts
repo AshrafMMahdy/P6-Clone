@@ -6,9 +6,9 @@
 // 2026, anonymised (anonymise-pp.py); what the read must give is recomputed from its own rows (node:sqlite), not by the clone's code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setRoots } from '../mcp/runtime.ts';
 import { detectFormat, exportFile, parseFile, readRaw } from '../renderer/io.ts';
@@ -63,7 +63,7 @@ test('open_file reads a .pp without Asta: the report date as the data date, prog
   const H = { handle: o.d.handle, owner_key: o.d.owner_key };
   const notes = JSON.stringify(o.d.diagnostics);
   assert.match(notes, /PP_READ/);
-  assert.match(notes, /\.ppb file of its own beside the project: none is in the \.pp/);
+  assert.match(notes, /Not read: Asta's own % complete .*the project's title .*baselines \(Asta keeps each in a \.ppb file of its own beside the project\)/);
 
   const rows = async (table: string, columns: string[]) => {
     const r = (await call('read_table', { handle: H.handle, table, columns })).d;
@@ -71,17 +71,28 @@ test('open_file reads a .pp without Asta: the report date as the data date, prog
   };
   const [proj] = await rows('PROJECT', ['proj_short_name', 'last_recalc_date']);
   assert.deepEqual(proj, { proj_short_name: 'ASTA-TEST', last_recalc_date: '2026-03-16 00:00' }, 'Asta\'s report date is the data date');
-  const T = await rows('TASK', ['task_name', 'task_type', 'status_code', 'act_start_date', 'act_end_date', 'remain_drtn_hr_cnt', 'phys_complete_pct']);
+  // the project is named by its Project ID (MPXJ does not read Asta's title, and its guess is not taken)
+  assert.equal((await rows('PROJWBS', ['wbs_name', 'proj_node_flag'])).find((w: Record<string, string>) => w.proj_node_flag === 'Y').wbs_name, 'ASTA-TEST');
+  const T = await rows('TASK', ['task_code', 'task_name', 'task_type', 'status_code', 'act_start_date', 'act_end_date', 'remain_drtn_hr_cnt', 'phys_complete_pct']);
   const by = (n: string) => T.find((x: Record<string, string>) => x.task_name === n);
   assert.equal(T.length, 4);
+  // Asta's unique task IDs are the Activity IDs (as Asta's own export to Primavera writes them); the milestone has none, so it gets one, as from Asta
+  assert.deepEqual(['Site set-up', 'Foundations', 'Frame'].map((n) => by(n).task_code), ['201', '202', '203']);
+  assert.match(by('Frame complete').task_code, /^A\d+$/);
   assert.deepEqual([by('Site set-up').status_code, by('Site set-up').act_start_date, by('Site set-up').act_end_date], ['TK_Complete', '2026-03-02 08:00', '2026-03-06 17:00']);
   assert.deepEqual([by('Foundations').status_code, by('Foundations').act_start_date, Number(by('Foundations').remain_drtn_hr_cnt)], ['TK_Active', '2026-03-09 08:00', 40]);
   assert.equal(by('Frame').status_code, 'TK_NotStart');
   assert.match(by('Frame complete').task_type, /Mile/);
   assert.equal((await rows('TASKPRED', ['pred_type'])).filter((x: Record<string, string>) => x.pred_type === 'PR_FS').length, 3);
 
-  // F9 at the data date: the foundations' 40 hours left run 16-20 March, the frame its 20 days from 23 March, over Good Friday, to Monday 20 April
-  assert.equal((await call('schedule', H)).err, false);
+  // a plain F9 keeps the dates Asta calculated, and says whose they are
+  const kept = await call('schedule', H);
+  assert.equal(kept.err, false);
+  assert.match(JSON.stringify(kept.d.notes), /ASTA-TEST keeps the dates Asta Powerproject calculated/);
+  // F9 at the data date calculates: the foundations' 40 hours left run 16-20 March, the frame its 20 days from 23 March, over Good Friday, to Monday 20 April
+  const f9 = await call('schedule', { ...H, data_date: '2026-03-16' });
+  assert.equal(f9.err, false, JSON.stringify(f9.d).slice(0, 300));
+  assert.ok(!f9.d.kept_msp_dates, 'the dates were calculated, not kept');
   const S = await rows('TASK', ['task_name', 'early_start_date', 'early_end_date']);
   const at = (n: string) => S.find((x: Record<string, string>) => x.task_name === n);
   assert.deepEqual([at('Foundations').early_start_date, at('Foundations').early_end_date], ['2026-03-16 08:00', '2026-03-20 17:00']);
@@ -93,10 +104,54 @@ test('open_file reads a .pp without Asta: the report date as the data date, prog
   assert.equal(pp.err, true);
   assert.match(JSON.stringify(pp.d), /does not write Asta Powerproject files/);
   assert.match(JSON.stringify(pp.d), /Save as P6 XML \(a path ending \.xml\), which Asta Powerproject imports/);
+  // nor another format under a .pp name: it would be taken for an Asta file
+  const named = await call('save', { ...H, path: join(root, 'back2.pp'), format: 'p6xml' });
+  assert.equal(named.err, true);
+  assert.match(JSON.stringify(named.d), /ends in the extension of Asta Powerproject's own files.*would be taken for one/);
   assert.equal((await call('save', { ...H, path: join(root, 'back.xml') })).err, false);
   assert.match(readFileSync(join(root, 'back.xml'), 'utf8'), /<DataDate>2026-03-16T00:00:00<\/DataDate>/);
-  assert.equal((await call('save', { ...H, path: join(root, 'back-msp.xml'), format: 'mspdi' })).err, false);
+  const msp = await call('save', { ...H, path: join(root, 'back-msp.xml'), format: 'mspdi' });
+  assert.equal(msp.err, false);
   assert.match(readFileSync(join(root, 'back-msp.xml'), 'utf8'), /<StatusDate>2026-03-16T00:00:00<\/StatusDate>/);
+  assert.doesNotMatch(JSON.stringify(msp.d), /moved task/, 'nothing moved: no task is reported as moved');
+});
+
+test('the desktop import reads a .pp as open_file does: Asta\'s IDs, the note of what is not read, Asta named as the dates\' source', { timeout: 300_000 }, async (t) => {
+  if (noReader(t)) return;
+  const { mppToMspdi, astaTaskIds } = await import('../core/msp/mpp.ts');
+  const { parseFileAsync } = await import('../renderer/io.ts');
+  // the main process's asta:ppToXml (main/main.ts), run here
+  const ppToXml = async () => ({ xml: new TextEncoder().encode((await mppToMspdi(FIXTURE, 'pp')).slice()), ids: [...(await astaTaskIds(FIXTURE))] as [string, string][] });
+  const p = await parseFileAsync('Programme.pp', readFileSync(FIXTURE), 'pp', { mppToXml: async () => new Uint8Array(), ppToXml });
+  assert.equal(p.format, 'pp');
+  assert.ok(p.findings.some((f) => f.code === 'PP_READ'));
+  assert.deepEqual(p.db.tables.TASK.rows.filter((r) => r.task_type !== 'TT_Mile' && r.task_type !== 'TT_FinMile').map((r) => r.task_code).sort(), ['201', '202', '203']);
+  assert.ok(p.db.tables.PROJECT.rows.every((r) => r._source_app === 'Asta Powerproject'));
+});
+
+test('a file only named .pp is told for what it is; a missing SQLite driver is the installation\'s fault, not the file\'s', { timeout: 120_000 }, async (t) => {
+  if (noReader(t)) return;
+  const pdf = join(root, 'Report.pp');
+  writeFileSync(pdf, '%PDF-1.7\n%binary\n');
+  const r = await call('open_file', { path: pdf });
+  assert.equal(r.err, true);
+  assert.match(JSON.stringify(r.d), /the file is a PDF/);
+  assert.doesNotMatch(JSON.stringify(r.d), /Asta Powerproject's own format/);
+  // MPXJ without the sqlite-jdbc jar beside it
+  const lib = join(mkdtempSync(join(tmpdir(), 'p6-mpxj-')), 'lib');
+  mkdirSync(lib);
+  const home = mpxjHome()!, from = existsSync(join(home, 'lib')) ? join(home, 'lib') : home;
+  for (const f of readdirSync(from)) if (f.endsWith('.jar') && !f.startsWith('sqlite-jdbc')) copyFileSync(join(from, f), join(lib, f));
+  const was = process.env.P6CLONE_MPXJ;
+  process.env.P6CLONE_MPXJ = dirname(lib);
+  try {
+    const file = join(root, 'NoDriver.pp');
+    copyFileSync(FIXTURE, file);
+    const o = await call('open_file', { path: file });
+    assert.equal(o.err, true);
+    assert.equal(o.d.error.code, 'mpp_reader_missing', JSON.stringify(o.d).slice(0, 300));
+    assert.match(o.d.error.reason, /SQLite driver MPXJ reads it through \(sqlite-jdbc/);
+  } finally { if (was == null) delete process.env.P6CLONE_MPXJ; else process.env.P6CLONE_MPXJ = was; }
 });
 
 test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows say: every live task and milestone, none of the deleted items Asta keeps in the file, the completed ones, the links between them (a link to a summary is dropped and said), the report date; F9 keeps Asta\'s dates', { timeout: 300_000 }, async (t) => {
@@ -141,8 +196,10 @@ test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows sa
   };
   const [proj] = await rows('PROJECT', ['last_recalc_date']);
   assert.equal(proj.last_recalc_date, String(REPORT_DATE).slice(0, 16), 'Asta\'s report date is the data date');
-  const T = await rows('TASK', ['task_id', 'task_type', 'status_code']);
+  const T = await rows('TASK', ['task_id', 'task_code', 'task_type', 'status_code']);
   assert.deepEqual(new Set(T.map((x) => x.task_id)), new Set([...leaf].map(String)), 'every live task and milestone, no deleted item');
+  const uniqueId = new Map([...tasks, ...miles].map((r) => [String(r.ID), r.UNIQUE_TASK_ID]));
+  assert.ok(T.every((x) => x.task_code === uniqueId.get(x.task_id)), 'each activity\'s ID is Asta\'s unique task ID');
   assert.equal(T.filter((x) => /Mile/.test(x.task_type)).length, miles.length);
   assert.deepEqual(new Set(T.filter((x) => x.status_code === 'TK_Complete').map((x) => x.task_id)), done);
   assert.equal((await rows('TASKPRED', ['task_id'])).length, leafLinks);
@@ -152,6 +209,10 @@ test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows sa
   const f9 = (await call('schedule', H)).d;
   assert.equal(f9.data_date, String(REPORT_DATE).slice(0, 16));
   assert.equal(f9.finish, String(PROJECT_END).slice(0, 16), 'F9 keeps the finish Asta calculated');
+  assert.match(JSON.stringify(f9.notes), /keeps the dates Asta Powerproject calculated/);
+  const mspBack = await call('save', { ...H, path: join(root, 'real-back-msp.xml'), format: 'mspdi' });
+  assert.equal(mspBack.err, false);
+  assert.doesNotMatch(JSON.stringify(mspBack.d), /moved task/, 'nothing moved: no task is reported as moved');
   assert.equal((await call('save', { ...H, path: join(root, 'real-back.xml') })).err, false);
   assert.match(readFileSync(join(root, 'real-back.xml'), 'utf8'), new RegExp(`<DataDate>${String(REPORT_DATE).slice(0, 10)}T00:00:00</DataDate>`));
 });
