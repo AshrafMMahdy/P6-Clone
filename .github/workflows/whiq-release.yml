@@ -142,6 +142,7 @@ jobs:
             scripts/release-smoke.mjs
             tests/fixtures/4d/construction-scheduling-task.ifc
             Sample MPPs/Schedule 1 Gemma 1B Instruct.mpp
+            tests/fixtures/asta/synthetic.pp
       - uses: actions/setup-node@v4
         with: { node-version: "${{ matrix.node }}" }
       - uses: actions/download-artifact@v4
