@@ -280,3 +280,19 @@ test('L-9: an LOB plan counts in projects_mb; lob_takt\u2019s check says nothing
   assert.equal(k.err, false, JSON.stringify(k.d).slice(0, 200));
   assert.equal('unsaved_changes' in k.d, false);
 });
+
+test('pacing settles at the minute: a trade of 21.33-hour activities is paced and not reported unpaced (item 64)', async () => {
+  // (item 64's before / after test: ELEC's 80 units × 0.8 h / crew 3 left a fraction of a minute that "moved" it on every pass, so
+  // the answer said "continuity fights the logic, so they were left as soon as possible" of a trade that was paced)
+  const np = (await call('new_project', { currency: 'EUR', id: 'FIT', start: '2027-01-04' })).d;
+  const r = await call('lob_create', { handle: np.handle, owner_key: np.owner_key, id: 'TFO', name: 'Tower fit-out', start: '2027-01-04',
+    locations: { levels: ['Tower', 'Floor'], grid: [1, 6] },
+    tasks: [{ code: 'PART', name: 'Partitions', trade: 'Partitions', quantity: 80, consumption: 1.2, crew_size: 4 },
+      { code: 'ELEC', name: 'Electrical rough-in', trade: 'Electrical', quantity: 80, consumption: 0.8, crew_size: 3 },
+      { code: 'FIN', name: 'Finishes', trade: 'Finishes', quantity: 80, consumption: 1.5, crew_size: 5 }],
+    links: [{ pred: 'PART', succ: 'ELEC' }, { pred: 'ELEC', succ: 'FIN' }] });
+  assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 300));
+  assert.equal(r.d.schedule.unpaced, undefined, JSON.stringify(r.d.schedule));
+  assert.ok(!((r.d.notes ?? []) as string[]).some((n) => /continuity fights the logic/.test(n)), JSON.stringify(r.d.notes));
+  assert.equal(r.d.schedule.finish, '2027-02-08 10:40');
+});

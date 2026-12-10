@@ -50,8 +50,12 @@ export function scheduleLob(db: Db, projIds: string[], models: Map<string, LobMo
             const nextStart = parseP6Date(b.act_start_date || b.early_start_date), start = parseP6Date(a.early_start_date);
             if (nextStart == null || start == null) continue;
             const want = c.subWork(nextStart, Number(a.remain_drtn_hr_cnt || a.target_drtn_hr_cnt || 0) * 60);
-            if (c.workBetween(start, want) <= 0) continue; // already continuous (or later than it needs to be)
             const date = formatP6Date(c.nextWorkStart(want));
+            // already continuous (or later than it needs to be), at the dates' own resolution: P6 keeps dates to the minute, and a
+            // duration such as 21.33 h left a fraction of a minute that "moved" the activity on every pass, so a paced trade was
+            // reported unpaced ("continuity fights the logic") after the last pass (item 64, found by its before / after test)
+            const at = parseP6Date(date);
+            if (at == null || at <= start) continue;
             ops.push({ op: 'update_activity', id: a.task_code, project: proj.proj_short_name, constraint: { type: 'start_on_or_after', date } });
             // the activity moves now, so the one before it is measured against its new start in this same pass
             a.early_start_date = date;
