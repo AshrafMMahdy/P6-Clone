@@ -2,7 +2,7 @@ import { KEYS, refTarget, type Db, type Row } from '../db.ts';
 import { parseP6Date } from '../dates.ts';
 import { sortFindings, type Finding, type Severity } from '../findings.ts';
 import { parseClndrData, hoursPerWeek } from '../calendar/clndr-data.ts';
-import { ENUMS, fieldType, fieldsFor, knownFields, knownTables, repairedCode } from './schema.ts';
+import { ENUMS, fieldType, fieldsFor, knownFields, knownTables, repairedCode, variantsFor } from './schema.ts';
 import { CODE_WORDS } from '../p6words.ts';
 import { unidentified } from './repair-valid.ts';
 import { actualAfterDataDate, defaultCalendarWeek, hoursAsDays, loopNote, namesText, noDataDateUsed, plural } from '../notes.ts';
@@ -179,7 +179,10 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
         c.add({ severity: 'warning', code: 'FIELD_UNKNOWN', table: t.name, field: f, message: `${t.name}.${f} is not a P6 field: its values are lost on import${s ? ` (did you mean ${s}?)` : ''}.`, p6: '' });
       }
     }
-    const expected = fieldsFor(ref, t.name) ?? [];
+    // (item 64, found by its before / after test: a layout a real P6 export of this version has is P6's own, not one that lacks a field —
+    // the clone writes such a layout, e.g. ACTVCODE of 7.0 without color, and then flagged its own file on reopening it)
+    const own = t.fields.filter((f) => !f.startsWith('_')).join();
+    const expected = variantsFor(ref, t.name).some((v) => v.join() === own) ? [] : fieldsFor(ref, t.name) ?? [];
     const missing = expected.filter((f) => !t.fields.includes(f));
     if (missing.length) c.add({ severity: 'info', code: 'MISSING_FIELD', table: t.name, message: `${t.name} lacks ${missing.length} of ${expected.length} P6 ${ref} fields: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}.`, p6: 'P6 fills missing columns with defaults.' });
 
