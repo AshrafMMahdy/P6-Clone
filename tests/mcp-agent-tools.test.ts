@@ -23,18 +23,20 @@ const core = (d: any) => { const { exported: _e, notes: _n, unsaved_changes: _u,
 const open = async () => (await agent('open_file', { path: SAMPLE })).d.handle as string;
 
 const AGENT_TOOLS = ['open_file', 'new_project', 'server_status', 'job_status', 'cancel_job', 'edit', 'activity_table', 'read_table', 'schedule', 'import_file',
-  'level_resources', 'monte_carlo', 'check_schedule', 'float_paths', 'open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d',
-  'set_element_status', 'render_4d', 'lob_edit', 'lob_view', 'project_summary', 'get_activity', 'undo', 'redo', 'save', 'compare', 'evaluate', 'close', 'usage', 'report',
+  'level_resources', 'monte_carlo', 'check_schedule', 'float_paths', 'open_model', 'list_elements', 'quantities', 'simulate_4d',
+  'render_4d', 'lob_view', 'project_summary', 'get_activity', 'undo', 'redo', 'save', 'compare', 'evaluate', 'close', 'usage', 'report',
   'optimize_schedule'];   // (the HRM reasoner, the agent's again: owner 2026-11-30, item 29.6)
 
-test('the agent is given 34 tools, one a job; the removed and merged names are gone from its list and its calls', async () => {
+test('the agent is given 31 tools, one a job; the removed and merged names are gone from its list and its calls', async () => {
   const names = toolsList().map((t) => t.name);
   assert.deepEqual([...names].sort(), [...AGENT_TOOLS].sort());
   for (const gone of ['dcma_14', 'decm', 'lint', 'validate', 'review', 'schedule_health', 'compute_schedule', 'list_open', 'find_activities', 'critical_path', 'trace_logic',
     'list_tables', 'list_projects', 'list_wbs', 'list_dictionaries', 'progress_curves', 'earned_value', 'resource_histogram', 'resource_summary', 'evaluate_batch',
     'change_tracking', 'baseline_variance', 'update_progress', 'import_excel', 'lob_import', 'import_4d', 'transfer_progress', 'export_excel', 'export_pdf', 'lob_export',
     'export_4d', 'list_reports', 'run_report', 'create_report', 'relink_model', 'element_info', 'link_by_rules', 'link_status', 'compare_4d', 'set_4d_keys', 'lob_create',
-    'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'synchro_cloud']) {
+    'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'synchro_cloud',
+    // (item 64 C: edit's operations now, sent alone)
+    'lob_edit', 'link_elements', 'set_element_status']) {
     const r = await agent(gone, {});
     assert.equal(r.d.error?.code, 'unknown_tool', gone);
   }
@@ -49,7 +51,7 @@ test('the result-files paragraph is said once, in the instructions; no agent-vis
   const list = toolsList();
   assert.match(instructions(), /Result files: an analysis writes its whole result to files every time/);
   for (const t of list) assert.ok(!t.description.includes('The whole result is written to files every time'), t.name);
-  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|relink_model|element_info|link_by_rules|link_status|compare_4d|lob_create|lob_takt|lob_forecast|windows_analysis|crash_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
+  const old = /(?<![\w./{-])(dcma_14|evaluate_batch|find_activities|critical_path|trace_logic|list_tables|list_projects|list_wbs|list_dictionaries|progress_curves|resource_histogram|resource_summary|change_tracking|baseline_variance|import_excel|lob_import|import_4d|transfer_progress|export_excel|export_pdf|lob_export|export_4d|list_reports|run_report|relink_model|element_info|link_status|compare_4d|lob_takt|lob_forecast|windows_analysis|crash_schedule|schedule_health|compute_schedule|schedule_index|planning_horizon|synchro_cloud|list_open)(?![\w-]|\.\w)/;
   for (const t of list) { const m = old.exec(t.description); assert.equal(m, null, `${t.name}: ${m && t.description.slice(Math.max(0, m.index - 80), m.index + 40)}`); }
   // no internal tags (a ledger item, an owner's date) in what the agent reads
   for (const t of list) assert.equal(/item \d+\.\d|owner,? 20\d\d/.test(t.description), false, t.name);
@@ -64,8 +66,8 @@ test('check_schedule runs each standard as its implementation answers it; lint h
     assert.deepEqual(core(a.d), core(e.d), standard);
   }
   const l = await agent('check_schedule', { handle: h, standard: 'lint', profile: 'platform' });
-  assert.equal(l.d.profile ?? 'p6', 'p6', 'the platform profile is not the agent\'s');
-  assert.ok(l.d.notes.some((n: string) => /profile was not used/.test(n) || /profile/.test(n)), JSON.stringify(l.d.notes));
+  assert.equal(l.d.error?.code, 'bad_input', 'the platform profile is not the agent\'s: refused in words, nothing run');
+  assert.match(l.d.error.reason, /^check_schedule \{standard: lint\} does not take profile \(check_schedule \{standard: dcma14\} takes it\); it takes /);
   const bad = await agent('check_schedule', { handle: h, standard: 'nope' });
   assert.equal(bad.d.error.code, 'bad_input');
   assert.match(bad.d.error.reason ?? bad.d.error.message, /check_schedule.*standard.*p6, dcma14, decm, lint, import/);
@@ -109,7 +111,8 @@ test('read_table without table lists the tables; project_summary and get_activit
   const schema = toolsList().find((t) => t.name === 'get_activity')!.inputSchema as { properties: Record<string, { properties?: Record<string, unknown> }> };
   assert.ok(schema.properties.trace.properties?.predecessors && !schema.properties.trace.properties?.handle);
   const odd = await agent('project_summary', { handle: h, wbs: { deep: 3 } });
-  assert.ok(odd.d.notes.some((n: string) => /^wbs\.deep was not used: project_summary \{wbs\} takes .*depth/.test(n)), JSON.stringify(odd.d.notes));
+  assert.equal(odd.err, true);
+  assert.match(odd.d.error.reason, /^project_summary \{wbs\} does not take wbs\.deep; it takes .*depth.* Nothing was run\.$/);
   // a section refused refuses the call, its argument named (never an error inside an answer that is not one)
   const bad = await agent('project_summary', { handle: h, dictionaries: { only: ['calendars'] } });
   assert.equal(bad.err, true, JSON.stringify(bad.d).slice(0, 300));
@@ -164,11 +167,17 @@ test('edit and lob_edit run an operation that is its own implementation alone, a
   assert.ok((await agent('report', { handle: h })).d.reports.some((e: { name: string }) => e.name === 'Mine'));
   // an argument of another part is said, with the part that takes it (report without action lists, as its default)
   const listed = await agent('report', { handle: h, report: 'Mine' });
-  assert.ok(listed.d.notes.some((n: string) => n.startsWith('report was not used: report {action: list} does not take it (report {action: run} does). report {action: list} takes: ')), JSON.stringify(listed.d.notes));
+  assert.ok(listed.d.error?.reason.startsWith('report {action: list} does not take report (report {action: run} takes it); it takes '), JSON.stringify(listed.d));
   assert.equal(toolsList().find((t) => t.name === 'report')!.annotations.readOnlyHint, true);
   assert.equal((await agent('report', { handle: h, action: 'create', name: 'X' })).d.error.code, 'bad_input');
   const unknownArg = await agent('usage', { handle: h, colour: 'red' });
-  assert.ok(unknownArg.d.notes.some((n: string) => /colour/.test(n)), 'an argument the tool does not have is said');
+  assert.match(unknownArg.d.error.reason, /does not take colour; it takes /, 'an argument the tool does not have is refused in words');
+  // (item 64 C) the LOB plan's changes, the 4D links and the site status are edit's operations: alone, never mixed; a field the operation's
+  // implementation does not take is refused, named
+  const lobMixed = await agent('edit', { handle: h, operations: [{ op: 'lob_edit', operations: [{ op: 'set_takt', takt_days: 5 }] }, { op: 'add_calendar', name: 'Y' }] });
+  assert.match(lobMixed.d.error.reason, /lob_edit is an operation of its own: send it alone/);
+  const lobOdd = await agent('edit', { handle: h, operations: [{ op: 'link_elements', links: [], colour: 'red' }] });
+  assert.match(lobOdd.d.error.reason, /^edit \{op: link_elements\} does not take colour; it takes /, JSON.stringify(lobOdd.d));
 });
 
 test('each argument a description names is one the tool takes (compare tracking: periods; read_table: table optional; usage: each default)', () => {
@@ -203,7 +212,7 @@ test('the blind review of item 29.4: switches and values checked, save by format
   assert.match(JSON.stringify((t('save').inputSchema as { properties: Record<string, unknown> }).properties.format), /"enum":\["xer","p6xml","mspdi","mpx","xlsx","pdf","tactplan","4d"\]/);
   // the note names the part that ran and the part that takes the argument
   const u = await agent('usage', { handle: h, cost: true });
-  assert.ok(u.d.notes.some((n: string) => n.startsWith('cost was not used: usage (of activities, per period: ') && n.includes(' does not take it (usage (of resources, per period: ') && / takes: .*\bperiod\b/.test(n)), JSON.stringify(u.d.notes));
+  assert.match(u.d.error.reason, /^usage \(of activities, per period: .*\) does not take cost \(usage \(of resources, per period: .*\) takes it\); it takes .*\bperiod\b/, JSON.stringify(u.d));
   // lob_view reads only (its takt check's apply is lob_edit's)
   assert.equal(t('lob_view').annotations.readOnlyHint, true);
   // a removed tool is simply unknown
@@ -224,7 +233,7 @@ test('get_activity {project, trace} traces the activity of that project (a file 
   assert.doesNotMatch(JSON.stringify(other.d.trace), /CHANGED IN TWIN/);
 });
 
-test('optimize_schedule for the agent (item 29.6): an apply-only writer, no field_data, the removed objective said unused, changes and ops cut to 25 with totals and the file', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
+test('optimize_schedule for the agent (item 29.6): an apply-only writer, no field_data, the removed objective refused in words, changes and ops cut to 25 with totals and the file', { skip: !reasonerModelPath() && 'models/reasoner.onnx is not present' }, async () => {
   const t = toolsList().find((x) => x.name === 'optimize_schedule')! as unknown as { inputSchema: { properties: Record<string, unknown> }; _meta?: Record<string, unknown> };
   assert.deepEqual(t._meta?.['whiq/writes_when'], ['apply']);
   assert.ok(!('field_data' in t.inputSchema.properties) && ['samples', 'seed', 'activities', 'apply'].every((k) => k in t.inputSchema.properties), JSON.stringify(Object.keys(t.inputSchema.properties)));
@@ -237,9 +246,10 @@ test('optimize_schedule for the agent (item 29.6): an apply-only writer, no fiel
   ids.slice(1).forEach((id, i) => ops.push({ op: 'add_relationship', pred: ids[i], succ: id }));
   assert.equal((await agent('edit', { handle: h, owner_key, operations: ops })).err, false);
   await agent('schedule', { handle: h, owner_key });
-  const r = await agent('optimize_schedule', { handle: h, seed: 1, samples: 3, activities: ids.map((id) => ({ id, crash_days: 2, crash_cost: 10 })), field_data: true, objective: 'min_crash_cost', target_days: 5 });
+  const refused = await agent('optimize_schedule', { handle: h, seed: 1, samples: 3, activities: ids.map((id) => ({ id, crash_days: 2, crash_cost: 10 })), field_data: true, objective: 'min_crash_cost', target_days: 5 });
+  assert.match(refused.d.error?.reason ?? '', /^optimize_schedule does not take field_data, objective, target_days; it takes .*\bsamples\b.* Nothing was run\.$/, JSON.stringify(refused.d).slice(0, 400));
+  const r = await agent('optimize_schedule', { handle: h, seed: 1, samples: 3, activities: ids.map((id) => ({ id, crash_days: 2, crash_cost: 10 })) });
   assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 400));
-  for (const k of ['field_data', 'objective', 'target_days']) assert.ok(r.d.notes.some((n: string) => n.startsWith(`${k} was not used: optimize_schedule does not take it. optimize_schedule takes: `)), `${k}: ${JSON.stringify(r.d.notes)}`);
   assert.equal(r.d.field_data, undefined);
   for (const k of ['changes', 'ops']) {
     assert.equal(r.d[k].length, 25, k);

@@ -78,7 +78,7 @@ export function lobGuard(db: Db, ops: unknown[]): string | null {
   const projOf = new Map(rows(db, 'PROJECT').map((p) => [p.proj_short_name.toLowerCase(), p.proj_id]));
   const only = rows(db, 'PROJECT').filter((p) => !p._baseline_of);
   const isLob = (id: unknown, project: unknown) => { const pid = project != null ? projOf.get(String(project).toLowerCase()) : only.length === 1 ? only[0].proj_id : undefined; return rows(db, 'TASK').some((t) => t.task_code === String(id) && (pid == null || t.proj_id === pid) && owned.has(t.task_id)); };
-  const msg = (id: unknown) => `${id} is set by the LOB plan: edit it in Extensions > LOB (or lob_edit).`;
+  const msg = (id: unknown) => `${id} is set by the LOB plan: edit it in Extensions > LOB (or the edit operation lob_edit).`;
   const STRUCT = ['duration_days', 'remaining_days', 'remaining_hours', 'new_id', 'constraint', 'secondary_constraint', 'type', 'calendar', 'wbs', 'start', 'finish'];
   for (const raw of ops) {
     const op = raw as Record<string, unknown>;

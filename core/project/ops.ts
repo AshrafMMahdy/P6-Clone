@@ -10,7 +10,7 @@ import { formatP6Date, parseP6Date } from '../dates.ts';
 import { calendarsWithNoWork, noWorkTimeText, p6num } from '../schedule/cpm.ts';
 import { CalendarHorizonError } from '../calendar/calendar.ts';
 import { baselineLinks, baselineLinkTest } from '../progress/snapshots.ts';
-import { baselineWouldDuplicate, fieldNotUsed } from '../notes.ts';
+import { baselineWouldDuplicate, fieldNotUsed, fieldsRefused } from '../notes.ts';
 import { findLoops, MAX_LEN } from '../xer/validate.ts';
 import { parseScheduleOptions, writeScheduleOptions, SCHEDULE_OPTIONS_GUIDE } from '../schedule/options.ts';
 import { pick, realOf, record, removeWhere, rollback } from '../journal.ts';
@@ -30,8 +30,10 @@ export interface OpsResult { ok: boolean; applied: number; results: unknown[]; w
 /** calendarDays: days on each activity's own calendar (units.ts; MCP and CLI), else at hoursPerDay (the desktop app).
  *  allowLoops: relationships that close a loop are added (the tests build the looped schedules the loop checks are run on), else the
  *  edit is refused at the one that closed it. */
-export interface OpsOptions { hoursPerDay?: number; calendarDays?: boolean; allowLoops?: boolean }
-interface Batch { calDays: boolean; at?: number; added: { pred: string; succ: string; at: number }[]; notUsed?: Set<string> }
+/** strictFields (the agent's edit, item 64.1, rule A): a field an operation did not read refuses the list — it was said in a warning and
+ *  the edit went on without it. */
+export interface OpsOptions { hoursPerDay?: number; calendarDays?: boolean; allowLoops?: boolean; strictFields?: boolean }
+interface Batch { calDays: boolean; at?: number; added: { pred: string; succ: string; at: number }[]; notUsed?: Set<string>; strict?: boolean }
 
 /** WBS elements by id, root (per project), lower-case path and short name: positions in the real rows, kept for the
  *  edit (db.ts tableCache; a code or parent changed in place: dropIndexes). */
@@ -136,7 +138,7 @@ export function applyOps(db: Db, ops: unknown, o: OpsOptions = {}): OpsResult {
   const hpd = o.hoursPerDay ?? 8;
   const results: unknown[] = [], warnings: string[] = [];
   let at = -1;
-  const batch: Batch = { calDays: !!o.calendarDays, added: [] };
+  const batch: Batch = { calDays: !!o.calendarDays, added: [], strict: !!o.strictFields };
   try {
     withIdCache(() => record(db, (d) => {
       for (at = 0; at < list.length; at++) {
@@ -187,7 +189,9 @@ function apply(db: Db, op: Op, hpd: number, warnings: string[], batch: Batch): u
   const read = new Set<PropertyKey>(['op']);
   const all = (t: object) => { for (const k of Reflect.ownKeys(t)) read.add(k); return Reflect.ownKeys(t); };
   const out = applyOne(db, new Proxy(op, { get: (t, k, r) => { read.add(k); return Reflect.get(t, k, r); }, has: (t, k) => { read.add(k); return Reflect.has(t, k); }, ownKeys: all }) as Op, hpd, warnings, batch);
-  for (const k of Object.keys(op)) if (!read.has(k)) { const note = fieldNotUsed(String(op.op), k); if (!(batch.notUsed ??= new Set()).has(note)) { batch.notUsed.add(note); warnings.push(note); } }
+  const unread = Object.keys(op).filter((k) => !read.has(k));
+  if (batch.strict && unread.length) fail(fieldsRefused(String(op.op), unread));
+  for (const k of unread) { const note = fieldNotUsed(String(op.op), k); if (!(batch.notUsed ??= new Set()).has(note)) { batch.notUsed.add(note); warnings.push(note); } }
   return out;
 }
 /** (an operation that stops with nothing to act on has used none of its fields: that is said by its own sentence, not field by field) */

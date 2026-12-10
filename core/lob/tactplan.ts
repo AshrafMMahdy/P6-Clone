@@ -116,7 +116,7 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
   const find = (re: RegExp) => files.find((f) => re.test(f.replace(/^.*[\\/]/, '')));
   const gridFile = find(/grid/i) ?? find(/\.(csv|tsv|txt)$/i);
   if (!gridFile) throw new Error('No Tactplan Grid export (Grid.csv) found.');
-  const notes: string[] = ['Tactplan exports no dependencies: add the links between trades with lob_edit add_link.'];
+  const notes: string[] = ['Tactplan exports no dependencies: add the links between trades with the edit operation lob_edit (its add_link).'];
   const grid = parseTable(decodeText(readFileSync(gridFile)));
   const gridName = gridFile.replace(/^.*[\\/]/, '');
   const hi = grid.findIndex((r) => r.some((c) => /^location precision$/i.test(c.trim())));

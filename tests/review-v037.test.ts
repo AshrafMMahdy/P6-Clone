@@ -164,11 +164,12 @@ test('stdio: server_status answers within seconds while a long step holds the ma
   send({ id: 2, method: 'tools/call', params: { name: 'server_status', arguments: {} } }); // the server is up
   for (let i = 0; i < 600 && !got.has(2); i++) await new Promise((r) => setTimeout(r, 50));
   await new Promise((r) => setTimeout(r, 3000)); // its state has been posted to the front (every second)
-  // a long synchronous step: one edit adding 60,000 chained activities (item 29.4: compute_schedule is gone)
+  // a long synchronous step: one edit adding 60,000 activities (item 29.4: compute_schedule is gone; item 64.1: the `predecessors` field this
+  // once sent is no field of add_activity — it was taken in silence, now refused — so the activities are not chained, as they never were)
   send({ id: 5, method: 'tools/call', params: { name: 'new_project', arguments: { id: 'LONG', start: '2026-03-02', currency: 'USD' } } });
   for (let i = 0; i < 600 && !got.has(5); i++) await new Promise((r) => setTimeout(r, 50));
   const handle = body.get(5)?.result?.structuredContent?.handle;
-  const operations = Array.from({ length: 60000 }, (_, i) => ({ op: 'add_activity', id: `A${i}`, name: `A${i}`, duration_days: 1, ...(i ? { predecessors: [{ id: `A${i - 1}` }] } : {}) }));
+  const operations = Array.from({ length: 60000 }, (_, i) => ({ op: 'add_activity', id: `A${i}`, name: `A${i}`, duration_days: 1 }));
   const t0 = Date.now();
   send({ id: 3, method: 'tools/call', params: { name: 'edit', arguments: { handle, operations } } });
   await new Promise((r) => setTimeout(r, 300));

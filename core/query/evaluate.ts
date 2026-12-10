@@ -57,7 +57,7 @@ export function evaluate(db: Db, projIds: string[], o: EvaluateOptions = {}): Ev
     if (!base.ok) { const why = scheduleRefusal('the project as it is cannot be scheduled', base.findings.filter((f) => f.severity === 'error').map((f) => f.message)); answer = { ok: false, error: { code: 'schedule_failed', message: why.message, hint: why.hint ?? 'Fix what the message names, then call evaluate again; nothing was changed.', ...(base.loops?.length ? { loops: base.loops } : {}) } }; return; }
     const before = computedFields(d, projIds, hpd);
     const startedNote = startedDurationNotes(d, projIds, o.overrides ?? []);
-    const r = applyOps(d, o.overrides ?? [], { hoursPerDay: hpd, calendarDays: true });
+    const r = applyOps(d, o.overrides ?? [], { hoursPerDay: hpd, calendarDays: true, strictFields: true }); // (item 64.1: the edit operations an agent sends: a field not read refuses them)
     if (!r.ok) { answer = { ok: false, error: { code: 'op_failed', message: r.error!.message, hint: `Fix override ${r.error!.index + 1} (the message says what is wrong) and call evaluate again; nothing was changed.`, index: r.error!.index } }; return; }
     const s = scheduleProjects(d, projIds, over);
     if (!s.ok) { const why = scheduleRefusal('the project with the change cannot be scheduled', s.findings.filter((f) => f.severity === 'error').map((f) => f.message)); answer = { ok: false, error: { code: 'schedule_failed', message: why.message, hint: why.hint ?? 'Change the overrides so the schedule can be calculated, then call evaluate again; nothing was changed.', ...(s.loops?.length ? { loops: s.loops } : {}) } }; return; }

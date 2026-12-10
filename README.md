@@ -325,9 +325,11 @@ period: none}`, `project_summary`'s `wbs` and `all_projects`) return what is ask
 - `save` with `format: mspdi` or `mpx` on a file holding several projects is refused (`bad_input`) unless `project`
   names one; it no longer writes the first project silently.
 
-Tools (34, one a job; `tools/list` gives each one's arguments): `open_file`, `new_project` (`must_finish_by?`), `server_status`
+Tools (31, one a job; `tools/list` gives each one's arguments; an argument a call does not take, or a field an edit operation does not
+use, refuses the call in words naming it and what is taken, nothing run): `open_file`, `new_project` (`must_finish_by?`), `server_status`
 (memory, limits, jobs, and every open handle with its file and its projects), `job_status`, `cancel_job`, `edit` (every
-operation; `set_4d_keys` is an operation sent alone), `schedule` (`data_date`, with `project` for one project only; `options`
+operation; the LOB plan's `lob_create`, `lob_edit` and `lob_apply_takt`, the 4D `link_elements`, `link_by_rules`, `set_element_status`
+and `set_4d_keys`, and `create_report` are operations sent alone, each its own change), `schedule` (`data_date`, with `project` for one project only; `options`
 overrides the schedule options for that run; `break_loops: true` leaves out the links that close loops and returns them in
 `broken_links`; `loops` lists each loop's activities either way; `log: true` returns the P6 schedule log; `update_progress: true`
 is P6's Update Progress), `activity_table` (every activity's computed dates, floats, critical and driving flags and
@@ -418,14 +420,14 @@ actual dates and type, their selection sets and explicit selections resolved to 
 items by path in the models it lists), and `link: false` lists the tasks for review),
 `list_elements` (with `guids`: those elements' properties), `quantities` (per group: totals, and for the asked `kind` the elements quantified and
 unquantified; each figure with its kind, unit and source: base quantity and its set, geometry, or property set),
-`link_elements` (`links`: built / removed / temporary; `rules`: property, scope and selection-set rules, `dry_run` first;
-neither: the link status), the `edit` operation `set_4d_keys`, `save {format: 4d}` (Navisworks
+the `edit` operations `link_elements` (`links`: built / removed / temporary) and `link_by_rules` (property, scope and selection-set rules;
+the dry run first: `list_elements {rules}`; the link status: `list_elements {links: true}`), the `edit` operation `set_4d_keys`, `save {format: 4d}` (Navisworks
 search sets + TimeLiner CSV, SYNCHRO, IFC4 4D in the Bonsai style, links CSV), `import_file {kind: 4d}` (IFC 4D, Navisworks search
 sets, TimeLiner CSV / xlsx, the TimeLiner inside .nwf / .nwd, SYNCHRO .sp 5.1-6.5, read without those programs: a .sp's
 tasks link to its own objects when that .sp is the model, else to the design model by the "(#id)" SYNCHRO names them
 with; its 3D paths, equipment moved along keyframes during a task, come back in the answer: who follows each in which
 task, each keyframe's share of the task, place and rotation; not animated),
-`simulate_4d` (by date; with `against`, compared with any saved baseline, with PV / EV by zone), `set_element_status`,
+`simulate_4d` (by date; with `against`, compared with any saved baseline, with PV / EV by zone), the `edit` operation `set_element_status`,
 `render_4d` (a viewer page, PNGs or an MP4 / WebM; the page renders on the GPU of whoever opens it, so a GPU-less
 server needs no Chromium: the platform's client render drives its `WHIQ4D_EXPORT` hooks; a model with nothing linked has
 the viewer only, the model as it is with just the view buttons — the platform's preview pane; a `path` ending in `.html`
@@ -450,11 +452,11 @@ process a heap to match (`--max-old-space-size`,
 
 **LOB** (Line of Balance, location-based scheduling; see `docs/superpowers/specs/2026-10-21-lob-design.md` and
 `docs/lob-switch-over.md`): an LOB plan is its own project in the same file as the CPM projects, linked to them either
-way. `lob_edit {op: create}` (a location tree of up to 6 levels from a grid, a tree or a list; tasks with quantities, consumption,
+way. The `edit` operation `lob_create` (a location tree of up to 6 levels from a grid, a tree or a list; tasks with quantities, consumption,
 crews and a driver; or `from_cpm`: a CPM project's activities grouped by a location code and a trade code),
-the other `lob_edit` operations (crews, rates, durations, quantities, production factors, split / merge at a location, manual starts,
+the `edit` operation `lob_edit` with its own operations (crews, rates, durations, quantities, production factors, split / merge at a location, manual starts,
 locations, tasks, order, links of all five Vico layers with buffers, takt), `lob_view` (dates, float, critical trades,
-collisions, crews waiting, the flowline as SVG; `takt: true` the balance check, fitted to the takt by `lob_edit {op: apply_takt}`; `forecast` from actual
+collisions, crews waiting, the flowline as SVG; `takt: true` the balance check, fitted to the takt by the `edit` operation `lob_apply_takt`; `forecast` from actual
 production, alarms by days to react), `import_file {kind: lob}` (Vico `.dpp`, Tactplan CSVs), `save {format: tactplan}` (Tactplan CSVs). Each
 task holds one value (crew, rate or duration) and every edit lists every value that moved. The plan expands into
 ordinary activities (`<task>-<location>`), relationships, the Location and Trade codes and LOB UDFs; F9 schedules

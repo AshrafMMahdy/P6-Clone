@@ -697,9 +697,9 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       // an LOB plan's activities: their structure is the plan's (lob_edit), progress and the rest are free
       // a select's activities checked one by one (link_activities and renumber_activities included)
       const lobRefusal = lobGuard(s.db, ops.some((o: any) => o?.select !== undefined) ? expandSelects(s.db, ops) : ops);
-      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use lob_edit for an LOB plan’s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
+      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan’s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
       let r!: ReturnType<typeof applyOps>;
-      try { change(s, ctx.caller, 'Edit', (d) => { r = applyOps(d, a.operations, { hoursPerDay: s.hpd, calendarDays: true }); if (!r.ok) throw new Error('refused'); }); }
+      try { change(s, ctx.caller, 'Edit', (d) => { r = applyOps(d, a.operations, { hoursPerDay: s.hpd, calendarDays: true, strictFields: true }); if (!r.ok) throw new Error('refused'); }); }
       catch (e) { if (r && !r.ok) return { ok: false, error: { code: 'op_failed', ...r.error, hint: 'Fix that operation (the message says what is wrong) and send the list again; nothing was changed.' } }; throw e; }
       s.history[s.history.length - 1].label = `Edit (${r.applied} operation${r.applied === 1 ? '' : 's'})`;
       const { warnings: opWarnings, ...applied } = r as typeof r & { warnings?: string[] };
@@ -1202,7 +1202,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
         const refused = refusedRows((res as ReturnType<typeof applyImport> | undefined)?.refused ?? []);
         return listedAnswer('import_excel', { applied: false, summary: plan.summary, notes: tidyNotes([...plan.warnings, ...(refused.length ? [`${plural(refused.length, 'row')} would be refused and skipped by the real run; the rest would be applied.`] : [])]), ...(lobRefusal ? { refused_all: lobRefusal } : {}), ...(refused.length ? { refused } : {}), operations: plan.ops.map((o, i) => ({ ...o, sheet_row: `${plan.rows[i].sheet}!${plan.rows[i].row}` })) }, ['operations', 'refused']); // (the first 25 with operations_total and refused_total, all of them in a file: item 26)
       }
-      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use lob_edit for an LOB plan\u2019s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
+      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan\u2019s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
       const res = change(s, ctx.caller, `Import ${basename(path)}`, (d) => applyImport(d, plan, { hoursPerDay: s.hpd, calendarDays: true }));
       if (!res.applied) dropLast(s);
       const refused = refusedRows(res.refused);
@@ -1360,11 +1360,19 @@ export async function callTool(name: string, a: Record<string, any>, sessionCall
     // (a removed or renamed tool is simply gone: no "did you mean", owner 2026-11-14)
     return { out: { error: { code: 'unknown_tool', reason: `Unknown tool ${name}.`, next_step: 'tools/list shows the tools.', message: `Unknown tool ${name}.`, hint: 'tools/list shows the tools.' } }, isError: true };
   }
-  const op = AGENT.routeOp(name, a);
+  const op = AGENT.routeOp(name, a, offered);
   if (op && 'refused' in op) return { out: { error: { code: 'bad_input', reason: op.refused, next_step: 'Send that operation alone.', message: op.refused, hint: 'Send that operation alone.' } }, isError: true };
   const r = op ?? AGENT.route(name, a);
   if (r && 'refused' in r) return { out: { error: { code: 'bad_input', reason: r.refused, next_step: 'Correct that argument and call again. Nothing was run.', message: r.refused, hint: 'Correct that argument.' } }, isError: true };
-  if (!r) { const res = await callToolRun(name, a, sessionCaller, signal, progress); return withArgumentsNotUsed(name, a, res); }
+  // (item 64.1, rule A: an argument the call does not take refuses it, nothing run — it ran without it and a note said so)
+  const known = Object.keys(((AGENT.tools.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
+  // (caller and async are every call's, as in the craft forks; owner_key is the key of the project's handle, sent with every call)
+  const unknown = (r ? r.unused : Object.keys(a).filter((k) => !known.includes(k))).filter((k) => !['owner_key', 'caller', 'async'].includes(k));
+  if (unknown.length) {
+    const reason = (r?.unusedNotes ?? [`${r?.label ?? name} does not take ${unknown.join(', ')}; it takes ${known.join(', ')}.`]).join(' ');
+    return { out: { error: { code: 'bad_input', reason: `${reason} Nothing was run.`, next_step: 'Send the call without it (or in the call that takes it).', message: `${reason} Nothing was run.`, hint: 'Send the call without it.' } }, isError: true };
+  }
+  if (!r) return callToolRun(name, a, sessionCaller, signal, progress);
   const args = { ...r.args, [SHOWN]: r.label };
   let res = await callToolRun(r.impl, args, sessionCaller, signal, progress, r.label);
   // the parts a call asked for beside the main answer (project_summary's projects / wbs / dictionaries, get_activity's trace), each under its key
@@ -1378,10 +1386,7 @@ export async function callTool(name: string, a: Record<string, any>, sessionCall
     }
     res = { out, isError: false };
   }
-  if (!r.unused.length || !res.out || typeof res.out !== 'object' || Array.isArray(res.out)) return res;
-  const known = Object.keys(((AGENT.tools.find((t) => t.name === name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties) ?? {});
-  const o = res.out as { notes?: unknown };
-  return { ...res, out: { ...(res.out as object), notes: [...(Array.isArray(o.notes) ? o.notes as string[] : []), ...(r.unusedNotes ?? r.unused.map((k) => (known.includes(k) ? `${k} was not used: ${r.label} does not take it.` : argumentNotUsed(name, k, known))))] } };
+  return res;
 }
 /** A section's refusal, its argument named: "trace: …" (the error's own words kept). */
 function withKeyNamed(out: unknown, key: string): unknown {
@@ -1690,7 +1695,8 @@ export const INSTRUCTIONS = 'Open an XER with open_file (or new_project): keep t
 /** The arguments naming files a tool reads (the White Hat IQ platform stages them before the call; a tool not listed reads
  *  none). "updates[].path" and "settings.font_path" are inside an argument. */
 const FILES: Record<string, { read: string[]; opens: boolean }> = {
-  open_file: { read: ['path'], opens: true }, compare: { read: ['path', 'model'], opens: false }, import_excel: { read: ['path'], opens: false },
+  // (item 64, D: new_project opens a document without a file, as the craft forks' new says it: the platform reads this, not the tool's name)
+  open_file: { read: ['path'], opens: true }, new_project: { read: [], opens: true }, compare: { read: ['path', 'model'], opens: false }, import_file: { read: ['path'], opens: false }, transfer_progress: { read: ['path'], opens: false }, import_excel: { read: ['path'], opens: false },
   export_pdf: { read: ['settings.font_path'], opens: false }, run_report: { read: ['settings.font_path'], opens: false },
   windows_analysis: { read: ['updates[].path'], opens: false },
   ...forensicFiles(),
@@ -1729,6 +1735,8 @@ const DESKTOP_ONLY = new Set(['tia', 'windows_analysis', 'crash_schedule', 'revi
 const INSIDE = new Set(['find_activities', 'critical_path', 'list_tables']);
 const AGENT = buildAgentTools(ENGINE_TOOLS as ToolDef[], (n) => !DESKTOP_ONLY.has(n) && !INSIDE.has(n));
 const agentSet = (name: string) => SPECS.find((x) => x.name === name)?.set ?? toolsetOf(name);
+/** An implementation this server offers (its toolset is on): edit's operations that run one follow it (item 64 C). */
+const offered = (impl: string): boolean => inToolsets(toolsetOf(impl));
 /** The engine's implementations with their definitions (the desktop app's panels and the engine's own tests; an agent is given toolsList). */
 export const engineToolsList = () => ENGINE_TOOLS.filter((t) => inToolsets(toolsetOf(t.name))).map((t) => ({ ...t, description: forThisServer(t.description) })).map((t) => (FILES[t.name] || WRITES_WHEN[t.name] ? { ...t, _meta: { ...(FILES[t.name] ? { 'whiq/files': FILES[t.name] } : {}), ...(WRITES_WHEN[t.name] ? { 'whiq/writes_when': WRITES_WHEN[t.name] } : {}) } } : t));
 /** The files an agent's tool reads (the platform stages them before the call) and the arguments that make it change the project: its parts'
@@ -1739,9 +1747,9 @@ const agentFiles = (name: string): { read: string[]; opens: boolean } | undefine
   const got = impls.map((n) => FILES[n]).filter(Boolean);
   return got.length ? { read: [...new Set(got.flatMap((f) => f.read))], opens: got.some((f) => f.opens) } : undefined;
 };
-const agentWritesWhen = (name: string): string[] | undefined => WRITES_WHEN[name] ?? SPECS.find((x) => x.name === name)?.writesWhen;
+const agentWritesWhen = (name: string): string[] | undefined => WRITES_WHEN[name];
 export const toolsList = () => {
-  return AGENT.tools.filter((t) => inToolsets(agentSet(t.name))).map((t) => ({ ...t, description: forThisServer(t.description) })).map((t) => { const f = agentFiles(t.name), w = agentWritesWhen(t.name); return f || w ? { ...t, _meta: { ...(f ? { 'whiq/files': f } : {}), ...(w ? { 'whiq/writes_when': w } : {}) } } : t; });
+  return AGENT.tools.filter((t) => inToolsets(agentSet(t.name))).map((t) => ({ ...t, description: forThisServer(t.description + AGENT.opsLine(t.name, offered)) })).map((t) => { const f = agentFiles(t.name), w = agentWritesWhen(t.name); return f || w ? { ...t, _meta: { ...(f ? { 'whiq/files': f } : {}), ...(w ? { 'whiq/writes_when': w } : {}) } } : t; });
 };
 
 // ---------------------------------------------------------------- start

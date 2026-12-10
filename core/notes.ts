@@ -206,6 +206,10 @@ export function offBaselineNotes(off: IdOffBaseline[]): string[] {
 export const baselineWouldDuplicate = (baseline: string, ids: string[]): string => `Refused: in baseline ${baseline} ${ids.length === 1 ? 'the new Activity ID' : 'new Activity IDs'} ${namesText(ids)} ${ids.length === 1 ? 'is another activity\u2019s' : 'are other activities\u2019'}, so the baseline cannot be renumbered with the project. Choose another prefix or start, or pass skip_baselines_with_duplicates: true to renumber without that baseline (the renumbered activities then no longer match it).`;
 /** A field an edit operation does not have (or did not read in the state it ran in): the operation ran without it. */
 export const fieldNotUsed = (op: string, field: string): string => `${op} did not use "${field}": it is not a field of the operation, or this case had no use for it.`;
+/** The agent's edit (item 64.1, rule A): the fields an operation did not read refuse the list, nothing changed. */
+export const fieldsRefused = (op: string, fields: string[]): string => (fields.length === 1
+  ? `${op} does not use "${fields[0]}": it is not a field of the operation, or this case has no use for it; send the operation without it.`
+  : `${op} does not use ${fields.map((f) => `"${f}"`).join(', ')}: they are not fields of the operation, or this case has no use for them; send the operation without them.`);
 export const argumentNotUsed = (tool: string, arg: string, has: string[]): string => `${tool} has no argument "${arg}"; the call ran without it. Its arguments are: ${has.join(', ')}.`;
 
 

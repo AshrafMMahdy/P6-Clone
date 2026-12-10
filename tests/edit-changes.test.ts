@@ -333,22 +333,28 @@ test('real files: a deleted resource by its ID, no line from a value to itself, 
   assert.ok((e.notes as string[]).some((n) => /^The saved dates of EC are not what a recalculation gives/.test(n)), JSON.stringify(e.notes));
 });
 
-test('a field an operation does not have is said, not taken in silence', async () => {
+test('a field an operation does not have refuses the list in words, nothing changed (item 64.1, rule A)', async () => {
   const h = await project();
   const e = await call('edit', { handle: h, operations: [{ op: 'update_resource', id: 'R1', name: 'Crew 2', calendar: 'Six days', price_per_unit: 55 }] });
-  assert.ok(!e.error, JSON.stringify(e.error));
-  assert.deepEqual((e.notes as string[]).filter((n) => /did not use/.test(n)), ['update_resource did not use "calendar": it is not a field of the operation, or this case had no use for it.', 'update_resource did not use "price_per_unit": it is not a field of the operation, or this case had no use for it.']);
-  // through a select the same field is said, once for all the activities; an operation with nothing to act on says that, and not field by field
-  const s2 = await call('edit', { handle: h, operations: [{ op: 'update_activity', select: { ids: ['A', 'B'] }, name: 'N', bogus: 1 }, { op: 'update_activity', select: { where: { task_name: 'no such name' } }, name: 'x' }] });
-  assert.deepEqual((s2.notes as string[]).filter((n) => /did not use|picked no/.test(n)), ['update_activity did not use "bogus": it is not a field of the operation, or this case had no use for it.', 'update_activity: select picked no activity; nothing changed.']);
+  assert.equal(e.error?.reason, 'update_resource does not use "calendar", "price_per_unit": they are not fields of the operation, or this case has no use for them; send the operation without them.', JSON.stringify(e.error));
+  assert.match(String(e.error?.next_step), /nothing was changed/);
+  const r1 = await call('read_table', { handle: h, table: 'RSRC' });
+  assert.ok(JSON.stringify(r1).includes('"R1"') && !JSON.stringify(r1).includes('Crew 2'), 'the resource is as it was: the list was refused whole');
+  // through a select the same: one field, said once; an operation with nothing to act on says that, and not field by field
+  const s1 = await call('edit', { handle: h, operations: [{ op: 'update_activity', select: { ids: ['A', 'B'] }, name: 'N', bogus: 1 }] });
+  assert.equal(s1.error?.reason, 'update_activity does not use "bogus": it is not a field of the operation, or this case has no use for it; send the operation without it.', JSON.stringify(s1.error));
+  const s2 = await call('edit', { handle: h, operations: [{ op: 'update_activity', select: { where: { task_name: 'no such name' } }, name: 'x' }] });
+  assert.ok(!s2.error, JSON.stringify(s2.error));
+  assert.deepEqual((s2.notes as string[]).filter((n) => /does not use|did not use|picked no/.test(n)), ['update_activity: select picked no activity; nothing changed.']);
   // link_activities takes order_by on the operation (its guide says so): the order asked for is the order linked
   const l = await call('edit', { handle: h, operations: [{ op: 'link_activities', select: { ids: ['C', 'B', 'A'] }, order_by: 'id', type: 'SS' }] });
-  assert.deepEqual(((l.notes ?? []) as string[]).filter((n) => /did not use/.test(n)), []);
+  assert.ok(!l.error, JSON.stringify(l.error));
   assert.deepEqual((l.changes as any[]).filter((c) => c.field === 'relationship').map((c) => c.id), ['A SS B', 'B SS C'], 'linked in the order asked for (by Activity ID), not as listed');
-  // on any other operation order_by is not a field (the activities are done one by one, in no order that matters): it is said, and not applied
+  // on any other operation order_by is not a field (the activities are done one by one, in no order that matters): refused, not applied
   const o = await call('edit', { handle: h, operations: [{ op: 'update_activity', select: { ids: ['A', 'B'] }, order_by: 'name', priority: 'high' }] });
-  assert.deepEqual(((o.notes ?? []) as string[]).filter((n) => /did not use/.test(n)), ['update_activity did not use "order_by": it is not a field of the operation, or this case had no use for it.']);
-  assert.deepEqual(e.changes.map((c: any) => [c.id, c.field, c.new]), [['R1', 'Resource Name', 'Crew 2']]);
+  assert.equal(o.error?.reason, 'update_activity does not use "order_by": it is not a field of the operation, or this case has no use for it; send the operation without it.', JSON.stringify(o.error));
+  const ok = await call('edit', { handle: h, operations: [{ op: 'update_resource', id: 'R1', name: 'Crew 2' }] });
+  assert.deepEqual(ok.changes.map((c: any) => [c.id, c.field, c.new]), [['R1', 'Resource Name', 'Crew 2']]);
 });
 
 test('a baseline saved in the session and restored says so; schedule options that change the dates mark them; a completed activity keeps its 100 %', async () => {

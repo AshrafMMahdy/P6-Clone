@@ -64,7 +64,7 @@ test('lob_edit reports every change; a held value refuses in the driver\u2019s w
   assert.match(no.d.error.reason, /the rate is held; change the driver or the rate/);
   const ed = await call('edit', { handle: h, owner_key, operations: [{ op: 'update_activity', id: 'DW-P1F3', project: 'TOWER', duration_days: 2 }] });
   assert.equal(ed.d.ok, false);
-  assert.match(ed.d.error.message, /set by the LOB plan: edit it in Extensions > LOB \(or lob_edit\)/);
+  assert.match(ed.d.error.message, /set by the LOB plan: edit it in Extensions > LOB \(or the edit operation lob_edit\)/);
   const prog = await call('edit', { handle: h, owner_key, operations: [{ op: 'update_activity', id: 'CS-P1F1', project: 'TOWER', percent_complete: 50, actual_start: '2026-03-02' }] });
   assert.equal(prog.d.ok, true, 'progress is free');
   const prog2 = await call('edit', { handle: h, owner_key, operations: [{ op: 'update_activity', id: 'CS-P1F2', project: 'TOWER', actual_start: '2026-03-09', remaining_days: 4 }, { op: 'update_activity', id: 'CS-P1F1', project: 'TOWER', remaining_days: 1 }] });
@@ -89,11 +89,17 @@ test('through an XER and back: the plan reopens from its notebook, a sidecar bes
 test('P6CLONE_TOOLSETS lists only the groups asked for', async () => {
   const { toolsList, callTool, toolResult } = await import('../mcp/server.ts');
   const all = toolsList().map((t: { name: string }) => t.name);
-  assert.ok(all.includes('lob_edit') && all.includes('open_model') && all.includes('check_schedule'));
+  assert.ok(all.includes('lob_view') && all.includes('open_model') && all.includes('check_schedule'));
+  const editOf = (list: Array<{ name: string; description: string }>) => list.find((t) => t.name === 'edit')!.description;
+  assert.ok(/\{op: "lob_create"/.test(editOf(toolsList())) && /\{op: "link_elements"/.test(editOf(toolsList())));
   process.env.P6CLONE_TOOLSETS = 'core,lob';
   try {
     const some = toolsList().map((t: { name: string }) => t.name);
-    assert.ok(some.includes('lob_edit') && some.includes('edit') && !some.includes('open_model') && !some.includes('check_schedule'));
+    assert.ok(some.includes('lob_view') && some.includes('edit') && !some.includes('open_model') && !some.includes('check_schedule'));
+    // (item 64 C) edit's operations follow the groups: the LOB plan's are offered, the 4D links are not — said nowhere, refused as unknown
+    assert.ok(/\{op: "lob_create"/.test(editOf(toolsList())) && !/\{op: "link_elements"|\{op: "set_element_status"|\{op: "link_by_rules"/.test(editOf(toolsList())));
+    const off = toolResult((await callTool('edit', { handle: 'x', operations: [{ op: 'link_elements', links: [] }] })).out, true).structuredContent as any;
+    assert.doesNotMatch(JSON.stringify(off), /operation of its own/);
     for (const name of ['check_schedule', 'dcma_14']) {
       const r = await callTool(name, { handle: 'x' });
       assert.equal((toolResult(r.out, r.isError).structuredContent as any).error?.code, 'unknown_tool', `a hidden tool cannot be called either (L-8): ${name}`);

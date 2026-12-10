@@ -567,7 +567,7 @@ test('the server runs every tool when the folder it was started in is deleted (w
     assert.ok(existsSync(join(tmp, 'p.xer')) && existsSync(join(tmp, 'r.pdf')));
     // a relative path has nothing to be taken from now: refused in words (never saved to the temp folder the server moved to), in the server's own tools and in a worker's
     for (const [name, a2] of [['save', { path: 'plan.xer' }], ['save', { format: 'pdf', path: 'plan.pdf' }], ['save', { format: 'xlsx', path: 'sub/plan.xlsx' }], ['open_file', { path: 'plan.xer' }]] as const) {
-      const r = await tool(name, { ...H, ...a2 });
+      const r = await tool(name, name === 'open_file' ? a2 : { ...H, ...a2 });   // (open_file takes no handle: it makes one)
       assert.equal(r.err, true, `${name} refused`);
       assert.match(r.d.error.reason, /is a relative path, and the folder this server was started in \(.+\) was removed, so there is nothing to take it from/, name);
       assert.match(r.d.error.next_step, /absolute path/);

@@ -116,7 +116,7 @@ export async function evaluateBatch(db: Db, projIds: string[], scenarios: Scenar
     let m: Measure | null = null, row: ScenarioResult;
     try { row = onScratch(db, (d): ScenarioResult => {
       if (testHooks.failScenario === i) throw new Error('test failure');
-      const r = applyOps(d, sc.overrides ?? [], { hoursPerDay: hpd, calendarDays: o.calendarDays ?? true }); // days as the caller edits
+      const r = applyOps(d, sc.overrides ?? [], { hoursPerDay: hpd, calendarDays: o.calendarDays ?? true, strictFields: true }); // days as the caller edits (and as strict about the fields: item 64.1)
       if (!r.ok) return { name, ok: false, error: `Scenario ${name} not run: operation ${r.error!.index + 1}: ${r.error!.message.replace(/\.$/, '')}.` };
       const x = measure(d, projIds, o.options);
       if (!x.ok) return { name, ok: false, error: x.error };

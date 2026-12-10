@@ -1,6 +1,6 @@
 # The agent's tools and where each earlier tool went (2026-11-29)
 
-Since 2026-11-29 an agent connected to the MCP server is given 34 tools, one a job (33, and the HRM reasoner `optimize_schedule` again since 2026-11-30) (`mcp/agentTools.ts` builds them; each
+Since 2026-11-29 an agent connected to the MCP server is given 34 tools, one a job (33, and the HRM reasoner `optimize_schedule` again since 2026-11-30; 31 since item 64, below) (`mcp/agentTools.ts` builds them; each
 runs the engine's own implementation of that job, chosen by its arguments, so its answer is that implementation's answer).
 The desktop app's panels call the implementations themselves by name (`callEngineTool` in `mcp/server.ts`). The README's
 Tools paragraph describes the 34.
@@ -16,6 +16,12 @@ run}` (`open` is `run` without `output`, the old `run` is `run` with `output`) a
 Report Wizard on screen); `undo` → `ui {action: menu, path: "Edit > Undo"}`; `set_print_options` → File > Page Setup through `ui`.
 
 A merged tool runs the same code under its selector, so its answer is the same answer; its arguments keep their names unless the line says otherwise. `handle`, `caller`, `async` are on every tool and are left out.
+
+Item 64 (2026-12-10): `edit` is the one door for every change of the project — the LOB plan's changes and the 4D links and site status are its
+operations (each sent alone, its own change: `lob_create`, `lob_edit`, `lob_apply_takt`, `link_elements`, `link_by_rules`, `set_element_status`,
+with `set_4d_keys` and `create_report`), offered where their toolset is (a server without the 4D toolset neither lists nor runs the 4D ones).
+That leaves 31 tools. An argument a call does not take, and a field an edit operation does not use, refuse the call in words naming them and
+what is taken, nothing run (they were said in a note and the call ran without them).
 
 | Tool | Its arguments | After |
 |---|---|---|
@@ -41,16 +47,19 @@ A merged tool runs the same code under its selector, so its answer is the same a
 | `change_tracking` | export, export_name, project, mode, updates | `compare` view: "tracking"; mode → periods (compare has its own mode) |
 | `baseline_variance` | export, export_name, project, baseline, as_planned, responsibility_code | `compare` view: "variance" |
 | `element_info` | project, guids | `list_elements` guids |
-| `link_by_rules` | project, rules, dry_run | `link_elements` rules |
-| `link_status` | project | `link_elements` neither links nor rules |
+| `link_by_rules` | project, rules, dry_run | `edit` operation {op: "link_by_rules", rules} (sent alone; applies); the dry run is `list_elements` rules |
+| `link_status` | project | `list_elements` links: true |
+| `link_elements` | project, links, mode | `edit` operation {op: "link_elements", links, mode} (sent alone; item 64: the agent's link_elements tool went) |
+| `set_element_status` | project, guids, status, date, apply_percent | `edit` operation {op: "set_element_status", …} (sent alone; item 64) |
 | `set_4d_keys` | project, from | `edit` operation {op: "set_4d_keys", from} |
 | `export_4d` | project, target, path, planned, baselines, key | `save` format: "4d" |
 | `import_4d` | project, path, link, create_activities | `import_file` kind: "4d" |
 | `compare_4d` | project, date, against, late_means, by | `simulate_4d` against |
 | `relink_model` | project, path, length_unit, tolerance_m, dry_run | `open_model` relink: true |
 | `synchro_cloud` | project, action, itwin_id, schedule_id | removed |
-| `lob_create` | id, name, start, calendar, locations, tasks, links, takt, from_cpm, dry_run | `lob_edit` operation {op: "create", …} |
-| `lob_takt` | project, apply | `lob_view` takt: true; apply → lob_edit operation {op: "apply_takt"} |
+| `lob_create` | id, name, start, calendar, locations, tasks, links, takt, from_cpm, dry_run | `edit` operation {op: "lob_create", …} (sent alone; item 64) |
+| `lob_edit` | project, operations | `edit` operation {op: "lob_edit", operations: […]} (sent alone; item 64: the agent's lob_edit tool went) |
+| `lob_takt` | project, apply | `lob_view` takt: true; apply → `edit` operation {op: "lob_apply_takt"} (sent alone) |
 | `lob_forecast` | project, window_days | `lob_view` forecast: {window_days} |
 | `lob_import` | path, id | `import_file` kind: "lob" |
 | `lob_export` | project, path, decimal, date | `save` format: "tactplan" |
