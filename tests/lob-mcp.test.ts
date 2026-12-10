@@ -79,6 +79,8 @@ test('through an XER and back: the plan reopens from its notebook, a sidecar bes
   const sv = await call('save', { handle: h, owner_key, path: join(dir, 'tower.xer') });
   assert.equal(sv.err, false, JSON.stringify(sv.d).slice(0, 300));
   assert.ok(readdirSync(dir).includes('tower.xer.lob.json'));
+  // the note says what is true: the plan is in the file, the sidecar is a spare copy (it said the plan was not in the file)
+  assert.ok((sv.d.notes as string[]).includes('The LOB plans are in tower.xer (the notebook topic "LOB model (P6 clone)"); a copy was written to tower.xer.lob.json in case P6 changes that notebook: keep it with the file.'), JSON.stringify(sv.d.notes));
   const o = await call('open_file', { path: join(dir, 'tower.xer') });
   assert.deepEqual(o.d.lob, [{ project: 'TOWER', model_from: 'notebook' }]);
   const f9 = await call('schedule', { handle: o.d.handle, owner_key: o.d.owner_key });

@@ -1142,7 +1142,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       if (sidecar) notes.push(`4D links are not in ${basename(path)}: they were written to ${basename(sidecar)}; keep it with the file.`);
       // the LOB plans travel inside the XER / P6 XML (a notebook); a copy beside it in case P6 damages that notebook
       const lobText = fmt === 'xer' || fmt === 'p6xml' || fmt === 'xml' ? lobSidecarText(s.db, projIds ?? allIds(s.db)) : null;
-      if (lobText) { writeOut(`${path}.lob.json`, lobText); notes.push(`LOB plans are not in ${basename(path)} as a plan the clone reads back: a copy was written to ${basename(path)}.lob.json; keep it with the file.`); }
+      if (lobText) { writeOut(`${path}.lob.json`, lobText); notes.push(`The LOB plans are in ${basename(path)} (the notebook topic "LOB model (P6 clone)"); a copy was written to ${basename(path)}.lob.json in case P6 changes that notebook: keep it with the file.`); }
       if (!projIds || allIds(s.db).length === 1) { s.dirty = false; s.savedTo = path; }
       if (fmt === 'mspdi' || fmt === 'mpx') { const lost = mspLossNote(s.db, projIds ?? allIds(s.db).slice(0, 1), fmt); if (lost) notes.push(lost); }
       if (repairs) {
