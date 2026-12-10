@@ -37,6 +37,10 @@ test('an agent builds 3 parts × 10 floors on a takt in five calls', async () =>
   // 3: the takt
   const k = await call('lob_edit', { handle: h, owner_key, operations: [{ op: 'set_takt', takt_days: 5, train: ['CS', 'DW', 'PT'], buffer_periods: 0 }] });
   assert.equal(k.err, false, JSON.stringify(k.d).slice(0, 300));
+  // (review of item 64, rule A) a field an LOB operation has no use for refuses the list, named; nothing is changed
+  const odd = await call('lob_edit', { handle: h, owner_key, operations: [{ op: 'set_crew', task: 'CS', segment: 1, crews: 2, colour: 'red' }] });
+  assert.equal(odd.err, true);
+  assert.match(odd.d.error.reason, /^operation 1 \(set_crew\): set_crew does not use "colour"/, JSON.stringify(odd.d));
   // 4: onto the takt
   const a = await call('lob_takt', { handle: h, owner_key, apply: true });
   assert.equal(a.err, false, JSON.stringify(a.d).slice(0, 300));
@@ -102,8 +106,11 @@ test('P6CLONE_TOOLSETS lists only the groups asked for', async () => {
     assert.ok(some.includes('lob_view') && some.includes('edit') && !some.includes('open_model') && !some.includes('check_schedule'));
     // (item 64 C) edit's operations follow the groups: the LOB plan's are offered, the 4D links are not — said nowhere, refused as unknown
     assert.ok(/\{op: "lob_create"/.test(editOf(toolsList())) && !/\{op: "link_elements"|\{op: "set_element_status"|\{op: "link_by_rules"/.test(editOf(toolsList())));
-    const off = toolResult((await callTool('edit', { handle: 'x', operations: [{ op: 'link_elements', links: [] }] })).out, true).structuredContent as any;
-    assert.doesNotMatch(JSON.stringify(off), /operation of its own/);
+    // (a real project: the review of item 64 found the handle 'x' refused as unknown before the operation was looked at)
+    const np = toolResult((await callTool('new_project', { id: 'OFF', start: '2026-03-02', currency: 'USD' })).out, false).structuredContent as any;
+    const off = toolResult((await callTool('edit', { handle: np.handle, owner_key: np.owner_key, operations: [{ op: 'link_elements', links: [] }] })).out, true).structuredContent as any;
+    assert.doesNotMatch(JSON.stringify(off), /operation of its own|unknown_handle/);
+    assert.match(JSON.stringify(off), /Unknown operation \\"link_elements\\"/, JSON.stringify(off).slice(0, 300));
     for (const name of ['check_schedule', 'dcma_14']) {
       const r = await callTool(name, { handle: 'x' });
       assert.equal((toolResult(r.out, r.isError).structuredContent as any).error?.code, 'unknown_tool', `a hidden tool cannot be called either (L-8): ${name}`);

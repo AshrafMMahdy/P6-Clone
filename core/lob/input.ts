@@ -2,6 +2,7 @@
 // list; tasks in a compact form; and the edit operations that change the structure (locations, tasks, order, links,
 // takt) beside the driver-matrix edits of edit.ts. Every operation's changes are collected.
 import { edit, type LobEdit } from './edit.ts';
+import { fieldsRefused } from '../notes.ts';
 import { check, locationsAt, LobRefused, MAX_LEVELS, type Driver, type LobChange, type LobLink, type LobLocation, type LobModel, type LobTakt, type LobTask, type Timing } from './model.ts';
 
 export interface LocationsInput { levels: string[]; grid?: number[]; tree?: TreeNode[]; list?: LobLocation[] }
@@ -69,7 +70,13 @@ export type LobOp = LobEdit
 export function applyLobOps(m0: LobModel, ops: LobOp[]): { model: LobModel; changes: LobChange[]; notes: string[] } {
   let m = structuredClone(m0);
   const changes: LobChange[] = [], notes: string[] = [];
-  for (const [k, op] of ops.entries()) {
+  for (const [k, given] of ops.entries()) {
+    // (review of item 64, rule A) every field of an operation is read or refused: a field it has no use for (set_crew {colour}, a task's
+    // misspelt crew_sise) was taken in silence; the agent's operations and a new plan's tasks, links and takt all pass here
+    const read = new Set<PropertyKey>(['op']);
+    const op = (given && typeof given === 'object'
+      ? new Proxy(given, { get: (t, f, r) => { read.add(f); return Reflect.get(t, f, r); }, has: (t, f) => { read.add(f); return Reflect.has(t, f); } })
+      : given) as LobOp;
     try {
       switch (op.op) {
         case 'add_location': {
@@ -97,7 +104,7 @@ export function applyLobOps(m0: LobModel, ops: LobOp[]): { model: LobModel; chan
           m.locations = m.locations.filter((l) => l.code !== op.code);
           break;
         }
-        case 'add_task': { if (m.tasks.some((t) => t.code === op.code)) throw new LobRefused(`A task ${op.code} exists.`); const { op: _o, ...input } = op; m.tasks.push(buildTask(m, input as TaskInput)); changes.push({ task: op.code, field: 'task', old: null, new: op.name }); break; }
+        case 'add_task': { if (m.tasks.some((t) => t.code === op.code)) throw new LobRefused(`A task ${op.code} exists.`); m.tasks.push(buildTask(m, op as unknown as TaskInput)); changes.push({ task: op.code, field: 'task', old: null, new: op.name }); break; }
         case 'remove_task': { m.tasks = m.tasks.filter((t) => t.code !== op.task); m.links = m.links.filter((l) => l.pred !== op.task && l.succ !== op.task); changes.push({ task: op.task, field: 'task', old: op.task, new: null }); break; }
         case 'set_order': {
           const t = m.tasks.find((x) => x.code === op.task) ?? (() => { throw new LobRefused(`No task ${op.task}.`); })();
@@ -141,7 +148,9 @@ export function applyLobOps(m0: LobModel, ops: LobOp[]): { model: LobModel; chan
         case 'set_takt': { m.takt = { taktDays: op.takt_days, ...(op.zone_level ? { zoneLevel: op.zone_level } : {}), ...(op.zones ? { zones: op.zones } : {}), ...(op.train ? { train: op.train } : {}), ...(op.buffer_periods != null ? { bufferPeriods: op.buffer_periods } : {}) }; changes.push({ task: '', field: 'takt', old: m0.takt?.taktDays ?? null, new: op.takt_days }); break; }
         default: { const r = edit(m, op as LobEdit); m = r.model; changes.push(...r.changes); if (r.note) notes.push(`${(op as LobEdit).task}: ${r.note}`); }
       }
-    } catch (e) { throw new LobRefused(`operation ${k + 1} (${op.op}): ${(e as Error).message}`); }
+      const unread = given && typeof given === 'object' ? Object.keys(given).filter((f) => !read.has(f) && (given as Record<string, unknown>)[f] !== undefined) : [];
+      if (unread.length) throw new LobRefused(fieldsRefused(String(given.op), unread));
+    } catch (e) { throw new LobRefused(`operation ${k + 1} (${given?.op}): ${(e as Error).message}`); }
   }
   const problems = check(m);
   if (problems.length) throw new LobRefused(`The plan would not hold together: ${problems.slice(0, 5).join(' ')}`);

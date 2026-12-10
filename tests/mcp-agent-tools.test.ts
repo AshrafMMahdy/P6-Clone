@@ -178,6 +178,22 @@ test('edit and lob_edit run an operation that is its own implementation alone, a
   assert.match(lobMixed.d.error.reason, /lob_edit is an operation of its own: send it alone/);
   const lobOdd = await agent('edit', { handle: h, operations: [{ op: 'link_elements', links: [], colour: 'red' }] });
   assert.match(lobOdd.d.error.reason, /^edit \{op: link_elements\} does not take colour; it takes /, JSON.stringify(lobOdd.d));
+  // (review of item 64) what the operation's implementation is set to is not the agent's to change: refused with the way that gives it
+  const dry = await agent('edit', { handle: h, operations: [{ op: 'link_by_rules', rules: [], dry_run: true }] });
+  assert.match(dry.d.error.reason, /does not take dry_run \(this operation links; what the rules would link, without linking, is list_elements \{rules\}\)/, JSON.stringify(dry.d));
+  const apply = await agent('edit', { handle: h, operations: [{ op: 'lob_apply_takt', apply: false }] });
+  assert.match(apply.d.error.reason, /does not take apply \(this operation applies the takt; the check alone is lob_view \{takt: true\}\)/, JSON.stringify(apply.d));
+  // anything on edit but its operations is refused when an operation of its own is sent (it was dropped without a word)
+  const top = await agent('edit', { handle: h, colour: 'red', operations: [{ op: 'link_elements', links: [] }] });
+  assert.match(top.d.error.reason, /^edit \{op: link_elements\} does not take colour/, JSON.stringify(top.d));
+  // list_elements only reads (its rules are the dry run), and reads one thing per call: two were answered as one, the other dropped
+  assert.equal(toolsList().find((t) => t.name === 'list_elements')!.annotations.readOnlyHint, true);
+  const two = await agent('list_elements', { handle: h, guids: ['g'], links: true });
+  assert.match(two.d.error.reason, /^list_elements reads one thing per call: guids .*, links: true .* or rules/, JSON.stringify(two.d));
+  const two2 = await agent('lob_view', { handle: h, takt: true, forecast: {} });
+  assert.match(two2.d.error.reason, /^lob_view reads one thing per call: takt: true .* or forecast/, JSON.stringify(two2.d));
+  const fc = await agent('lob_view', { handle: h, forecast: { window: 10 } });
+  assert.match(fc.d.error.reason, /^lob_view \{forecast\} does not take forecast\.window; it takes window_days\./, JSON.stringify(fc.d));
 });
 
 test('each argument a description names is one the tool takes (compare tracking: periods; read_table: table optional; usage: each default)', () => {

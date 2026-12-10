@@ -350,6 +350,9 @@ test('a field an operation does not have refuses the list in words, nothing chan
   const l = await call('edit', { handle: h, operations: [{ op: 'link_activities', select: { ids: ['C', 'B', 'A'] }, order_by: 'id', type: 'SS' }] });
   assert.ok(!l.error, JSON.stringify(l.error));
   assert.deepEqual((l.changes as any[]).filter((c) => c.field === 'relationship').map((c) => c.id), ['A SS B', 'B SS C'], 'linked in the order asked for (by Activity ID), not as listed');
+  // with a lag in days: the relationship it builds has no lag in hours, which is not a field the agent sent (review of item 64: refused for it)
+  const lag = await call('edit', { handle: h, operations: [{ op: 'link_activities', select: { ids: ['A', 'C'] }, order_by: 'id', type: 'FS', lag_days: 1 }] });
+  assert.ok(!lag.error, JSON.stringify(lag.error));
   // on any other operation order_by is not a field (the activities are done one by one, in no order that matters): refused, not applied
   const o = await call('edit', { handle: h, operations: [{ op: 'update_activity', select: { ids: ['A', 'B'] }, order_by: 'name', priority: 'high' }] });
   assert.equal(o.error?.reason, 'update_activity does not use "order_by": it is not a field of the operation, or this case has no use for it; send the operation without it.', JSON.stringify(o.error));

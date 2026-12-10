@@ -697,7 +697,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       // an LOB plan's activities: their structure is the plan's (lob_edit), progress and the rest are free
       // a select's activities checked one by one (link_activities and renumber_activities included)
       const lobRefusal = lobGuard(s.db, ops.some((o: any) => o?.select !== undefined) ? expandSelects(s.db, ops) : ops);
-      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan’s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
+      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: lobHint() } };
       let r!: ReturnType<typeof applyOps>;
       try { change(s, ctx.caller, 'Edit', (d) => { r = applyOps(d, a.operations, { hoursPerDay: s.hpd, calendarDays: true, strictFields: true }); if (!r.ok) throw new Error('refused'); }); }
       catch (e) { if (r && !r.ok) return { ok: false, error: { code: 'op_failed', ...r.error, hint: 'Fix that operation (the message says what is wrong) and send the list again; nothing was changed.' } }; throw e; }
@@ -1202,7 +1202,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
         const refused = refusedRows((res as ReturnType<typeof applyImport> | undefined)?.refused ?? []);
         return listedAnswer('import_excel', { applied: false, summary: plan.summary, notes: tidyNotes([...plan.warnings, ...(refused.length ? [`${plural(refused.length, 'row')} would be refused and skipped by the real run; the rest would be applied.`] : [])]), ...(lobRefusal ? { refused_all: lobRefusal } : {}), ...(refused.length ? { refused } : {}), operations: plan.ops.map((o, i) => ({ ...o, sheet_row: `${plan.rows[i].sheet}!${plan.rows[i].row}` })) }, ['operations', 'refused']); // (the first 25 with operations_total and refused_total, all of them in a file: item 26)
       }
-      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan\u2019s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.' } };
+      if (lobRefusal) return { ok: false, error: { code: 'op_failed', message: lobRefusal, hint: lobHint() } };
       const res = change(s, ctx.caller, `Import ${basename(path)}`, (d) => applyImport(d, plan, { hoursPerDay: s.hpd, calendarDays: true }));
       if (!res.applied) dropLast(s);
       const refused = refusedRows(res.refused);
@@ -1510,7 +1510,7 @@ async function callToolRun(name: string, a: Record<string, any>, sessionCaller?:
     if (plain && out && typeof out === 'object' && !Array.isArray(out) && Array.isArray((out as { notes?: unknown }).notes)) { const t = tidyNotes((out as { notes: string[] }).notes); if (t.length) (out as { notes: string[] }).notes = t; else delete (out as { notes?: unknown }).notes; }
     // a tool that can change a project says whether that project now has unsaved changes
     const h = handle ?? (plain && typeof (out as { handle?: unknown }).handle === 'string' ? (out as { handle: string }).handle : undefined);
-    if (plain && h && MUTATES.has(name) && !(name === 'lob_takt' && a.apply !== true)) { // lob_takt's check reads only (L-9)
+    if (plain && h && MUTATES.has(name) && !(name === 'lob_takt' && a.apply !== true) && !(name === 'link_by_rules' && a.dry_run === true)) { // lob_takt's check and link_by_rules' dry run (list_elements {rules}) read only (L-9; item 64)
       out = { ...(out as object), unsaved_changes: isDirty(h) }; scheduleCheckpoint(h); }
     const s = handle ? sessions.get(handle) : undefined;
     if (s?.notice && plain) { const n = s.notice; s.notice = undefined; return { ...(out as object), _notice: n }; }
@@ -1735,6 +1735,11 @@ const DESKTOP_ONLY = new Set(['tia', 'windows_analysis', 'crash_schedule', 'revi
 const INSIDE = new Set(['find_activities', 'critical_path', 'list_tables']);
 const AGENT = buildAgentTools(ENGINE_TOOLS as ToolDef[], (n) => !DESKTOP_ONLY.has(n) && !INSIDE.has(n));
 const agentSet = (name: string) => SPECS.find((x) => x.name === name)?.set ?? toolsetOf(name);
+/** The way to change an LOB plan, as this server offers it (review of item 64: a server without the lob toolset named an operation it
+ *  calls unknown). */
+const lobHint = (): string => (offered('lob_edit')
+  ? 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan\u2019s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.'
+  : 'This server does not offer the LOB operations (P6CLONE_TOOLSETS has no lob): change the plan where they are offered (Extensions > LOB in the app); progress, notes, resources and other codes edit as usual.');
 /** An implementation this server offers (its toolset is on): edit's operations that run one follow it (item 64 C). */
 const offered = (impl: string): boolean => inToolsets(toolsetOf(impl));
 /** The engine's implementations with their definitions (the desktop app's panels and the engine's own tests; an agent is given toolsList). */

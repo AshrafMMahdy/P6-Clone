@@ -3,7 +3,7 @@
 Since 2026-11-29 an agent connected to the MCP server is given 34 tools, one a job (33, and the HRM reasoner `optimize_schedule` again since 2026-11-30; 31 since item 64, below) (`mcp/agentTools.ts` builds them; each
 runs the engine's own implementation of that job, chosen by its arguments, so its answer is that implementation's answer).
 The desktop app's panels call the implementations themselves by name (`callEngineTool` in `mcp/server.ts`). The README's
-Tools paragraph describes the 34.
+Tools paragraph describes the 31.
 
 Docs written before that date (the feature matrix, the 4D, LOB and analysis plans, the switch-over notes) name the tools as
 they were then; the table below gives each earlier name's place now. "Desktop only" is kept for the desktop app's own

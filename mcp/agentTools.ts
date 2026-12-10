@@ -12,7 +12,9 @@ type Props = Record<string, Record<string, unknown>>;
  *  send (hidden), and how the agent's arguments become the implementation's (rename: agent name → implementation name). */
 interface Part { impl: string; value?: string; hide?: string[]; rename?: Record<string, string>; fixed?: Record<string, unknown>; label: string;
   /** the implementation's description as the agent reads it, where it describes what the agent may not use (lint's platform profile) */
-  describe?: (d: string) => string }
+  describe?: (d: string) => string;
+  /** where an argument the part does not take is another call's: what to send instead (a fixed or hidden argument's way, item 64) */
+  steer?: Record<string, string> }
 interface Section { key: string; impl: string; label: string; asIs?: boolean }
 interface Spec {
   name: string; set: 'core' | 'analysis' | '4d' | 'lob'; lead: string;
@@ -135,9 +137,16 @@ export const SPECS: Spec[] = [
   // would link — is this tool's)
   { name: 'list_elements', set: '4d', lead: 'Model elements; with guids, every property of those elements; links: true, the gaps in the 4D links; rules, what those rules would link (nothing is linked: edit {op: "link_by_rules"} links).',
     pick: (a) => (a.guids != null ? 'element_info' : a.links === true ? 'link_status' : a.rules != null ? 'link_by_rules' : 'list_elements'),
+    // (read-only: rules here are the dry run; edit's operation link_by_rules links)
+    annotations: { readOnlyHint: true, openWorldHint: false },
     extra: { links: { type: 'boolean', description: 'true: the gaps in the 4D links.' } },
+    // (review of item 64: guids with links: true answered the elements and dropped the gaps without a word)
+    check: (a) => ([a.guids != null, a.links === true, a.rules != null].filter(Boolean).length > 1 ? 'list_elements reads one thing per call: guids (those elements), links: true (the gaps in the 4D links) or rules (what they would link). Send them as separate calls.' : null),
     parts: [{ impl: 'list_elements', label: 'the list' }, { impl: 'element_info', label: 'guids: every property, quantity and link of each' },
-      { impl: 'link_status', label: 'links: true — the gaps' }, { impl: 'link_by_rules', fixed: { dry_run: true }, label: 'rules: what they would link (a dry run)' }] },
+      { impl: 'link_status', label: 'links: true — the gaps' },
+      { impl: 'link_by_rules', fixed: { dry_run: true }, label: 'rules: what they would link (a dry run)',
+        describe: (d) => d.replace(/ dry_run: true answers what each rule would link, conflicts and what stays unlinked, without changing anything; run it first\. Applied rules are kept with the project\./, ' Answers what each rule would link, conflicts and what stays unlinked; nothing is linked (edit {op: "link_by_rules"} links, and keeps the rules with the project).'),
+        steer: { dry_run: 'list_elements {rules} is always the dry run; edit {operations: [{op: "link_by_rules", rules}]} links' } }] },
   { name: 'simulate_4d', set: '4d', lead: 'The 4D state of the model on dates; against a baseline, element by element.',
     pick: (a) => (a.against != null ? 'compare_4d' : 'simulate_4d'),
     parts: [{ impl: 'simulate_4d', label: 'the state' }, { impl: 'compare_4d', label: 'against: progress against a baseline on a date' }] },
@@ -148,8 +157,10 @@ export const SPECS: Spec[] = [
     // (read-only: the takt check's apply is edit's operation lob_apply_takt, hidden here)
     annotations: { readOnlyHint: true, openWorldHint: false },
     pick: (a) => (a.takt === true ? 'lob_takt' : a.forecast != null ? 'lob_forecast' : 'lob_view'),
+    check: (a) => (a.takt === true && a.forecast != null ? 'lob_view reads one thing per call: takt: true (the takt check) or forecast (the trades at the rates achieved). Send them as separate calls.' : null),
     extra: { takt: { type: 'boolean', description: 'The takt check (set_takt first: edit {op: "lob_edit", operations: [{op: "set_takt", …}]}).' }, forecast: { type: 'object', description: '{window_days}: each trade forecast at the rate it achieved (default 21 days).' } },
-    parts: [{ impl: 'lob_view', label: 'the plan' }, { impl: 'lob_takt', label: 'takt: true', hide: ['apply'] }, { impl: 'lob_forecast', label: 'forecast', hide: ['window_days'] }] },
+    parts: [{ impl: 'lob_view', label: 'the plan' }, { impl: 'lob_takt', label: 'takt: true', hide: ['apply'], describe: (d) => d.replace(/ apply: true sizes the crews to fit, holds every zone to one takt period, paces the trades and links them as a train with the buffer periods; one undoable change, every value that moved listed\./, ' Applying it is edit {operations: [{op: "lob_apply_takt"}]}.'),
+          steer: { apply: 'the takt is applied with edit {operations: [{op: "lob_apply_takt"}]}' } }, { impl: 'lob_forecast', label: 'forecast', hide: ['window_days'] }] },
 ];
 
 /** The agent's call as the implementation's: the implementation, its arguments, and the agent's arguments it does not take. */
@@ -161,17 +172,24 @@ export interface Routed { impl: string; args: Record<string, any>; label: string
  *  refused in words, as it would not be one transaction). Item 64 (C, owner 2026-12-10): the LOB plan's changes and the 4D links and site
  *  status are edit's operations too — edit is the one door for every change of the project (their tools lob_edit, link_elements and
  *  set_element_status went). */
-export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Record<string, unknown> }>> = {
+export const OP_IMPLS: Record<string, Record<string, { impl: string; fixed?: Record<string, unknown>; describe?: (d: string) => string; steer?: Record<string, string> }>> = {
   edit: {
     set_4d_keys: { impl: 'set_4d_keys' }, create_report: { impl: 'create_report' },
-    lob_create: { impl: 'lob_create' }, lob_edit: { impl: 'lob_edit' }, lob_apply_takt: { impl: 'lob_takt', fixed: { apply: true } },
-    link_elements: { impl: 'link_elements' }, link_by_rules: { impl: 'link_by_rules', fixed: { dry_run: false } }, set_element_status: { impl: 'set_element_status' },
+    lob_create: { impl: 'lob_create' }, lob_edit: { impl: 'lob_edit' },
+    lob_apply_takt: { impl: 'lob_takt', fixed: { apply: true }, steer: { apply: 'this operation applies the takt; the check alone is lob_view {takt: true}' } },
+    link_elements: { impl: 'link_elements' },
+    // (the dry run is list_elements {rules}: an edit operation changes the project)
+    link_by_rules: { impl: 'link_by_rules', fixed: { dry_run: false }, describe: (d) => d.replace(/ dry_run: true answers what each rule would link, conflicts and what stays unlinked, without changing anything; run it first\./, ' What the rules would link, conflicts and what stays unlinked, without linking: list_elements {rules} — run it first.'),
+      steer: { dry_run: 'this operation links; what the rules would link, without linking, is list_elements {rules}' } },
+    set_element_status: { impl: 'set_element_status' },
   },
 };
 
 /** Arguments a caller (the platform) may set on every call of a tool, which apply to the parts that have them: where an analysis's result files go
  *  (said once in the server's instructions) and overwrite, which only the project-file save refuses without (the other formats replace their file). */
 const RESULT_ARGS = ['export', 'export_name', 'overwrite'];
+/** An argument that is an object of another implementation's own arguments (lob_view's forecast: lob_forecast's), and the fields it takes. */
+const OBJECT_ARGS: Record<string, string[]> = { forecast: ['window_days'] };
 
 export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => boolean) {
   const engine = new Map(engineList.map((t) => [t.name, t]));
@@ -230,13 +248,17 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     const out: string[] = [];
     const subs = keys.filter((k) => k.includes('.'));
     for (const key of [...new Set(subs.map((k) => k.split('.')[0]))]) {
-      const x = s.sections!.find((y) => y.key === key)!;
-      out.push(`${s.name} {${key}} does not take ${subs.filter((k) => k.startsWith(`${key}.`)).join(', ')}; it takes ${Object.keys(sectionProps(x)).join(', ')}.`);
+      const x = s.sections?.find((y) => y.key === key);
+      out.push(`${s.name} {${key}} does not take ${subs.filter((k) => k.startsWith(`${key}.`)).join(', ')}; it takes ${(x ? Object.keys(sectionProps(x)) : OBJECT_ARGS[key]).join(', ')}.`);
     }
     const top = keys.filter((k) => !k.includes('.'));
     if (top.length) {
       const takes = [...ok.keys(), ...(s.selector ? [s.selector.key] : []), ...(s.pickKeys ?? []), ...Object.keys(s.extra ?? {}), ...(s.sections ?? []).map((x) => x.key)].filter((t) => !SKIP.has(t));
-      const each = top.map((k) => { const by = s.parts.filter((p) => p !== part && allowed(engine, p).has(k)).map((p) => partName(s, p)); return by.length ? `${k} (${by.join(', ')} takes it)` : k; });
+      const each = top.map((k) => {
+        if (part.steer?.[k]) return `${k} (${part.steer[k]})`;
+        const by = s.parts.filter((p) => p !== part && allowed(engine, p).has(k)).map((p) => partName(s, p));
+        return by.length ? `${k} (${by.join(', ')} takes it)` : k;
+      });
       out.push(`${label} does not take ${each.join(', ')}; it takes ${[...new Set(takes)].join(', ')}.`);
     }
     return out;
@@ -276,8 +298,8 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
       else if (['handle', 'caller', 'async', 'owner_key'].includes(k)) args[k] = v;
       else if (!own.has(k) && !(RESULT_ARGS.includes(k) && s.parts.some((p) => allowed(engine, p).has(k)))) unused.push(k);
     }
-    // (lob_view's forecast: {window_days} is lob_forecast's own argument)
-    if (part.impl === 'lob_forecast' && a.forecast && typeof a.forecast === 'object') Object.assign(args, a.forecast);
+    // (lob_view's forecast: {window_days} is lob_forecast's own argument; anything else in it is not taken — review of item 64: it was passed on)
+    if (part.impl === 'lob_forecast' && a.forecast && typeof a.forecast === 'object') for (const [k, v] of Object.entries(a.forecast)) { if (OBJECT_ARGS.forecast.includes(k)) args[k] = v; else unused.push(`forecast.${k}`); }
     const sections = (s.sections ?? []).filter((x) => a[x.key] != null && a[x.key] !== false).map((x) => {
       const own = sectionProps(x), given = a[x.key] && typeof a[x.key] === 'object' && !Array.isArray(a[x.key]) ? a[x.key] as Record<string, unknown> : {};
       for (const k of Object.keys(given)) if (!(k in own)) unused.push(`${x.key}.${k}`);
@@ -290,7 +312,7 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
   /** edit says the operations that are another implementation (sent alone): those whose implementation this server offers (`on`: its toolsets). */
   function opsLine(name: string, on: (impl: string) => boolean): string {
     const ops = Object.entries(OP_IMPLS[name] ?? {}).filter(([, x]) => on(x.impl));
-    return ops.length ? `\n\nOperations sent alone (each its own change): ${ops.map(([op, x]) => `{op: "${op}"${x.impl === 'lob_takt' ? '' : ', …its fields'}} — ${x.impl === 'lob_takt' ? 'apply the takt that lob_view {takt: true} checked (One undoable change).' : engine.get(x.impl)!.description}`).join(' ')}` : '';
+    return ops.length ? `\n\nOperations sent alone (each its own change): ${ops.map(([op, x]) => `{op: "${op}"${x.impl === 'lob_takt' ? '' : ', …its fields'}} — ${x.impl === 'lob_takt' ? 'apply the takt that lob_view {takt: true} checked (One undoable change).' : (x.describe ?? ((d: string) => d))(engine.get(x.impl)!.description)}`).join(' ')}` : '';
   }
   /** edit with one operation that is its own implementation (one this server offers: `on`): that implementation, the operation's fields as its
    *  arguments. An operation whose implementation is not offered is an unknown operation, as its tool was an unknown tool. */
@@ -302,12 +324,19 @@ export function buildAgentTools(engineList: ToolDef[], keep: (name: string) => b
     if (!own.length) return null;
     if (ops.length > 1) return { refused: `${own.map((o: any) => o.op).join(', ')} is an operation of its own: send it alone (operations: [{op: "${own[0].op}", …}]), and the other operations in another ${name} call.` };
     const { op, ...fields } = own[0], to = table[op];
+    // what the operation's implementation takes (its fixed arguments are not the agent's: sent, they are refused with the way that
+    // gives them — a dry run of link_by_rules is list_elements {rules}; review of item 64: they were overridden without a word)
+    const ok = allowed(engine, { impl: to.impl, label: '', fixed: to.fixed });
     const args: Record<string, any> = { ...fields, ...(to.fixed ?? {}) };
-    for (const k of ['handle', 'caller', 'async', 'owner_key', 'project']) if (a[k] != null && args[k] == null) args[k] = a[k];
-    const ok = allowed(engine, { impl: to.impl, label: '' });
-    const unused = Object.keys(fields).filter((k) => !ok.has(k) && k !== 'project');
+    for (const k of ['handle', 'caller', 'async', 'owner_key']) if (a[k] != null && args[k] == null) args[k] = a[k];
+    // the project, on the call or the operation, only where the implementation takes one; anything else on the call but the operations is
+    // edit's own argument, and an operation of its own takes none (review of item 64: they were dropped without a word)
+    if (a.project != null && fields.project == null && ok.has('project')) args.project = a.project;
+    const unused = [...Object.keys(fields).filter((k) => !ok.has(k)),
+      ...Object.keys(a).filter((k) => !['operations', 'handle', 'caller', 'async', 'owner_key'].includes(k) && !(k === 'project' && ok.has('project')) && !(k in fields))];
     const label = `${name} {op: ${op}}`;
-    return { impl: to.impl, args, label, unused, sections: [], ...(unused.length ? { unusedNotes: [`${label} does not take ${unused.join(', ')}; it takes ${[...ok.keys()].filter((t) => !SKIP.has(t)).join(', ')}.`] } : {}) };
+    const each = unused.map((k) => (to.steer?.[k] ? `${k} (${to.steer[k]})` : k));
+    return { impl: to.impl, args, label, unused, sections: [], ...(unused.length ? { unusedNotes: [`${label} does not take ${each.join(', ')}; it takes ${[...ok.keys()].filter((t) => !SKIP.has(t)).join(', ')}.`] } : {}) };
   }
   return { tools, route, routeOp, opsLine, replaced };
 }

@@ -150,7 +150,7 @@ export function loadUpdates(a: Record<string, any>, s: Session, h: Pick<Analysis
         const cur = current(), prev = [...updates].reverse().find((x) => x.db !== s.db || x.projId === cur.proj_id) ?? { name: 'current', db: s.db, projId: cur.proj_id };
         releases.push(reserveMemory(s.bytes, `Building update ${i + 1} (a copy of the project) for ${o.tool}`, 'pass fewer progress updates, or save them as files and open them'));
         const db = structuredClone(prev.db) as Db, dd = h.dd(u.data_date) ?? fail('bad_input', `updates[${i}].data_date is not a date.`, 'YYYY-MM-DD');
-        const r = applyOps(db, u.progress, { hoursPerDay: s.hpd, calendarDays: true });
+        const r = applyOps(db, u.progress, { hoursPerDay: s.hpd, calendarDays: true, strictFields: true }); // (edit operations: as strict as edit, item 64.1)
         if (!r.ok) fail('bad_input', `updates[${i}] operation ${r.error!.index + 1}: ${r.error!.message}`, '');
         if (!scheduleProjects(db, [prev.projId], { dataDate: dd }).ok) fail('schedule_failed', `updates[${i}] cannot be scheduled.`, '');
         updates.push({ name: String(u.name ?? `update at ${String(u.data_date)}`), db, projId: prev.projId });
@@ -512,7 +512,10 @@ export async function runAnalysis(name: string, a: Record<string, any>, s: Sessi
       let id = `${cur.proj_short_name}-TIA`;
       for (let k = 2; rows(s.db, 'PROJECT').some((p) => p.proj_short_name.toLowerCase() === id.toLowerCase()); k++) id = `${cur.proj_short_name}-TIA${k}`;
       h.apply(`TIA ${id}`, (d) => {
-        const x = applyOps(d, [{ op: 'copy_project', from: cur.proj_short_name, id, keep_progress: true }, ...a.fragnet.map((op: Record<string, unknown>) => ({ ...op, project: id, pred_project: undefined, succ_project: undefined }))], { hoursPerDay: s.hpd, calendarDays: true });
+        // (the fragnet as measured: as strict as edit, item 64.1; the copy's project is put in here, not by the agent)
+        const projectAdded = new WeakSet<object>();
+        const fragnet = a.fragnet.map((op: Record<string, unknown>) => { const w = { ...op, project: id, pred_project: undefined, succ_project: undefined }; projectAdded.add(w); return w; });
+        const x = applyOps(d, [{ op: 'copy_project', from: cur.proj_short_name, id, keep_progress: true }, ...fragnet], { hoursPerDay: s.hpd, calendarDays: true, strictFields: true, projectAdded });
         if (!x.ok) fail('bad_input', x.error!.message, '');
         const copy = rows(d, 'PROJECT').find((p) => p.proj_short_name === id)!;
         reschedule(d, [copy.proj_id], dd != null ? { dataDate: dd } : {});

@@ -53,7 +53,7 @@ if (process.argv[2] === '--one') {
       for (let i = 1; i < acts.length; i++) ops.push({ op: 'add_relationship', pred: acts[i - 1].id, succ: acts[i].id });
       await call('edit', { handle: h, owner_key, operations: ops });
       await call('schedule', { handle: h, owner_key });
-      const r = await call('link_elements', { handle: h, owner_key, rules: acts.map((a) => ({ type: 'scope', activity: a.id, storey: a.storey, class: a.cls })) });
+      const r = await call('edit', { handle: h, owner_key, operations: [{ op: 'link_by_rules', rules: acts.map((a) => ({ type: 'scope', activity: a.id, storey: a.storey, class: a.cls })) }] });
       const k = await call('edit', { handle: h, owner_key, operations: [{ op: 'set_4d_keys' }] });
       return { activities: acts.length, links: r.links ?? r.added, keys: k.set };
     });

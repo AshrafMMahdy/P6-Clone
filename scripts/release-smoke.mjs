@@ -39,12 +39,13 @@ const init = await rpc('initialize', { protocolVersion: '2025-03-26', capabiliti
 child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const tools = (await rpc('tools/list', {})).result?.tools ?? [];
 const names = tools.map((t) => t.name);
-// the agent's 34 tools (item 29.4; optimize_schedule again since 29.6): one tool per job, its parts chosen by its arguments
-const FOURD = ['open_model', 'list_elements', 'quantities', 'link_elements', 'simulate_4d', 'set_element_status', 'render_4d'];
-const LOB = ['lob_edit', 'lob_view'];
+// the agent's 31 tools (item 29.4; optimize_schedule again since 29.6; item 64: the LOB plan's changes, the 4D links and site status are edit's
+// operations): one tool per job, its parts chosen by its arguments
+const FOURD = ['open_model', 'list_elements', 'quantities', 'simulate_4d', 'render_4d'];
+const LOB = ['lob_view'];
 const ANALYSIS = ['check_schedule', 'float_paths', 'usage', 'evaluate', 'compare', 'monte_carlo', 'level_resources', 'optimize_schedule'];
 for (const need of ['open_file', 'read_table', 'new_project', 'edit', 'schedule', 'import_file', 'save', 'report', 'server_status', 'project_summary', 'activity_table', 'get_activity', ...ANALYSIS, ...FOURD, ...LOB]) if (!names.includes(need)) failures.push(`missing tool ${need}`);
-const GONE = ['dcma_14', 'lint', 'list_tables', 'export_pdf', 'evaluate_batch', 'crash_schedule', 'windows_analysis', 'tia', 'lob_create', 'synchro_cloud'];
+const GONE = ['dcma_14', 'lint', 'list_tables', 'export_pdf', 'evaluate_batch', 'crash_schedule', 'windows_analysis', 'tia', 'lob_create', 'synchro_cloud', 'lob_edit', 'link_elements', 'set_element_status'];
 for (const g of GONE) if (names.includes(g)) failures.push(`${g} is still a tool of its own`);
 if (!JSON.stringify(tools.find((t) => t.name === 'compare')?._meta?.['whiq/files']?.read ?? []).includes('updates[].path')) failures.push('compare has no _meta["whiq/files"] for its updates');
 
@@ -98,7 +99,7 @@ else {
     const NH = { handle: nw.handle, owner_key: nw.owner_key };
     await call('edit', { ...NH, operations: [{ op: 'add_activity', id: 'W1', name: 'Walls', duration_days: 5 }] });
     const walls = (await call('list_elements', { handle: nw.handle })).elements ?? [];
-    await call('link_elements', { ...NH, links: [{ activity: 'W1', guids: walls.map((e) => e.guid) }] });
+    await call('edit', { ...NH, operations: [{ op: 'link_elements', links: [{ activity: 'W1', guids: walls.map((e) => e.guid) }] }] });
     for (const target of ['navisworks', 'synchro', 'ifc4d', 'csv']) {
       const x = await call('save', { handle: nw.handle, format: '4d', target, path: join(dir, `nwc-4d-${target}`) });
       const ifc = (x.written ?? []).find((f) => /\.ifc$/i.test(f));
@@ -114,16 +115,16 @@ else {
   if (!info.elements?.length) failures.push(`list_elements {guids}: ${JSON.stringify(info).slice(0, 200)}`);
   const imp4 = await call('import_file', { ...H, kind: '4d', path: ifcFixture });
   if (imp4.added !== 5) failures.push(`import_file {kind: 4d} (IFC4 4D): ${JSON.stringify(imp4).slice(0, 200)}`);
-  const le = await call('link_elements', { ...H, links: [{ activity: 'Slab1', guids: [g0], role: 'temporary' }] });
-  if (le.added == null) failures.push(`link_elements: ${JSON.stringify(le).slice(0, 200)}`);
-  const rules = await call('link_elements', { ...H, dry_run: true, rules: [{ type: 'scope', activity: 'Wall1', class: 'IfcWall' }] });
-  if (!rules.rules?.length && !rules.preview?.length) failures.push(`link_elements {rules}: ${JSON.stringify(rules).slice(0, 200)}`);
-  await call('link_elements', { handle: m4.handle });
+  const le = await call('edit', { ...H, operations: [{ op: 'link_elements', links: [{ activity: 'Slab1', guids: [g0], role: 'temporary' }] }] });
+  if (le.added == null) failures.push(`edit {op: link_elements}: ${JSON.stringify(le).slice(0, 200)}`);
+  const rules = await call('list_elements', { handle: m4.handle, rules: [{ type: 'scope', activity: 'Wall1', class: 'IfcWall' }] });
+  if (!rules.rules?.length && !rules.preview?.length) failures.push(`list_elements {rules}: ${JSON.stringify(rules).slice(0, 200)}`);
+  await call('list_elements', { handle: m4.handle, links: true });
   await call('quantities', { handle: m4.handle, group_by: 'activity' });
   const keys = await call('edit', { ...H, operations: [{ op: 'set_4d_keys', from: 'activity_id' }] });
   if (!keys.set) failures.push(`edit {op: set_4d_keys}: ${JSON.stringify(keys).slice(0, 200)}`);
-  const st4 = await call('set_element_status', { ...H, guids: [g0], status: 'installed', date: '2026-03-03' });
-  if (st4.recorded !== 1) failures.push(`set_element_status: ${JSON.stringify(st4).slice(0, 200)}`);
+  const st4 = await call('edit', { ...H, operations: [{ op: 'set_element_status', guids: [g0], status: 'installed', date: '2026-03-03' }] });
+  if (st4.recorded !== 1) failures.push(`edit {op: set_element_status}: ${JSON.stringify(st4).slice(0, 200)}`);
   // every export, and the clone's own packages read back
   const ex = {};
   for (const target of ['navisworks', 'synchro', 'ifc4d', 'csv']) {
@@ -161,10 +162,10 @@ else {
 // LOB: a plan of 2 parts x 3 floors beside the CPM project, edited, on a takt, forecast, to Tactplan and back
 {
   const L = { handle, owner_key };
-  const c = await call('lob_edit', { ...L, operations: [{ op: 'create', id: 'SLOB', start: '2026-03-02', locations: { levels: ['Part', 'Floor'], grid: [2, 3] }, tasks: [{ code: 'CS', name: 'Concrete', consumption: 9, quantity: 60, crew_size: 18 }, { code: 'PW', name: 'Plaster', consumption: 0.5, quantity: 1000, crew_size: 10 }], links: [{ pred: 'CS', succ: 'PW', location_lag: 1 }] }] });
-  if (c.activities?.added !== 12) failures.push(`lob_edit {op: create}: ${JSON.stringify(c).slice(0, 200)}`);
-  const e = await call('lob_edit', { ...L, project: 'SLOB', operations: [{ op: 'split', task: 'PW', at: 'P2F1' }, { op: 'set_crew', task: 'PW', segment: 2, crew_size: 20 }, { op: 'set_takt', takt_days: 5 }] });
-  if (!e.changes?.some((x) => x.field === 'crew_size')) failures.push(`lob_edit: ${JSON.stringify(e).slice(0, 200)}`);
+  const c = await call('edit', { ...L, operations: [{ op: 'lob_create', id: 'SLOB', start: '2026-03-02', locations: { levels: ['Part', 'Floor'], grid: [2, 3] }, tasks: [{ code: 'CS', name: 'Concrete', consumption: 9, quantity: 60, crew_size: 18 }, { code: 'PW', name: 'Plaster', consumption: 0.5, quantity: 1000, crew_size: 10 }], links: [{ pred: 'CS', succ: 'PW', location_lag: 1 }] }] });
+  if (c.activities?.added !== 12) failures.push(`edit {op: lob_create}: ${JSON.stringify(c).slice(0, 200)}`);
+  const e = await call('edit', { ...L, project: 'SLOB', operations: [{ op: 'lob_edit', operations: [{ op: 'split', task: 'PW', at: 'P2F1' }, { op: 'set_crew', task: 'PW', segment: 2, crew_size: 20 }, { op: 'set_takt', takt_days: 5 }] }] });
+  if (!e.changes?.some((x) => x.field === 'crew_size')) failures.push(`edit {op: lob_edit}: ${JSON.stringify(e).slice(0, 200)}`);
   const v = await call('lob_view', { handle, project: 'SLOB', svg: join(dir, 'lob.svg') });
   if (v.tasks?.length !== 2 || !existsSync(join(dir, 'lob.svg'))) failures.push(`lob_view: ${JSON.stringify(v).slice(0, 200)}`);
   const k = await call('lob_view', { handle, project: 'SLOB', takt: true });

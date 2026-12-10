@@ -31,9 +31,10 @@ export interface OpsResult { ok: boolean; applied: number; results: unknown[]; w
  *  allowLoops: relationships that close a loop are added (the tests build the looped schedules the loop checks are run on), else the
  *  edit is refused at the one that closed it. */
 /** strictFields (the agent's edit, item 64.1, rule A): a field an operation did not read refuses the list — it was said in a warning and
- *  the edit went on without it. */
-export interface OpsOptions { hoursPerDay?: number; calendarDays?: boolean; allowLoops?: boolean; strictFields?: boolean }
-interface Batch { calDays: boolean; at?: number; added: { pred: string; succ: string; at: number }[]; notUsed?: Set<string>; strict?: boolean }
+ *  the edit went on without it. projectAdded: the operations whose "project" the caller put in, not the agent (the desktop's assistant
+ *  names the open project on each): an operation with no use for it is not refused for a field the agent never sent. */
+export interface OpsOptions { hoursPerDay?: number; calendarDays?: boolean; allowLoops?: boolean; strictFields?: boolean; projectAdded?: WeakSet<object> }
+interface Batch { calDays: boolean; at?: number; added: { pred: string; succ: string; at: number }[]; notUsed?: Set<string>; strict?: boolean; projectAdded?: WeakSet<object> }
 
 /** WBS elements by id, root (per project), lower-case path and short name: positions in the real rows, kept for the
  *  edit (db.ts tableCache; a code or parent changed in place: dropIndexes). */
@@ -138,7 +139,7 @@ export function applyOps(db: Db, ops: unknown, o: OpsOptions = {}): OpsResult {
   const hpd = o.hoursPerDay ?? 8;
   const results: unknown[] = [], warnings: string[] = [];
   let at = -1;
-  const batch: Batch = { calDays: !!o.calendarDays, added: [], strict: !!o.strictFields };
+  const batch: Batch = { calDays: !!o.calendarDays, added: [], strict: !!o.strictFields, projectAdded: o.projectAdded };
   try {
     withIdCache(() => record(db, (d) => {
       for (at = 0; at < list.length; at++) {
@@ -189,7 +190,9 @@ function apply(db: Db, op: Op, hpd: number, warnings: string[], batch: Batch): u
   const read = new Set<PropertyKey>(['op']);
   const all = (t: object) => { for (const k of Reflect.ownKeys(t)) read.add(k); return Reflect.ownKeys(t); };
   const out = applyOne(db, new Proxy(op, { get: (t, k, r) => { read.add(k); return Reflect.get(t, k, r); }, has: (t, k) => { read.add(k); return Reflect.has(t, k); }, ownKeys: all }) as Op, hpd, warnings, batch);
-  const unread = Object.keys(op).filter((k) => !read.has(k));
+  // (a key holding undefined is no field given: an operation built inside the engine — link_activities' add_relationship with no lag_hours —
+  // was refused for a field the agent never sent; review of item 64)
+  const unread = Object.keys(op).filter((k) => !read.has(k) && (op as Record<string, unknown>)[k] !== undefined && !(k === 'project' && batch.projectAdded?.has(op)));
   if (batch.strict && unread.length) fail(fieldsRefused(String(op.op), unread));
   for (const k of unread) { const note = fieldNotUsed(String(op.op), k); if (!(batch.notUsed ??= new Set()).has(note)) { batch.notUsed.add(note); warnings.push(note); } }
   return out;

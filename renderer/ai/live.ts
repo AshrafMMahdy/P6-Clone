@@ -379,13 +379,19 @@ async function runCall(name: string, args: Record<string, any>, givenUp: () => b
         // the agent was told the call failed while the user was deciding: nothing is changed now (item 26: a given-up call does not land later)
         if (givenUp()) return { error: 'This call was given up before the user answered (no answer in time): nothing was changed.' };
         // operations need not name the project: the open one, or the one this batch creates (from its add_project on)
+        // (item 64.1, rule A: a field the agent sent that the operation has no use for refuses the call, as the agent's edit does; the
+        // project put in here is not the agent's, so an operation with no use for it is not refused for it)
+        const projectAdded = new WeakSet<object>();
         const withProj = ops.map((o: Record<string, unknown>) => {
           if ((o?.op === 'add_project' || o?.op === 'copy_project') && typeof o.id === 'string') { proj = o.id.trim(); return o; }
-          return proj && o?.op !== 'add_calendar' && o?.op !== 'add_holidays' && o?.op !== 'add_resource' ? { project: proj, ...o } : o;
+          if (!proj || o?.op === 'add_calendar' || o?.op === 'add_holidays' || o?.op === 'add_resource') return o;
+          const w = { project: proj, ...o };
+          if (o?.project === undefined) projectAdded.add(w);
+          return w;
         });
         let r!: ReturnType<typeof applyOps>;
         const before = new Set(rows(getDb(), 'TASK').map((t) => t.task_id));
-        mutate(`AI: ${ops.length} change(s)`, (d) => { r = applyOps(d, withProj, { hoursPerDay: getUi().prefs.hoursPerDay, calendarDays: true }); if (!r.ok) throw new Error(`operation ${r.error!.index + 1} (${(r.error!.op as { op?: string })?.op ?? '?'}): ${r.error!.message} Nothing in this call was applied.`); });
+        mutate(`AI: ${ops.length} change(s)`, (d) => { r = applyOps(d, withProj, { hoursPerDay: getUi().prefs.hoursPerDay, calendarDays: true, strictFields: true, projectAdded }); if (!r.ok) throw new Error(`operation ${r.error!.index + 1} (${(r.error!.op as { op?: string })?.op ?? '?'}): ${r.error!.message} Nothing in this call was applied.`); });
         // a created project is opened on screen, like File > Open
         const created = withProj.filter((o: Record<string, unknown>) => o?.op === 'add_project' || o?.op === 'copy_project').at(-1) as { id?: string } | undefined;
         const newId = created && rows(getDb(), 'PROJECT').find((p) => p.proj_short_name === String(created.id).trim() && !p._baseline_of)?.proj_id;

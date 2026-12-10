@@ -200,7 +200,7 @@ export function timeImpact(db: Db, projIds: string[], fragnet: unknown[], o: { d
   const seeds = added.size ? added : touched;
   const im = onScratch(db, (d) => {
     // days in the ops: each activity's calendar (MCP, CLI) or the fixed hours per day (the desktop app), as the caller edits
-    const a = applyOps(d, fragnet, { hoursPerDay: o.hoursPerDay ?? 8, calendarDays: o.calendarDays ?? true });
+    const a = applyOps(d, fragnet, { hoursPerDay: o.hoursPerDay ?? 8, calendarDays: o.calendarDays ?? true, strictFields: true }); // (the fragnet is edit operations: a field one does not read refuses it, item 64.1)
     if (!a.ok) return { ok: false as const, error: `operation ${a.error!.index + 1}: ${a.error!.message}` };
     const r = scheduleProjects(d, projIds, over);
     if (!r.ok) return { ok: false as const, error: r.findings.find((f) => f.severity === 'error')?.message ?? 'The impacted schedule failed.' };
