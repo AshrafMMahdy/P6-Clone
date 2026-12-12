@@ -125,6 +125,27 @@ test('MCP: an agent exports a PDF printout and an Excel workbook, edits the work
     assert.ok(pdf.data.pages >= 2 && pdf.data.activities === 93);
     const both = await c.tool('save', { handle: h, format: 'pdf', path: join(dir, 's2.pdf'), settings: { content: 'both', show_links: true, columns: ['nope'] } });
     assert.deepEqual(both.data.unknown_columns, ['nope']); assert.ok(both.data.printable_columns.includes('task_code'));
+    // (item 68) what prints the schedule is taken as P6 takes it, or refused in words and nothing printed: an unknown filter
+    // printed every activity, a paper or a font size outside the lists the default, a setting it does not have did nothing
+    for (const [args, says] of [
+      [{ filter: 'criticl' }, 'filter "criticl" is not a filter'],
+      [{ settings: { paper: 'A9' } }, 'settings.paper takes one of Letter'],
+      [{ settings: { font_pt: 30 } }, 'settings.font_pt takes a number from 5 to 14'],
+      [{ settings: { filter: 'critical' } }, 'settings.filter is not a print setting'],
+      [{ settings: { margins: { top: 99 } } }, 'settings.margins.top takes a number from 0 to 60'],
+      [{ settings: { header: { middle: 'x' } } }, 'settings.header.middle is not part of the header'],
+      [{ group_by: 'phase' }, 'group_by takes "wbs" or "none"'],
+      [{ sort_by: 'float' }, 'sort_by "float" is not a sort'],
+    ] as Array<[Record<string, unknown>, string]>) {
+      const r = await c.tool('save', { handle: h, format: 'pdf', path: join(dir, 'bad.pdf'), ...args });
+      assert.equal(r.isError, true, JSON.stringify(args));
+      const reason = String(JSON.parse(r.content?.[0]?.text ?? '{}').error?.reason);
+      assert.ok(reason.includes(says), reason);
+    }
+    assert.ok(!existsSync(join(dir, 'bad.pdf')));
+    const crit = await c.tool('save', { handle: h, format: 'pdf', path: join(dir, 'crit.pdf'), filter: 'critical', sort_by: 'col:total_float:desc', settings: { header: false } });
+    assert.equal(crit.isError, false, crit.content?.[0]?.text);
+    assert.ok(crit.data.activities > 0 && crit.data.activities < 93, String(crit.data.activities));
     const xl = await c.tool('save', { handle: h, format: 'xlsx', path: join(dir, 's.xlsx') });
     assert.equal(xl.isError, false);
     // the agent edits a duration in the workbook and imports it
