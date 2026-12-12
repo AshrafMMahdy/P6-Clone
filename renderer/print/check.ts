@@ -37,7 +37,7 @@ function check(db: Db, a: PrintArgs, kind: 'schedule' | 'report'): void {
       const c = camel(k);
       if (!names.some((n) => camel(n) === c)) {
         const other = kind === 'schedule' && ['filter', 'group_by', 'sort_by', 'groupBy', 'sortBy'].includes(k) ? ` ${k} is an argument of its own, beside settings.`
-          : kind === 'report' && SCHEDULE.some((n) => camel(n) === c) ? ` A report has no Gantt chart, columns or timescale of its own to set: ${k} is a setting of export_pdf.` : '';
+          : kind === 'report' && SCHEDULE.some((n) => camel(n) === c) ? ` A report has no Gantt chart, columns or timescale of its own to set: ${k} is a setting of the schedule's printout (save {format: "pdf"}).` : '';
         refuse(`settings.${k} is not a print setting${kind === 'report' ? ' of a report' : ''}, so nothing was printed.`, `The print settings: ${names.join(', ')}.${other}`);
       }
       const bad = (what: string): never => refuse(`settings.${k} takes ${what}; it was sent as ${JSON.stringify(v)}, so nothing was printed.`, `Send settings.${k} as ${what}, or leave it out for P6's default.`);
