@@ -23,6 +23,13 @@ with `set_4d_keys` and `create_report`), offered where their toolset is (a serve
 That leaves 31 tools. An argument a call does not take, and a field an edit operation does not use, refuse the call in words naming them and
 what is taken, nothing run (they were said in a note and the call ran without them).
 
+Item 68 (2026-12-12): what prints is taken as P6 takes it, or refused in words, nothing printed (`renderer/print/check.ts`, one check for
+this server and the CLI's `print` and `report --out x.pdf`). An unknown filter printed every activity, a paper or font size outside the
+lists the default, an unknown grouping or sort the default, a setting the print does not have did nothing. `save {format: "pdf"}`'s
+group_by takes `wbs`, `none` or `code:<activity code type id>` (P6's Group and Sort by a code); the timescale's `from` and `to` are real
+dates, both, the start first, with `range: "custom"`; a report's `settings` are its PDF page (paper, landscape, margins, font_pt, header,
+footer, font_path) and are refused with another output; `font_path` and `fontPath` are both read.
+
 | Tool | Its arguments | After |
 |---|---|---|
 | `compute_schedule` | start, data_date, must_finish_by, hours_per_day, calendar, calendars, activities, relationships, options, break_loops, offset, limit, names | removed: new_project + edit + schedule + activity_table |

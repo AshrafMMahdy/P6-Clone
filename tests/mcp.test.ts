@@ -134,7 +134,9 @@ test('MCP: an agent exports a PDF printout and an Excel workbook, edits the work
       [{ settings: { filter: 'critical' } }, 'settings.filter is not a print setting'],
       [{ settings: { margins: { top: 99 } } }, 'settings.margins.top takes a number from 0 to 60'],
       [{ settings: { header: { middle: 'x' } } }, 'settings.header.middle is not part of the header'],
-      [{ group_by: 'phase' }, 'group_by takes "wbs" or "none"'],
+      [{ group_by: 'phase' }, 'group_by takes "wbs", "none" or "code:'],
+      [{ filter: 'toString' }, 'filter "toString" is not a filter'],
+      [{ settings: { range: 'custom', from: '2026-02-31', to: '2026-03-01' } }, 'settings.from takes a date that exists'],
       [{ sort_by: 'float' }, 'sort_by "float" is not a sort'],
     ] as Array<[Record<string, unknown>, string]>) {
       const r = await c.tool('save', { handle: h, format: 'pdf', path: join(dir, 'bad.pdf'), ...args });

@@ -257,3 +257,22 @@ test('delete_wbs removes a whole floor and keeps the chain closed across it; dis
   // keep_logic false just deletes
   assert.equal(applyOps(db, [{ op: 'delete_wbs', code: 'L3', keep_logic: false }]).results[0] && rows(db, 'TASKPRED').some((p) => code.get(p.task_id) === 'F30'), false);
 });
+
+test('print and a report PDF check their settings as the MCP server does (item 68)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'p6clone-print-'));
+  const xer = join(SAMPLES_DIR, 'Baseline Zone 2 Rev.01.xer');
+  const bad = run('print', xer, '--out', join(dir, 'bad.pdf'), '--filter', 'criticl');
+  assert.equal(bad.status, 65);
+  assert.match(bad.stderr, /filter "criticl" is not a filter, so nothing was printed/);
+  assert.ok(!existsSync(join(dir, 'bad.pdf')));
+  const paper = run('print', xer, '--out', join(dir, 'bad.pdf'), '--paper', 'A9');
+  assert.match(paper.stderr, /settings.paper takes one of Letter/);
+  const ok = run('print', xer, '--out', join(dir, 'ok.html'), '--settings', '{"content":"table","range":"custom","from":"2010-01-01","to":"2010-06-30"}');
+  assert.equal(ok.status, 0, ok.stderr);
+  const rep = run('report', xer, 'Relationship Report', '--out', join(dir, 'r.csv'), '--settings', '{"paper":"A4"}');
+  assert.equal(rep.status, 65);
+  assert.match(rep.stderr, /--settings lay out a report's PDF/);
+  const repPdf = run('report', xer, 'Relationship Report', '--out', join(dir, 'r.pdf'), '--settings', '{"content":"gantt"}');
+  assert.equal(repPdf.status, 65);
+  assert.match(repPdf.stderr, /settings.content is not a print setting of a report/);
+});

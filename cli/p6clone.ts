@@ -213,10 +213,15 @@ async function main(): Promise<number> {
       if (opt('columns')) settings.columns = opt('columns')!.split(',').map((x) => x.trim()).filter(Boolean);
       if (flag('links')) settings.show_links = true;
       if (flag('no-legend')) settings.show_legend = false;
+      // (item 68) the print's settings, filter, grouping and sort are checked as the MCP server checks them (taken silently before)
+      const { printProblem } = await import('../renderer/print/check.ts');
+      const problem = printProblem(db, { settings, filter: opt('filter'), group_by: opt('group'), sort_by: opt('sort') }, 'schedule');
+      if (problem) { console.error(`${problem.message} ${problem.hint}`); return 65; }
+      const font = opt('font') ?? (settings.font_path ?? settings.fontPath) as string | undefined;
       const { printPages } = await import('../renderer/print/schedule.ts');
       const { pagesToPdf, pagesToHtml } = await import('../renderer/print/output.ts');
       const r = printPages(db, { projIds: pickProjects(db), setup: settings, filter: opt('filter'), groupBy: opt('group'), sortBy: opt('sort'), prefs: { hoursPerDay: hpd(), dateFormat: 'dd-MMM-yy', showTime: false, durationDecimals: 0, calendarDays: true } });
-      writeFileSync(out, /\.html?$/i.test(out) ? pagesToHtml(r.pages, r.title) : await pagesToPdf(r.pages, r.title, { font: (cs) => findUnicodeFont(cs, opt('font')) }));
+      writeFileSync(out, /\.html?$/i.test(out) ? pagesToHtml(r.pages, r.title) : await pagesToPdf(r.pages, r.title, { font: (cs) => findUnicodeFont(cs, font) }));
       if (r.unknownColumns.length) console.error(`Unknown column(s) left out: ${r.unknownColumns.join(', ')}`);
       if (flag('json')) console.log(JSON.stringify({ out, pages: r.pages.length, activities: r.activities, unknown_columns: r.unknownColumns }));
       else console.log(`Wrote ${out} (${r.pages.length} page${r.pages.length > 1 ? 's' : ''}, ${r.activities} activities)`);
@@ -293,13 +298,22 @@ async function main(): Promise<number> {
       if (defSrc) { const spec = parseSpec(JSON.parse(defSrc.trim().startsWith('{') ? defSrc : readFileSync(defSrc, 'utf8'))); if (!spec) throw new Error('--definition needs "name" and "subject"'); report = runSpec(db, ids, spec, { prefs }); name = spec.name; }
       else { if (!positional[1]) throw new Error('report <file.xer> <report id or name> (see: p6clone reports <file.xer>)'); const r = runReport(db, ids, positional[1], { prefs, weeks: opt('weeks') ? Number(opt('weeks')) : undefined }); report = r.report; name = r.entry.name; }
       const out = opt('out');
+      // (item 68) settings lay out a PDF only; with no --out or another kind of file they did nothing, without a word
+      if (opt('settings') && !/\.pdf$/i.test(out ?? '')) { console.error(`--settings lay out a report's PDF; ${out ? `${out} is not a PDF` : 'without --out the rows are printed here'}, so nothing was run. Leave --settings out, or write a .pdf.`); return 65; }
       if (!out) {
         if (flag('json')) console.log(JSON.stringify(report, null, 2));
         else { console.log(`${report.title}${report.subtitle ? ` - ${report.subtitle}` : ''}`); console.log(queryText(report.rows.map((r) => Object.fromEntries(report.columns.map((c, i) => [c, (i === 0 && r.level ? '  '.repeat(r.level) : '') + (r.cells[i] ?? '')]))))); }
         return 0;
       }
       const ext = (/\.(\w+)$/.exec(out)?.[1] ?? '').toLowerCase();
-      if (ext === 'pdf') { let settings = {}; const src = opt('settings'); if (src) settings = JSON.parse(src.trim().startsWith('{') ? src : readFileSync(src, 'utf8')); const pages = reportPages(db, ids, report, settings, prefs, name); writeFileSync(out, await pagesToPdf(pages, report.title, { font: (cs) => findUnicodeFont(cs, opt('font')) })); console.log(`Wrote ${out} (${pages.length} page${pages.length > 1 ? 's' : ''}, ${report.rows.length} rows)`); return 0; }
+      if (ext === 'pdf') {
+        let settings: Record<string, unknown> = {}; const src = opt('settings'); if (src) settings = JSON.parse(src.trim().startsWith('{') ? src : readFileSync(src, 'utf8'));
+        // (item 68) a report's page settings checked as the MCP server checks them
+        const { printProblem } = await import('../renderer/print/check.ts');
+        const problem = printProblem(db, { settings, path: out }, 'report');
+        if (problem) { console.error(`${problem.message} ${problem.hint}`); return 65; }
+        const font = opt('font') ?? (settings.font_path ?? settings.fontPath) as string | undefined;
+        const pages = reportPages(db, ids, report, settings, prefs, name); writeFileSync(out, await pagesToPdf(pages, report.title, { font: (cs) => findUnicodeFont(cs, font) })); console.log(`Wrote ${out} (${pages.length} page${pages.length > 1 ? 's' : ''}, ${report.rows.length} rows)`); return 0; }
       if (ext === 'html' || ext === 'htm') writeFileSync(out, reportHtml(report, nowStamp()));
       else if (ext === 'csv' || ext === 'txt') writeFileSync(out, reportText(report));
       else if (ext === 'xlsx') writeFileSync(out, await reportXlsx(report));
