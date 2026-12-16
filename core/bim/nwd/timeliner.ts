@@ -60,6 +60,10 @@ function reader(b: Uint8Array, at: number) {
 const when = (s: number) => (s > 31536000 && s < 7258118400 ? new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ') : null);
 const printable = (s: string | null): s is string => !!s && !/[\u0000-\u001f]/.test(s);
 
+// AGREED LIMIT (owner, 2026-11-28): 4,000 characters a text, 200 a task type, 1,000 selections and 1,000 sets a task, dates 1971-2200, 64 levels — the shape a
+// TimeLiner task record is recognised by in the file's bytes (clean-room, sample 4D/BINARY-NOTES.md); bytes outside it are taken for something else, not a task,
+// and a date outside is an unset one — why: item 26 rule 4, the format as read (classified in item 76) — necessary because the section holds other records
+// between the tasks and no length says where a task ends: a reader without these bounds would read noise as tasks.
 function task(b: Uint8Array, at: number): { task: NwTask; end: number } | null {
   const r = reader(b, at);
   try {

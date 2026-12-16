@@ -452,7 +452,7 @@ process a heap to match (`--max-old-space-size`,
 
 **LOB** (Line of Balance, location-based scheduling; see `docs/superpowers/specs/2026-10-21-lob-design.md` and
 `docs/lob-switch-over.md`): an LOB plan is its own project in the same file as the CPM projects, linked to them either
-way. The `edit` operation `lob_create` (a location tree of up to 6 levels from a grid, a tree or a list; tasks with quantities, consumption,
+way. The `edit` operation `lob_create` (a location tree of any depth from a grid, a tree or a list; tasks with quantities, consumption,
 crews and a driver; or `from_cpm`: a CPM project's activities grouped by a location code and a trade code),
 the `edit` operation `lob_edit` with its own operations (crews, rates, durations, quantities, production factors, split / merge at a location, manual starts,
 locations, tasks, order, links of all five Vico layers with buffers, takt), `lob_view` (dates, float, critical trades,

@@ -144,9 +144,15 @@ function readCalendars(c: Cur): { cals: Map<string, Cal>; main: string | null } 
 /** The moment `hours` of working time after `start` on `cal`; elapsed time when the calendar has no working time. */
 function addWork(cal: Cal | undefined, start: number, hours: number): number {
   let left = Math.round(hours * 3600);
-  if (left <= 0 || !cal || !cal.week.some((r) => r.length)) return start + Math.max(0, left);
+  const weekSecs = cal ? cal.week.reduce((k, r) => k + r.reduce((x, [a, b]) => x + Math.max(0, b - a), 0), 0) : 0;
+  if (left <= 0 || !cal || weekSecs <= 0) return start + Math.max(0, left);
   let day = Math.floor(start / DAY), t = start - day * DAY;
-  for (let n = 0; n < 366 * 50; n++, day++, t = 0) {
+  // (no 50-year search: past the calendar's last exception every week is the same, so whole weeks are counted at once, and the week has working time —
+  // the work is always placed in working time, never in elapsed time after a cut, item 76)
+  let lastException = -Infinity;
+  for (const d of cal.days.keys()) if (d > lastException) lastException = d;
+  for (;; day++, t = 0) {
+    if (day > lastException && t === 0) { const weeks = Math.floor((left - 1) / weekSecs); if (weeks > 0) { day += weeks * 7; left -= weeks * weekSecs; } }
     for (const [a, b] of cal.days.get(day) ?? cal.week[((day + 4) % 7 + 7) % 7]) {
       const s = Math.max(a, t);
       if (b <= s) continue;
@@ -154,7 +160,6 @@ function addWork(cal: Cal | undefined, start: number, hours: number): number {
       left -= b - s;
     }
   }
-  return start + Math.round(hours * 3600);
 }
 
 // ---- tasks: each row nests its resource assignments, its predecessors and its child tasks

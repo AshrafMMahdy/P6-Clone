@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { childV8Flags, heartbeatEnv, heartbeatWatcher, StuckError, type StuckInfo } from './liveness.ts';
 import { fileHash } from './model.ts';
 import { rvtWorkerPath } from './runtime.ts';
+import { envNumber } from '../env.ts';
 
 export const RVT_FORMAT = 2; // the conversion: a new rvt-rs build or a change here bumps it, so old conversions are not reused (2: rvt-rs 0.10.0, base quantities and Revit's own property sets)
 /** The memory rvt-rs's reader takes per byte of Revit file: about 8x, the ONE number every limit and message here comes
@@ -20,7 +21,9 @@ export const REVIT_MEMORY_PER_BYTE = 8;
 export const revitNeed = (bytes: number) => Math.round(128 * 1048576 + bytes * REVIT_MEMORY_PER_BYTE);
 /** The largest Revit file rvt-rs can read: its WebAssembly memory stops at 4 GB, so 4096 / REVIT_MEMORY_PER_BYTE = 512 MB,
  *  with a margin down to 450 (P6CLONE_REVIT_MAX_MB). The margin matters: the slope was measured on 7 to 19 MB projects. */
-export const revitMaxBytes = () => (Number(process.env.P6CLONE_REVIT_MAX_MB) || 450) * 1048576;
+// AGREED LIMIT (owner, 2026-11-28): 450 MB (P6CLONE_REVIT_MAX_MB) — the largest Revit file read; larger is refused, naming it — why: item 26 rule 4 (classified in
+// item 76) — necessary because rvt-rs's WebAssembly memory stops at 4 GB (4096 / 8 = 512 MB of file), the margin to 450 the clone's (above).
+export const revitMaxBytes = () => envNumber('P6CLONE_REVIT_MAX_MB', 450) * 1048576;
 /** A Revit file the reader cannot open: past revitMaxBytes (refused before it is read), or one that ran the reader out
  *  of working memory under that size (ranOut: what it said). */
 export class RevitTooLarge extends Error {

@@ -38,7 +38,7 @@ const outOfMemory = (e) => {
   return /out of memory|memory allocation|cannot allocate|allocation failed|maximum memory size|invalid array length|array buffer allocation|memory\.grow|WebAssembly\.\w+\(\).*memory/i.test(msg)
     || (/unreachable|memory access out of bounds/i.test(msg) && (memory?.buffer.byteLength ?? 0) > 3.5 * 2 ** 30);
 };
-const stop = (code, kind, e) => { try { rmSync(tmp, { force: true }); } catch { /* gone */ } console.error(`${kind}: ${String(e?.message ?? e).slice(0, 300)}`); process.exit(code); };
+const stop = (code, kind, e) => { try { rmSync(tmp, { force: true }); } catch { /* gone */ } console.error(`${kind}: ${String(e?.message ?? e).slice(-4000)}`); /* (the agreed 4,000 characters of a child's error: core/bim/jobWorker.ts CHILD_TEXT) */ process.exit(code); };
 // rvt-rs unpacks and scans the whole file in ONE WebAssembly call before it writes anything: nothing to tick. Its work is the file
 // (expectedMs, REVIT_S_PER_MB in heartbeat.mjs; measured); while it works its memory grows (about 8x the file), which counts as
 // life up to its bound. The write that follows ticks per piece (8 MiB); one piece may take as long as the file's bound allows.

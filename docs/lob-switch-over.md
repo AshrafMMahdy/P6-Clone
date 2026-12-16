@@ -12,7 +12,7 @@ one to the other and says what changes for the platform agent.
 The platform's chain is 7+ calls, each passing large JSON arrays from one tool to the next (WBS, atoms, lines, band
 resolutions, classifications, geometry). The clone keeps the plan on the handle: `lob_create` takes the location tree
 and the tasks in one call, `lob_edit` changes it with small operations, and every answer lists exactly what moved.
-Locations are a hierarchy (up to 6 levels), tasks carry quantities, consumption and crews (durations are computed),
+Locations are a hierarchy (any number of levels), tasks carry quantities, consumption and crews (durations are computed),
 each task holds one driver (crew, rate or duration), and logic has Vico's five layers (task links in every shared
 location, coarser-level links, continuity, location lag, location-to-location links) with buffers.
 

@@ -111,6 +111,8 @@ function sameShape(a: IfcElement, b: IfcElement, tol: number, volTol: number): b
  * confidence rather than as a removal plus an addition.
  */
 export function diffIndexes(a: IfcIndex, b: IfcIndex, opts: DiffOptions = {}): IfcDiff {
+  // AGREED LIMIT (owner, 2026-11-28): 5 mm on geometry, 0.5 % on volume — compare {model}'s tolerances (the answer gives tolerance; noise says how many
+  // elements it absorbed) — why: item 26 rule 7, analysis thresholds agreed as long as visible (classified in item 76) — arbitrary by agreement.
   const tol = opts.tol ?? 0.005;
   const volTol = opts.volTol ?? 0.005;
   const byA = new Map(a.elements.map((e) => [e.guid, e]));

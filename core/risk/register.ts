@@ -178,8 +178,11 @@ export function schedLevelFromHours(hours: number): Level {
   return 'VH';
 }
 
+// AGREED LIMIT (owner, 2026-11-28): 5 and 12 — a risk's score (probability 1-5 × impact 1-5) is low under 5, medium from 5, high from 12 (the Risks window's
+// badge says the bands) — why: item 26 rule 7, analysis thresholds agreed as long as visible (classified in item 76) — arbitrary by agreement.
+export const SCORE_BANDS = { medium: 5, high: 12 } as const;
 export function scoreBand(score: number): Band {
-  return score >= 12 ? 'high' : score >= 5 ? 'medium' : 'low';
+  return score >= SCORE_BANDS.high ? 'high' : score >= SCORE_BANDS.medium ? 'medium' : 'low';
 }
 
 /** Post-response value of a field, falling back to the pre-response value when blank. */
@@ -200,12 +203,19 @@ export function riskScore(r: Row, phase: RiskPhase = 'pre'): RiskScore {
   return { prob, sched, cost, impact, score, band: scoreBand(score) };
 }
 
-/** Probability (0..1) of the risk occurring: explicit percentage, else the midpoint of its level. */
+/** Probability (0..1) of the risk occurring: explicit percentage, else the midpoint of its level. A percent outside 0-100 (no probability P6 holds)
+ *  is read as the nearer end; riskPercentOutside names it so the answer says so. */
 export function riskProbability(r: Row, phase: RiskPhase = 'pre'): number {
   const pct = num(phaseVal(r, phase, 'prob_pct'));
   if (pct != null) return Math.max(0, Math.min(100, pct)) / 100;
   const l = phaseVal(r, phase, 'prob');
   return isLevel(l) ? PROB_PCT[l] / 100 : 0;
+}
+
+/** The risk's own probability percent when it is outside 0-100 (riskProbability reads it as the nearer end), else null. */
+export function riskPercentOutside(r: Row, phase: RiskPhase = 'pre'): number | null {
+  const pct = num(phaseVal(r, phase, 'prob_pct'));
+  return pct != null && (pct < 0 || pct > 100) ? pct : null;
 }
 
 /** Schedule impact in hours applied to each linked activity when the risk occurs. */

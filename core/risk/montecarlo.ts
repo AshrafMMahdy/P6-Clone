@@ -244,6 +244,9 @@ export function estimateMean(e: { min: number; ml: number; max: number; dist: Di
 }
 /** One ratio from a sampler, drawing from rng exactly as the platform's sampleRatio does (the empirical test only
  *  with at least 10 ratios; Box-Muller from two draws). */
+// AGREED LIMIT (owner, 2026-11-28): the sampler's defaults — mean 1.12, std 0.28, ratios held to 0.3-4 (min_ratio, max_ratio), weight 0.66, an empirical draw
+// only from 10 ratios or more (fewer: the normal, said) — the platform's own sampleRatio, given in monte_carlo's description, changed by sampler — why: item 26
+// rule 4, "Defaults - agreed" (classified in item 76) — arbitrary by agreement (the platform's figures).
 export function sampleRatio(s: Sampler, rng: () => number): number {
   if (s.type === 'ratio_empirical' && s.ratios.length >= 10 && rng() < s.weight) return s.ratios[Math.floor(rng() * s.ratios.length)];
   const n: RatioNormal = s.type === 'ratio_empirical' ? s.normal ?? {} : s;

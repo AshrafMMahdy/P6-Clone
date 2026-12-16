@@ -11,7 +11,7 @@ import { scheduleProjects } from '../core/schedule/cpm.ts';
 import { LobRefused, type LobModel } from '../core/lob/model.ts';
 import { applyLobOps, buildLocations, type LobOp } from '../core/lob/input.ts';
 import { expandPlan } from '../core/lob/expand.ts';
-import { scheduleLob } from '../core/lob/pace.ts';
+import { PACE_PASSES, scheduleLob } from '../core/lob/pace.ts';
 import { isLobProject, loadLobModels, reconcile, saveLobOps } from '../core/lob/store.ts';
 import { cutLobView, lobView } from '../core/lob/view.ts';
 import { exportDoc, exportNameProp, exportProp, exportResult } from './export.ts';
@@ -24,6 +24,7 @@ import { readTactplan, writeTactplan } from '../core/lob/tactplan.ts';
 import { countArg, effectiveBudget, fail, pathArg, type Session } from './runtime.ts';
 import { MAX_LEN } from '../core/xer/validate.ts';
 import type { AnalysisHelpers } from './analysis.ts';
+import { lobImportNotes, namesText } from '../core/notes.ts';
 
 const ro = { readOnlyHint: true, openWorldHint: false };
 const edit = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -97,7 +98,7 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
     const sc = scheduleWithLob(d, h.allIds(d), s.hpd, {}, undefined);
     if (!sc.schedule.ok) throw new LobRefused(`the plan cannot be scheduled: ${sc.schedule.findings.filter((f) => f.severity === 'error').map((f) => f.message).join(' ')}`);
     const fin = sc.schedule.projects[projId]?.finish;
-    return { activities: { added: ex.added, updated: ex.updated, deleted: ex.deleted, ...(ex.keptWithProgress.length ? { kept_with_progress: ex.keptWithProgress } : {}) }, schedule: { finish: fin != null ? new Date(fin * 60000).toISOString().slice(0, 16).replace('T', ' ') : null, ...(sc.unpaced.length ? { unpaced: sc.unpaced } : {}) }, paceNotes: sc.unpaced.length ? [`Trades ${sc.unpaced.join(', ')}: continuity fights the logic, so they were left as soon as possible.`] : [] };
+    return { activities: { added: ex.added, updated: ex.updated, deleted: ex.deleted, ...(ex.keptWithProgress.length ? { kept_with_progress: ex.keptWithProgress } : {}) }, schedule: { finish: fin != null ? new Date(fin * 60000).toISOString().slice(0, 16).replace('T', ' ') : null, ...(sc.unpaced.length ? { unpaced: sc.unpaced } : {}) }, paceNotes: sc.unpaced.length ? [`Trades ${namesText(sc.unpaced, 'unpaced_trades')}: still moving after ${PACE_PASSES} passes of pacing, as continuity fights the logic (a link back from a later trade, for example), so they were left as soon as possible.`] : [] };
   };
   /** The notes of an answer, in the one `notes` field: none, no field. */
   const notesOf = (...lists: string[][]) => { const n = lists.flat(); return n.length ? { notes: n } : {}; };
@@ -108,11 +109,13 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
     case 'lob_create': {
       const id = String(a.id ?? '') || fail('bad_input', 'Give id (the new Project ID).', 'e.g. {"id": "TOWER-LOB"}');
       if (rows(s.db, 'PROJECT').some((p) => p.proj_short_name.toLowerCase() === id.toLowerCase())) fail('bad_input', `A project ${id} is already in the file.`, 'Give another id.');
-      let model: LobModel;
+      let model: LobModel, cpmNotes: string[] = [];
+      /** The trades whose code was shortened for the Activity IDs, said. */
+      const shortNote = (list: string[]) => (list.length ? [`${list.length === 1 ? 'A trade\u2019s code was' : `${list.length} trades\u2019 codes were`} shortened to 12 characters, to leave the location room in P6's 40-character Activity ID: ${namesText(list, 'lob_trade_codes_shortened')}.`] : []);
       if (a.from_cpm) {
         const plan = fromCpm(s.db, h.projectIds(s.db, String(a.from_cpm.project))[0], String(a.from_cpm.location_code ?? ''), String(a.from_cpm.trade_code ?? ''), id, s.hpd);
-        if (a.dry_run === true) return { dry_run: true, tasks: plan.model.tasks.map((t) => ({ code: t.code, locations: t.order.length })), locations: plan.model.locations.length, links: plan.model.links.length, ungrouped: plan.ungrouped };
-        model = plan.model;
+        if (a.dry_run === true) return { dry_run: true, tasks: plan.model.tasks.map((t) => ({ code: t.code, locations: t.order.length })), locations: plan.model.locations.length, links: plan.model.links.length, ungrouped: plan.ungrouped, ...notesOf(shortNote(plan.shortened)) };
+        model = plan.model; cpmNotes = shortNote(plan.shortened);
       } else {
         try { model = { version: 1, project: id, levels: a.locations?.levels ?? [], locations: buildLocations(a.locations ?? {}), tasks: [], links: [] }; }
         catch (e) { return refused(e); }
@@ -126,7 +129,7 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
           const ops: LobOp[] = [...(a.from_cpm ? [] : (a.tasks ?? []).map((t: object) => ({ op: 'add_task', ...t }))), ...(a.links ?? []).map((l: object) => ({ op: 'add_link', ...l })), ...(a.takt ? [{ op: 'set_takt', ...a.takt }] : [])];
           const built = ops.length ? applyLobOps(model, ops) : { model, changes: [], notes: [] };
           const { paceNotes, ...c } = await commit(d, projId, built.model, null);
-          return { created: id, ...c, ...notesOf(built.notes, paceNotes) };
+          return { created: id, ...c, ...notesOf(cpmNotes, built.notes, paceNotes) };
         } catch (e) { return refused(e); }
       });
     }
@@ -175,12 +178,18 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
         try { v = readVicoDpp(new Uint8Array(readFileSync(path)), { maxBytes: Math.min(256 * 1048576, effectiveBudget() / 8) }); } catch (e) { return fail('bad_input', (e as Error).message, 'Give a Vico Schedule Planner .dpp file.'); }
         const r = lobFromVico(v, id);
         model = r.model; notes = r.notes; hpd = r.hoursPerDay;
-        start = v.start ?? model.tasks.flatMap((t) => t.segments.map((g) => g.start ?? '')).filter(Boolean).sort()[0] ?? new Date().toISOString().slice(0, 10);
-        if (r.calendar) { const name = `${id} (Vico)`; calOps = [vicoCalendarOp(r.calendar, name, [Number(start.slice(0, 4)) - 1, Number(start.slice(0, 4)) + 5])]; for (const t of model.tasks) t.calendar = name; }
+        const first = model.tasks.flatMap((t) => t.segments.map((g) => g.start ?? '')).filter(Boolean).sort()[0] ?? null;
+        start = v.start ?? first ?? new Date().toISOString().slice(0, 10);
+        // (the years of the holidays: the desktop's agreed span, main/lob.ts; said here as there)
+        const years: [number, number] = [Number(start.slice(0, 4)) - 1, Number(start.slice(0, 4)) + 5];
+        if (r.calendar) { const name = `${id} (Vico)`; calOps = [vicoCalendarOp(r.calendar, name, years)]; for (const t of model.tasks) t.calendar = name; }
+        notes = [...notes, ...lobImportNotes({ start, ownStart: !!v.start, firstSegment: first, vico: true, holidayYears: r.calendar ? years : null })];
       } else {
         let r;
         try { r = readTactplan(path); } catch (e) { return fail('bad_input', (e as Error).message, 'Give a Tactplan export: the folder holding its Grid.csv (and Locations.csv, Quantities.csv), or the Grid.csv itself; or a Vico .dpp.'); }
-        model = { ...r.model, project: id }; notes = r.notes; start = r.start ?? new Date().toISOString().slice(0, 10);
+        model = { ...r.model, project: id }; start = r.start ?? new Date().toISOString().slice(0, 10);
+        // (the hours a day: the session's, P6's 8 unless the file was opened with another; said as the desktop says it)
+        notes = [...r.notes, ...lobImportNotes({ start, ownStart: !!r.start, vico: false, tactplanHours: hpd })];
       }
       return h.applyAsync(`LOB import ${basename(path)}`, async (d) => {
         const cal = calOps.length ? (calOps[0] as { name: string }).name : undefined;
@@ -203,7 +212,7 @@ export async function runLob(name: string, a: Record<string, any>, s: Session, h
 }
 
 /** A CPM project's activities grouped into an LOB plan by a location code and a trade code. */
-function fromCpm(db: Db, projId: string, locType: string, tradeType: string, id: string, hpd: number): { model: LobModel; ungrouped: number } {
+function fromCpm(db: Db, projId: string, locType: string, tradeType: string, id: string, hpd: number): { model: LobModel; ungrouped: number; shortened: string[] } {
   const type = (n: string) => rows(db, 'ACTVTYPE').find((t) => t.actv_code_type.toLowerCase() === n.toLowerCase()) ?? fail('bad_input', `No activity code type "${n}".`, 'Give the names of the location code and the trade code (project_summary {dictionaries} shows them).');
   const lt = type(locType), tt = type(tradeType);
   const codes = new Map(rows(db, 'ACTVCODE').map((c) => [c.actv_code_id, c]));
@@ -213,11 +222,22 @@ function fromCpm(db: Db, projId: string, locType: string, tradeType: string, id:
   const tasks = new Map<string, LobModel['tasks'][number]>();
   const where = new Map<string, [string, string]>();
   let ungrouped = 0;
+  // AGREED LIMIT (owner, 2026-11-28): 12 characters — a trade's task code in the plan's Activity IDs ("<task>-<location>", the location a code value of up to
+  // 20 of P6's 40); a longer trade is shortened, made unique with "-2", "-3"..., and the answer's notes name each — why: item 26 rule 4 (classified in item 76)
+  // — necessary because P6 holds a 40-character Activity ID. (It was cut with no word, and two trades alike in their first 12 characters shared one code.)
+  const usedShort = new Set<string>(), shortened: string[] = [];
+  const shortCode = (trade: string): string => {
+    const full = trade.replace(/[^A-Za-z0-9]+/g, '') || 'T';
+    let c = full.slice(0, 12);
+    for (let k = 2; usedShort.has(c); k++) c = `${full.slice(0, 12 - String(k).length - 1)}-${k}`;
+    usedShort.add(c); if (c !== full) shortened.push(`${trade} → ${c}`);
+    return c;
+  };
   for (const a of acts) {
     const loc = of(a.task_id, lt), tr = of(a.task_id, tt);
     if (!loc || !tr) { ungrouped++; continue; }
     for (let c: typeof loc | undefined = loc; c; c = codes.get(c.parent_actv_code_id)) used.set(c.actv_code_id, c);
-    const t = tasks.get(tr.short_name) ?? tasks.set(tr.short_name, { code: tr.short_name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'T', name: tr.actv_code_name || tr.short_name, trade: tr.short_name, precision: 0, order: [], items: [{ name: tr.actv_code_name || tr.short_name, unit: 'h', consumption: 1, quantities: [] }], segments: [] }).get(tr.short_name)!;
+    const t = tasks.get(tr.short_name) ?? tasks.set(tr.short_name, { code: shortCode(tr.short_name), name: tr.actv_code_name || tr.short_name, trade: tr.short_name, precision: 0, order: [], items: [{ name: tr.actv_code_name || tr.short_name, unit: 'h', consumption: 1, quantities: [] }], segments: [] }).get(tr.short_name)!;
     if (t.order.includes(loc.short_name)) continue;
     t.order.push(loc.short_name);
     // the CPM duration kept: one person-hour per hour on a crew of one
@@ -232,7 +252,7 @@ function fromCpm(db: Db, projId: string, locType: string, tradeType: string, id:
   const links = new Map<string, LobModel['links'][number]>();
   for (const r of rows(db, 'TASKPRED')) { const p = where.get(r.pred_task_id), q = where.get(r.task_id); if (p && q && p[0] !== q[0]) links.set(`${p[0]}>${q[0]}`, { kind: 'task', pred: p[0], succ: q[0], type: 'FS', lagDays: 0 }); }
   const levels = [...Array(Math.max(1, maxOf(locations.map((l) => l.level)))).keys()].map((k) => `Level ${k + 1}`);
-  return { model: { version: 1, project: id, levels, locations, tasks: [...tasks.values()].map((t) => ({ ...t, code: t.code })), links: [...links.values()] }, ungrouped };
+  return { model: { version: 1, project: id, levels, locations, tasks: [...tasks.values()].map((t) => ({ ...t, code: t.code })), links: [...links.values()] }, ungrouped, shortened };
 }
 
 export { isLobProject };

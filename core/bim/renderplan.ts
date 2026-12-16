@@ -1,12 +1,15 @@
 // What a 4D image/video render will take and the quality it is drawn at: pure arithmetic, so the decision (and what
 // the user is told about it) can be checked without a browser. render_4d (mcp/fourd.ts) plans with it, and plans again
 // when the graphics card could not finish and the processor draws instead.
+import { envNumber } from '../env.ts';
 
 export const RENDER_SOFTWARE_TRIANGLES_PER_S = 2.1e6, RENDER_GPU_TRIANGLES_PER_S = 400e6;
 /** Past this many minutes for the full model, quality auto renders a draft (P6CLONE_RENDER_DRAFT_MINUTES overrides it;
- *  quality: "standard" or "high" overrides it per call). owner decision 2026-10-27: 5 minutes (it was 10). */
+ *  quality: "standard" or "high" overrides it per call). */
+// AGREED LIMIT (owner, 2026-10-27): 5 minutes (it was 10) — a quality auto render becomes a draft when a standard one would take longer (quality_note says
+// so; quality "standard" or "high" asks for it) — why: the owner's decision of 2026-10-27, marked in item 76 — arbitrary by agreement.
 export const AUTO_DRAFT_MINUTES = 5;
-export const draftLimitMinutes = () => Number(process.env.P6CLONE_RENDER_DRAFT_MINUTES) || AUTO_DRAFT_MINUTES;
+export const draftLimitMinutes = () => envNumber('P6CLONE_RENDER_DRAFT_MINUTES', AUTO_DRAFT_MINUTES);
 
 /** Minutes a render takes, from the triangles drawn per frame and the frames, plus loading the tiles (measured on a
  *  509 MB federation, 320 million triangles, 24 frames at 1280x720: 60 min with the processor drawing, about 2 million
@@ -54,7 +57,9 @@ export const aboutMinutes = about;
 
 export function planRender(i: PlanInput): Plan {
   const limit = i.limitMinutes ?? draftLimitMinutes(), s = i.sides ?? 1;
-  const size = (q: Quality): [number, number] => [Math.min(3840, i.width || SIZE[q][0]), Math.min(2160, i.height || SIZE[q][1])];
+  // (the size asked is drawn as asked: it was held to 3,840 x 2,160 without a word, a bound nothing needed — the browser's encoder says itself when it
+  // cannot take a size, item 76)
+  const size = (q: Quality): [number, number] => [i.width || SIZE[q][0], i.height || SIZE[q][1]];
   // the estimate of drawing in quality q, the model's own triangles or as boxes (12 triangles each, nothing to load)
   const minutes = (q: Quality, boxed: boolean) => { const [w, h] = size(q); return renderMinutes(i.kind, (boxed ? i.elements * 12 : i.triangles) * s, i.frames, boxed ? 0 : i.tileBytes, w * h); };
   const fullQ: Quality = i.asked === 'high' ? 'high' : 'standard';

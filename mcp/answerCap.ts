@@ -30,6 +30,9 @@ function shrink(value: unknown, arrayKeep: number, stringKeep: number): unknown 
 /** The platform's ladder (resultCap.ts): lists 50 → 20 → 8 → 3 → 1 items, text 4,000 → 1,500 → 500 → 200 → 80 characters, the
  *  first step that fits is taken; nothing fits (one enormous text, a flat object with thousands of keys): a plain cut of the JSON,
  *  never under the platform's floor of 8,192 characters. */
+// AGREED LIMIT (owner, 2026-11-28): the ladder (50 / 20 / 8 / 3 / 1 items, 4,000 / 1,500 / 500 / 200 / 80 characters, ¾ head and ¼ tail), the 8,192-character
+// floor and the 2,048 characters kept for the note (server.ts toolResult) — how an answer over the rule is cut — why: item 26 rule 2, "Answer Size - Agreed,
+// unify it" — the platform's own steps (resultCap.ts; its floor agreed again 2026-12-15), arbitrary by agreement.
 const LADDER: Array<[number, number]> = [[50, 4000], [20, 1500], [8, 500], [3, 200], [1, 80]];
 const FLOOR_CHARS = 8 * 1024;
 

@@ -7,6 +7,7 @@ import { applyOps } from '../project/ops.ts';
 import { p6num } from '../schedule/cpm.ts';
 import { locationDurations } from './edit.ts';
 import { pathOf, type LobLink, type LobModel, type LobTask } from './model.ts';
+import { namesText } from '../notes.ts';
 
 export const LOB_UDF = { task: 'LOB Task', quantity: 'LOB Quantity', consumption: 'LOB Consumption', crew: 'LOB Crew' } as const;
 export const LOB_CODES = { location: 'Location', trade: 'Trade' } as const;
@@ -99,7 +100,7 @@ export function expandPlan(db: Db, projId: string, m: LobModel, o: { hoursPerDay
   const ops: unknown[] = [];
   // P6 holds an Activity ID of 40 characters: a longer <task>-<location> is refused before anything is made (L-7)
   const long = m.tasks.flatMap((t) => t.order.map((c) => activityId(t.code, c))).filter((id) => id.length > 40);
-  if (long.length) return { ops: [], after: () => {}, res: { ...res, ok: false, error: `${long.length} Activity ID${long.length === 1 ? '' : 's'} would pass P6's 40 characters (${long.slice(0, 3).join(', ')}${long.length > 3 ? ', ...' : ''}): shorten the task or location codes.` } };
+  if (long.length) return { ops: [], after: () => {}, res: { ...res, ok: false, error: `${long.length} Activity ID${long.length === 1 ? '' : 's'} would pass P6's 40 characters (${namesText(long, 'activity_ids_too_long')}): shorten the task or location codes.` } };
   // codes and UDFs (made once, reused after)
   const codeType = (name: string) => rows(db, 'ACTVTYPE').find((t) => t.actv_code_type === name);
   if (!codeType(LOB_CODES.location)) ops.push({ op: 'add_code_type', name: LOB_CODES.location, max_length: 60 });

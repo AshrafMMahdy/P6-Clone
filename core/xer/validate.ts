@@ -5,7 +5,7 @@ import { parseClndrData, hoursPerWeek } from '../calendar/clndr-data.ts';
 import { ENUMS, fieldType, fieldsFor, knownFields, knownTables, repairedCode, variantsFor } from './schema.ts';
 import { CODE_WORDS } from '../p6words.ts';
 import { unidentified } from './repair-valid.ts';
-import { actualAfterDataDate, defaultCalendarWeek, hoursAsDays, loopNote, namesText, noDataDateUsed, plural } from '../notes.ts';
+import { actualAfterDataDate, defaultCalendarWeek, hoursAsDays, loopNote, namesText, noDataDateUsed, plural, quoted } from '../notes.ts';
 import { baselineLinks } from '../progress/snapshots.ts';
 
 /** What a table's row is called in a message (the Activity, relationship, resource... the planner knows, never the table's name). */
@@ -184,7 +184,7 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
     const own = t.fields.filter((f) => !f.startsWith('_')).join();
     const expected = variantsFor(ref, t.name).some((v) => v.join() === own) ? [] : fieldsFor(ref, t.name) ?? [];
     const missing = expected.filter((f) => !t.fields.includes(f));
-    if (missing.length) c.add({ severity: 'info', code: 'MISSING_FIELD', table: t.name, message: `${t.name} lacks ${missing.length} of ${expected.length} P6 ${ref} fields: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}.`, p6: 'P6 fills missing columns with defaults.' });
+    if (missing.length) c.add({ severity: 'info', code: 'MISSING_FIELD', table: t.name, message: `${t.name} lacks ${missing.length} of ${expected.length} P6 ${ref} fields: ${namesText(missing, 'missing_fields')}.`, p6: 'P6 fills missing columns with defaults.' });
 
     const seen = new Map<string, Row>(), rowOf = new Map<Row, number>();
     // each column's rule, worked out once per table (not per value: a big file has millions of values)
@@ -206,7 +206,7 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
       for (const { f, max, en, ty } of cols) {
         const v = r[f];
         if (v === '' || v == null) continue;
-        if (max && v.length > max) c.add({ severity: 'error', code: 'FIELD_TOO_LONG', table: t.name, row, field: f, key: key ? r[key] : undefined, message: `${t.name}.${f} is ${v.length} characters, P6 allows ${max}: "${v.slice(0, 50)}…".`, p6: `P6 stores at most ${max} characters here; depending on the database the import fails or the value is cut.` });
+        if (max && v.length > max) c.add({ severity: 'error', code: 'FIELD_TOO_LONG', table: t.name, row, field: f, key: key ? r[key] : undefined, message: `${t.name}.${f} is ${v.length} characters, P6 allows ${max}: ${quoted(v)}.`, p6: `P6 stores at most ${max} characters here; depending on the database the import fails or the value is cut.` });
         if (en) {
           if (t.name === 'TASKPRED' && f === 'pred_type' && /^PR_(FS|SS|FF|SF)\d$/.test(v)) {
             c.add({ severity: 'warning', code: 'LEGACY_REL_TYPE', table: t.name, row, field: f, message: `TASKPRED.pred_type = "${v}" is a legacy numbered code (seen in P6 5.0 exports).`, p6: 'Old P6 builds accept it as the base type; current P6 expects PR_FS/PR_SS/PR_FF/PR_SF.' });
@@ -310,7 +310,7 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
     if (r.task_code) {
       if (codes.has(ck) && !dupTaskRows.has(r)) c.add({ severity: 'error', code: 'DUP_TASK_CODE', table: 'TASK', row, key: r.task_id, field: 'task_code', message: `Activity ID ${r.task_code} is used by two activities in project ${projShort.get(r.proj_id) ?? r.proj_id}: P6 refuses the file; give one of them another Activity ID.`, p6: 'P6 requires unique Activity IDs within a project.' });
       codes.set(ck, r.task_id);
-    } else if (T.TASK.fields.includes('task_code')) c.add({ severity: 'error', code: 'EMPTY_TASK_CODE', table: 'TASK', row, key: r.task_id, message: `An activity (${r.task_name ? String(r.task_name).slice(0, 40) : 'no name'}) has no Activity ID: P6 drops it on import.`, p6: 'P6 rejects activities without an ID.' });
+    } else if (T.TASK.fields.includes('task_code')) c.add({ severity: 'error', code: 'EMPTY_TASK_CODE', table: 'TASK', row, key: r.task_id, message: `An activity (${r.task_name ? quoted(String(r.task_name)) : 'no name'}) has no Activity ID: P6 drops it on import.`, p6: 'P6 rejects activities without an ID.' });
     if (!r.clndr_id && T.TASK.fields.includes('clndr_id')) c.add({ severity: 'warning', code: 'NO_CALENDAR', table: 'TASK', row, key: id, message: `${actName(r)} has no calendar: the project default calendar is used.`, p6: 'P6 assigns the project default calendar.' });
     const isMile = r.task_type === 'TT_Mile' || r.task_type === 'TT_FinMile';
     if (isMile && Number(r.target_drtn_hr_cnt || 0) > 0) c.add({ severity: 'warning', code: 'MILESTONE_DURATION', table: 'TASK', row, key: id, message: `Milestone ${actName(r)} has a duration of ${hoursAsDays(Number(r.target_drtn_hr_cnt), Number(calHours.get(r.clndr_id)) || 8)}: P6 sets it to 0.`, p6: 'P6 sets milestone durations to zero.' });

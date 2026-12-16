@@ -1,6 +1,7 @@
 // Resource usage: time-phased actual/remaining units and availability per resource (Resource Usage Profile/Spreadsheet).
 import { indexBy, rows, type Db, type Row } from '../db.ts';
-import { MIN_PER_DAY, parseP6Date } from '../dates.ts';
+import { MIN_PER_DAY, formatP6Date, parseP6Date } from '../dates.ts';
+import { DataError } from '../notes.ts';
 import { calendarResolver } from '../schedule/cpm.ts';
 import type { WorkCalendar } from '../calendar/calendar.ts';
 import { curveOf, shareBetween, type Curve } from './curve.ts';
@@ -38,10 +39,22 @@ const num = (s: string | undefined) => Number(s || 0) || 0;
  * actual units between actual start and actual finish (or the data date while in progress).
  * Capacity = max units/hour x work hours of the resource calendar in the bucket (0 for material resources).
  */
+// AGREED LIMIT (owner, 2026-11-28): 20,000 periods — a resource usage spread (run_report "Resource Usage by Month", the desktop's usage profile by day; 55
+// years of days) — refused in words naming the dates, never cut — why: item 26 rule 5 (classified in item 76) — necessary because every period is a slot
+// of every resource's rows, and one date centuries out (a mistyped year) would make the spread take memory without end.
+export const USAGE_PERIODS = 20000;
+/** A chart over more periods than its bound: the refusal, naming the dates and the bound (never a chart cut at the bound). `instead`: the caller's way to a shorter span. */
+export function tooManyPeriods(from: number, to: number, bucket: UsageBucket, bound: number, instead: string): DataError {
+  const day = (t: number) => formatP6Date(t).slice(0, 10);
+  return new DataError('dates_out_of_range', `The dates run from ${day(from)} to ${day(to)}: more than ${bound.toLocaleString('en-US')} ${bucket}s to chart.`, `A date that far out is most likely a mistyped year: correct that activity's date (edit)${instead ? `, or ${instead}` : ''}.`);
+}
 export function spreadUsage(db: Db, projIds: string[], opts: { start: number; end: number; bucket: UsageBucket; rsrcId?: string }): UsageResult {
   const buckets: number[] = [];
   if (Number.isFinite(opts.start) && Number.isFinite(opts.end) && opts.end > opts.start) {
-    for (let t = bucketStart(opts.start, opts.bucket); t < opts.end && buckets.length < 20000; t = nextBucket(t, opts.bucket)) buckets.push(t);
+    for (let t = bucketStart(opts.start, opts.bucket); t < opts.end; t = nextBucket(t, opts.bucket)) {
+      if (buckets.length >= USAGE_PERIODS) throw tooManyPeriods(opts.start, opts.end, opts.bucket, USAGE_PERIODS, '');
+      buckets.push(t);
+    }
   }
   const ends = buckets.map((b) => nextBucket(b, opts.bucket));
   const n = buckets.length;

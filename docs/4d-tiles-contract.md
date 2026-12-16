@@ -302,7 +302,7 @@ Project and save it as XML). Microsoft Project (`main/msproject.ts`) is watched 
 PowerShell's child; found by name) with PowerShell / wmic / tasklist (`treeCpuMs`); output written while saving is progress; no
 processor time and no output for two windows is "waiting on a dialog", and only the Project instance the script started is ended.
 The Navisworks reader's tiler child passes its steps and ticks on to the reader's own heartbeat (a long tiling is not an idle
-reader). `P6CLONE_NWD_MINUTES`, which was a fixed 60-minute kill, is only an optional cap an administrator may set (unset: none).
+reader). `P6CLONE_NWD_MINUTES`, which was a fixed 60-minute kill and then an optional cap, is gone (item 76): no time setting ends the reader.
 Microsoft Project's idle rule needs a reading of the process table that lists `WINPROJ.EXE` (`cpuCovering`); where only PowerShell can be
 seen (tasklist fall back), only the size bound applies.
 

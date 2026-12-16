@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { locationDurations } from './edit.ts';
 import { locationsAt, pathOf, type LobLocation, type LobModel, type LobTask } from './model.ts';
 import { TRADE_COLOURS } from './svg.ts';
+import { namesText } from '../notes.ts';
 
 export type DateFormat = 'dd/MM/yyyy' | 'MM/d/yyyy' | 'd/MM/yyyy' | 'yyyy/MM/dd';
 const fmtDate = (iso: string, f: DateFormat) => { const [y, m, d] = iso.slice(0, 10).split('-'); const dd = String(Number(d)), mm = String(Number(m)); return f === 'dd/MM/yyyy' ? `${d}/${m}/${y}` : f === 'MM/d/yyyy' ? `${m}/${dd}/${y}` : f === 'd/MM/yyyy' ? `${dd}/${m}/${y}` : `${y}/${m}/${d}`; };
@@ -158,12 +159,24 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
   }
   for (let k = 0; k < Math.max(maxOf(locations.map((l) => l.level)), 1); k++) levels[k] ??= `Level ${k + 1}`;
   // tasks: rows with the same code (else name) are one task's subtasks
+  // (keyed by the whole code: two tasks whose codes share their first 20 characters stay two tasks; see shortCode)
   const tasks = new Map<string, LobTask>();
+  // AGREED LIMIT (owner, 2026-11-28): 20 characters — a task's code in its Activity IDs ("<task>-<location>"); a longer one is shortened, made unique with
+  // "-2", "-3"..., and the import's notes name each — why: item 26 rule 4 (classified in item 76) — necessary because P6 holds a 40-character Activity ID,
+  // and the location takes the other half.
+  const shortCodes = new Map<string, string>(), usedShort = new Set<string>(), shortened: string[] = [];
+  const shortCode = (full: string): string => {
+    const known = shortCodes.get(full); if (known) return known;
+    let c = full.slice(0, 20);
+    for (let k = 2; usedShort.has(c); k++) c = `${full.slice(0, 20 - String(k).length - 1)}-${k}`;
+    usedShort.add(c); shortCodes.set(full, c); if (c !== full) shortened.push(`${full} → ${c}`);
+    return c;
+  };
   let start: string | null = null;
   const hpd = 8;
   for (const r of grid.slice(hi + 1)) {
     const nm = (r[col('name')] ?? '').trim(); if (!nm) continue;
-    const code = ((r[col('code')] ?? '').trim() || nm).replace(/[^A-Za-z0-9-]+/g, '').slice(0, 20) || 'T';
+    const full = ((r[col('code')] ?? '').trim() || nm).replace(/[^A-Za-z0-9-]+/g, '') || 'T', code = shortCode(full);
     const precision = Number(r[precisionCol]) || 1;
     const asap = col('asap') >= 0 ? truthy(r[col('asap')] ?? '') : true, paced = col('paced') >= 0 ? truthy(r[col('paced')] ?? '') : false;
     const st = isoOf(r[col('start date')] ?? '');
@@ -176,6 +189,8 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
     for (const lc of locCols) {
       const v = (r[lc.col] ?? '').trim(); if (!v || v === '*') continue;
       const days = numOf(v);
+      // AGREED LIMIT (owner, 2026-11-28): 10,000 days — a Tactplan duration read (27 years); longer is refused, naming it — why: item 26 rule 5 (classified in
+      // item 76) — necessary because a cell past it is a mistyped number, not a duration, and would put the plan's dates past any calendar.
       if (!Number.isFinite(days) || days <= 0 || days > 10000) throw new Error(`${where(lc.col)}: "${v}" is not a duration (days above 0 and up to 10000; * for another subtask's location, empty for none).`);
       const loc = codeOf(lc.path.slice(0, precision));
       if (t.order.includes(loc)) throw new Error(`${where(lc.col)}: task ${code} already runs at ${lc.path.slice(0, precision).join(' / ')} (a duplicate row or column).`);
@@ -184,6 +199,7 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
     }
     if (mine.length) t.segments.push({ from: mine[0], to: mine.at(-1)!, crews: 1, crewSize: 1, productivity: 1, driver: 'crew', timing: paced ? (asap ? 'asap_paced' : 'paced') : 'asap', ...(st ? { start: st } : {}) });
   }
+  if (shortened.length) notes.push(`${shortened.length === 1 ? 'A task code was' : `${shortened.length} task codes were`} longer than 20 characters and shortened, to leave the location room in P6's 40-character Activity ID: ${namesText(shortened, 'tactplan_codes_shortened')}.`);
   if (find(/quantit/i)) notes.push('Quantities.csv was read for nothing: Tactplan’s export does not say which task each quantity belongs to; the durations are kept as they are.');
   return { model: { version: 1, project: 'TACTPLAN', levels, locations, tasks: [...tasks.values()].filter((t) => t.segments.length), links: [] }, start, notes };
 }

@@ -220,6 +220,8 @@ function parseCalendar(blob: Uint8Array): VicoCalendar {
 // ---- the reader ---------------------------------------------------------------------------------------------------
 
 export function readVicoDpp(bytes: Uint8Array, o: { maxBytes?: number } = {}): VicoProject {
+  // AGREED LIMIT (owner, 2026-11-28): 256 MB, or an eighth of the memory budget when that is less (mcp/lob.ts) — the most a Vico .dpp body unpacks to; past it
+  // the file is refused, naming it — why: item 26 rule 5 (classified in item 76) — necessary because the body is unpacked whole, and a small one can unpack without end.
   const store = new Store(parseRecords(inflateBody(bytes, o.maxBytes ?? 256 * 1048576)));
   const notes: string[] = [];
   const root = store.ofClass(C.PROJECT)[0];

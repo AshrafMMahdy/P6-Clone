@@ -2,8 +2,8 @@
 // list; tasks in a compact form; and the edit operations that change the structure (locations, tasks, order, links,
 // takt) beside the driver-matrix edits of edit.ts. Every operation's changes are collected.
 import { edit, type LobEdit } from './edit.ts';
-import { fieldsRefused } from '../notes.ts';
-import { check, locationsAt, LobRefused, MAX_LEVELS, type Driver, type LobChange, type LobLink, type LobLocation, type LobModel, type LobTakt, type LobTask, type Timing } from './model.ts';
+import { fieldsRefused, sentencesText } from '../notes.ts';
+import { check, locationsAt, LobRefused, type Driver, type LobChange, type LobLink, type LobLocation, type LobModel, type LobTakt, type LobTask, type Timing } from './model.ts';
 
 export interface LocationsInput { levels: string[]; grid?: number[]; tree?: TreeNode[]; list?: LobLocation[] }
 interface TreeNode { code: string; name?: string; children?: TreeNode[] }
@@ -25,7 +25,7 @@ export interface TaskInput {
 
 /** Locations from a grid (codes P1, P1F2...: the first letter of each level and the number), a tree or a list. */
 export function buildLocations(i: LocationsInput): LobLocation[] {
-  if (!i.levels?.length || i.levels.length > MAX_LEVELS) throw new LobRefused(`levels: 1 to ${MAX_LEVELS} names, e.g. ["Part", "Floor"].`);
+  if (!i.levels?.length) throw new LobRefused('levels: at least one name, e.g. ["Part", "Floor"].');
   if (i.list) { const bad = i.list.find((l) => typeof l?.code !== 'string' || !Number.isInteger(l.level) || l.level < 1); if (bad) throw new LobRefused(`locations.list: each location needs code, level (1 = the top level) and parent (null at level 1); ${JSON.stringify(bad)} does not.`); return i.list.map((l) => ({ ...l, name: l.name ?? l.code, parent: l.parent ?? null })); }
   const out: LobLocation[] = [];
   if (i.grid) {
@@ -153,6 +153,6 @@ export function applyLobOps(m0: LobModel, ops: LobOp[]): { model: LobModel; chan
     } catch (e) { throw new LobRefused(`operation ${k + 1} (${given?.op}): ${(e as Error).message}`); }
   }
   const problems = check(m);
-  if (problems.length) throw new LobRefused(`The plan would not hold together: ${problems.slice(0, 5).join(' ')}`);
+  if (problems.length) throw new LobRefused(`The plan would not hold together: ${sentencesText(problems, 'lob_problems')}`);
   return { model: m, changes, notes };
 }

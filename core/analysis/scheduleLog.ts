@@ -9,7 +9,7 @@ import { isCritical, makeCtx } from '../project/ctx.ts';
 import { calendarResolver, relationshipFloat, type ScheduleResult } from '../schedule/cpm.ts';
 import { constraintNotMet } from '../schedule/constraints.ts';
 import { dayHours } from '../project/units.ts';
-import { cstrName, daysText, differentDataDates, duplicateRow, LISTED, listCut } from '../notes.ts';
+import { cstrName, daysText, differentDataDates, duplicateRow, LISTED, listCut, listFile } from '../notes.ts';
 import { logicRelationships } from '../progress/snapshots.ts';
 
 export interface LogSection { code: string; title: string; count: number; activities: { id: string; name: string; detail?: string }[] }
@@ -140,7 +140,7 @@ export function duplicateRowNotes(db: Db, projIds: string[], did: string): strin
   }
   const ids = [...dup.values()];
   const shown = ids.slice(0, LISTED).map((id) => duplicateRow(id, did));
-  return ids.length > LISTED ? [...shown, listCut(LISTED, ids.length)] : shown;
+  return ids.length > LISTED ? [...shown, listCut(LISTED, ids.length, listFile('duplicate_activity_ids', ids) ?? undefined)] : shown;
 }
 
 /** Projects that schedule from different data dates: the one sentence (the shared wording), by Project ID. */

@@ -13,6 +13,10 @@ import type { LobModel } from './model.ts';
 export interface PaceResult { ok: boolean; error?: string; passes: number; paced: number; unpaced: string[]; schedule?: ScheduleResult }
 
 /** F9 and continuity for these projects; models: the LOB model of each LOB project (by proj_id). */
+// AGREED LIMIT (owner, 2026-11-28): 20 passes — pacing a plan's trades into continuous work; trades still moving after them are left as soon as possible and
+// named in the answer with the count — why: item 26 rule 5 (classified in item 76) — necessary because continuity can fight the logic (a link back from a later
+// trade) and push its dates later on every pass without end.
+export const PACE_PASSES = 20;
 export function scheduleLob(db: Db, projIds: string[], models: Map<string, LobModel>, o: { hoursPerDay: number; options?: Parameters<typeof scheduleProjects>[2] }): PaceResult {
   const cal = calendarResolver(db, []);
   // the constraints continuity wrote last time are recomputed from scratch: clear them on LOB activities not started
@@ -27,7 +31,7 @@ export function scheduleLob(db: Db, projIds: string[], models: Map<string, LobMo
     if (anchor) { t.cstr_type = 'CS_MSOA'; t.cstr_date = anchor; } else if (t.cstr_type === 'CS_MSOA') { t.cstr_type = ''; t.cstr_date = ''; }
   }
   let moved: string[] = [], paced = 0, last: ScheduleResult | undefined;
-  for (let pass = 1; pass <= 20; pass++) {
+  for (let pass = 1; pass <= PACE_PASSES; pass++) {
     const s = scheduleProjects(db, projIds, o.options ?? {});
     last = s;
     if (!s.ok) return { ok: false, error: s.findings.filter((f) => f.severity === 'error').map((f) => f.message).join(' ') || 'the schedule failed', passes: pass, paced, unpaced: [], schedule: s };
@@ -68,6 +72,6 @@ export function scheduleLob(db: Db, projIds: string[], models: Map<string, LobMo
     const r = applyOps(db, ops, { hoursPerDay: o.hoursPerDay });
     if (!r.ok) return { ok: false, error: r.error!.message, passes: pass, paced, unpaced: [] };
   }
-  // still moving after 20 passes: continuity fights the logic (e.g. a link back from a later trade); it yields
-  return { ok: true, passes: 20, paced, unpaced: [...new Set(moved)], ...(last ? { schedule: scheduleProjects(db, projIds, o.options ?? {}) } : {}) };
+  // still moving after PACE_PASSES passes: continuity fights the logic (e.g. a link back from a later trade); it yields
+  return { ok: true, passes: PACE_PASSES, paced, unpaced: [...new Set(moved)], ...(last ? { schedule: scheduleProjects(db, projIds, o.options ?? {}) } : {}) };
 }

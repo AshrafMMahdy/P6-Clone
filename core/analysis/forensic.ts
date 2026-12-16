@@ -23,6 +23,8 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export type SlipClass = 'ahead' | 'on_time' | 'minor_slip' | 'moderate_slip' | 'major_slip' | 'severe_slip';
 /** A finish variance in working days, positive = late: < 0 ahead, 0 on time, up to 5 minor, up to 15 moderate, up to 30 major, more severe. variance.ts:19-26. */
+// AGREED LIMIT (owner, 2026-11-28): 5 / 15 / 30 working days — the slip classes minor, moderate, major, severe (the answers count per class; the descriptions
+// give the bounds) — why: item 26 rule 7, analysis thresholds agreed as long as visible (the platform's variance.ts) — arbitrary by agreement.
 export const slipClassOf = (days: number): SlipClass => (days < 0 ? 'ahead' : days === 0 ? 'on_time' : days <= 5 ? 'minor_slip' : days <= 15 ? 'moderate_slip' : days <= 30 ? 'major_slip' : 'severe_slip');
 
 export interface ActivityVariance {

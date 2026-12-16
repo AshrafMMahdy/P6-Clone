@@ -102,6 +102,9 @@ export function dcma14(db: Db, o: DcmaOptions = {}): DcmaReport {
     const fi = maxOf(s.tasks.map((t) => forecastFinish(t) ?? -Infinity));
     return Number.isFinite(st) && Number.isFinite(fi) ? s.workDays(s.projCal(p), st, fi) : 0;
   })();
+  // AGREED LIMIT (owner, 2026-11-28): 44 working days, or with limit_days "dynamic" the larger of 20 and 10 % of the project's length — the high float and high
+  // duration limit (the answer's limit_days gives the one used) — why: item 26 rule 7, analysis thresholds agreed as long as visible (DCMA's published 44
+  // days; the dynamic rule classified in item 76) — arbitrary by agreement.
   const limit = o.limitDays === 'dynamic' ? Math.max(20, Math.ceil(0.1 * projLen)) : o.limitDays ?? 44;
 
   const out: CheckResult[] = [];

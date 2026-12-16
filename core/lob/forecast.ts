@@ -19,6 +19,8 @@ export function forecastLob(db: Db, projId: string, m: LobModel, o: { windowDays
   // a plan with no data date is forecast from today, and the answer says so (item 26: a default is said, never silent)
   const stated = parseP6Date(proj.last_recalc_date), dd = stated ?? Math.floor(Date.now() / 60000);
   const byCode = new Map(rows(db, 'TASK').filter((t) => t.proj_id === projId).map((t) => [t.task_code, t]));
+  // AGREED LIMIT (owner, 2026-11-28): 21 working days — lob_forecast's window when window_days is not given (window_days in the answer) — why: item 26 rule 4,
+  // "Defaults - agreed" (classified in item 76) — arbitrary by agreement.
   const windowStart = cal.subWork(dd, (o.windowDays ?? 21) * o.hoursPerDay * 60);
   const days = (a: number, b: number) => cal.workBetween(a, b) / 60 / o.hoursPerDay;
   const out: LobForecast = { dataDate: formatP6Date(dd), ...(stated == null ? { dataDateNote: `${proj.proj_short_name} has no data date: forecast from today, ${formatP6Date(dd).slice(0, 10)}.` } : {}), windowDays: o.windowDays ?? 21, rates: {}, forecast: {}, alarms: [] };

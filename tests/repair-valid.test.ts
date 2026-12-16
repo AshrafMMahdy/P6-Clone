@@ -64,7 +64,7 @@ test('save repair: one of each damage, repaired field by field, every change lis
   const db0 = (await import('../core/xer/parse.ts')).parseXer(new Uint8Array(before)).db;
   const id = (c: string) => db0.tables.TASK.rows.find((t) => t.task_code === c)!.task_id; // as the file had it
   assert.deepEqual([ch(id('IMPOSS'), 'target_drtn_hr_cnt').old, ch(id('IMPOSS'), 'target_drtn_hr_cnt').new], ['395563.6', '40']);
-  assert.match(ch(id('IMPOSS'), 'target_drtn_hr_cnt').reason, /impossible: its remaining duration/);
+  assert.match(ch(id('IMPOSS'), 'target_drtn_hr_cnt').reason, /impossible \(over 175,200 hours: twenty years round the clock\): its remaining duration/);
   assert.equal(ch(id('SPAN'), 'target_drtn_hr_cnt').new, '80');
   assert.match(ch(id('SPAN'), 'target_drtn_hr_cnt').reason, /planned start-finish span/);
   assert.deepEqual([ch(id('NONE'), 'target_drtn_hr_cnt').new, ch(id('NONE'), 'remain_drtn_hr_cnt').new], ['40', '40']);

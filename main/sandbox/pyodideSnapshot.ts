@@ -139,6 +139,8 @@ export interface SnapMeta {
   restoreFailed?: string;
 }
 
+// AGREED LIMIT (owner, 2026-11-28): 12 — the names a saved-state message gives ("and N more") — why: item 26 rule 3, a message's list (classified in item 76) —
+// arbitrary by agreement.
 const list = (a: string[]): string => (a.length > 12 ? `${a.slice(0, 12).join(', ')} and ${a.length - 12} more` : a.join(', '));
 const dur = (ms: number): string => (ms >= 7200_000 ? `${Math.round(ms / 3600_000)} h` : ms >= 120_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
 const mbText = (n: number): string => `${Math.max(1, Math.round(n / 1048576))} MB`;
@@ -222,7 +224,7 @@ export async function saveSession(s: SandboxSession, store: SnapshotStore, why: 
   try {
     const f = await s.runInternal(SNAPSHOT_FILES_PY, o.timeoutMs);
     const fm = /WHIQ_STATE (\{.*\})/.exec(f.stdout);
-    if (f.error || !fm) { builder.abort(); lostNote(`its files could not be archived (${(f.error ?? f.stderr ?? 'no answer').toString().slice(0, 160)})`); return; }
+    if (f.error || !fm) { builder.abort(); lostNote(`its files could not be archived (${(f.error ?? f.stderr ?? 'no answer').toString().slice(-4000)})`); return; }
     const fInfo = JSON.parse(fm[1]) as { files: number; bytes: number };
     if (fInfo.bytes > store.fileLimit) { builder.abort(); lostNote(`its files are ${mbText(fInfo.bytes)} packed, over the ${mbText(store.fileLimit)} a saved session may take`); return; }
     let remaining = store.fileLimit - fInfo.bytes;
@@ -232,7 +234,7 @@ export async function saveSession(s: SandboxSession, store: SnapshotStore, why: 
     let varsLost: string | undefined;
     const v = await s.runInternal(SNAPSHOT_VARS_PY, o.timeoutMs);
     const vm = /WHIQ_VARS (\{.*\})/.exec(v.stdout);
-    if (v.error || !vm) varsLost = `the archive of the variables failed (${(v.error ?? 'no answer').toString().slice(0, 160)})`;
+    if (v.error || !vm) varsLost = `the archive of the variables failed (${(v.error ?? 'no answer').toString().slice(-4000)})`;
     else {
       const vInfo = JSON.parse(vm[1]) as { bytes: number };
       if (vInfo.bytes > remaining) varsLost = `the variables are ${mbText(vInfo.bytes)} packed, over the ${mbText(store.fileLimit)} a saved session may take`;
@@ -244,7 +246,7 @@ export async function saveSession(s: SandboxSession, store: SnapshotStore, why: 
     o.log(`session ${s.id}: saved before it was ended (${fInfo.files} files, ${mbText(fInfo.bytes)}${hasVars ? ', variables' : ', no variables: ' + varsLost})`);
   } catch (e) {
     builder.abort();
-    lostNote(`saving failed (${(e as Error).message.slice(0, 160)})`);
+    lostNote(`saving failed (${(e as Error).message.slice(-4000)})`);
     o.log(`session ${s.id}: could not be saved: ${(e as Error).message}`);
   }
 }
@@ -291,8 +293,8 @@ export async function restoreSession(s: SandboxSession, store: SnapshotStore, o:
   }
   if (m.restoreFailed) { s.lostNote = `${head} Its saved state (${when}) could not be put back earlier (${m.restoreFailed}) and is not tried again. Python variables and files from before are gone; re-create what you need.`; return; }
   const fail = (what: string): void => {
-    store.markRestoreFailed(s.id, what.slice(0, 200));
-    s.lostNote = `${head} Its saved state (${when}) could not be put back (${what.slice(0, 200)}); it is kept on disk, not overwritten. Python variables and files from before are not here; re-create what you need.`;
+    store.markRestoreFailed(s.id, what.slice(-4000));
+    s.lostNote = `${head} Its saved state (${when}) could not be put back (${what.slice(-4000)}); it is kept on disk, not overwritten. Python variables and files from before are not here; re-create what you need.`;
     o.log(`session ${s.id}: restore failed: ${what}`);
   };
   try {

@@ -11,7 +11,7 @@
 //   P6CLONE_IDLE_MINUTES. Run Node with --max-old-space-size above the memory budget for very large files.
 import { minOf } from '../core/arrays.ts';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { p6Refusals } from '../core/project/integrity.ts';
 import { ensureCwd, safeCwd } from '../core/cwd.ts';
@@ -27,7 +27,8 @@ import { REFUSED_ACTUALS, repairToValid, unidentified } from '../core/xer/repair
 import { lostKinds, p6Name, PROGRESS_FIELDS, STATUS_WORDS } from '../core/p6words.ts';
 import { cutAnswer, fitPage, pagedCut, truncationNote } from './answerCap.ts';
 import { evenly } from '../core/notes.ts';
-import { argumentNotUsed, cancelledAfter, cap, dataDateWritten, leveledDatesNote, offBaselineNotes, scheduleRemovesLeveling, splitRefusal, datesNotCurrent, datesNotStored, isDuplicateRowNote, droppedOnSave, listCut, stillWorking, namesText, notRepaired, openedRepaired, plural, withoutAdvice } from '../core/notes.ts';
+import { riskPercentOutside, risksOf } from '../core/risk/register.ts';
+import { argumentNotUsed, cancelledAfter, cap, dataDateWritten, riskPercentHeld, setListWriter, leveledDatesNote, offBaselineNotes, scheduleRemovesLeveling, splitRefusal, datesNotCurrent, datesNotStored, isDuplicateRowNote, droppedOnSave, listCut, stillWorking, namesText, notRepaired, openedRepaired, plural, withoutAdvice } from '../core/notes.ts';
 import { MAX_LEN, validateXer } from '../core/xer/validate.ts';
 import { keptDatesText, mspDateChanges, mspUntouched } from '../core/msp/keep.ts';
 import { mspLossNote } from '../core/msp/shared.ts';
@@ -122,7 +123,7 @@ export const ENGINE_TOOLS = [
   { name: 'open_file', annotations: edit, description: 'Open an XER, P6 XML, Microsoft Project XML, MPX or Microsoft Project .mpp file (read without Microsoft Project, through MPXJ), or an Asta Powerproject .pp (read without Asta, through MPXJ; the clone does not write .pp: save as P6 XML, which Asta imports) and get a handle (for editing) and an owner_key (for save, close and undoing others\' changes). Returns P6 import diagnostics and a project summary. A file P6 would reject is refused (error p6_would_reject, with the fatal findings) unless lenient: true, which opens it anyway when its data could be read (the answer to the refusal says what P6 refuses, by kind and count, and how to carry on; the lenient answer says in file_as_given that the original is one P6 would refuse, and the user is to be told) and repairs what it safely can (a misspelled key column with unique ids is renamed; empty, missing or repeated ids nothing points at get fresh ones): diagnostics.repaired lists each repair, the notes say what was left and what to do about it, and still_rejected says whether a save would still be refused by P6. Nothing is written until save. Large files can take a while: pass async: true to get a job_id.' + ERRORS_DOC, inputSchema: { type: 'object', properties: { path: { type: 'string' }, hours_per_day: { type: 'number' }, lenient: { type: 'boolean', description: 'open a file P6 would reject, to repair it' }, encoding: { type: 'string', description: 'XER/MPX text encoding (default: recognised automatically): windows-1252, windows-1256 (Arabic), windows-1251, windows-1253, windows-1255, windows-1250, windows-1254, gbk, big5, shift_jis, utf-8' }, ...common }, required: ['path'] } },
   { name: 'new_project', annotations: edit, description: 'Start a new, empty project in memory (WBS root, a default calendar "Standard 5 Day Workweek", Mon–Fri 8 h, which new activities take as P6 gives a new project its default calendar (add_calendar, update_calendar and set_project calendar change it), P6 schedule options, the base currency given); returns handle and owner_key.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Project ID' }, name: { type: 'string' }, start: { type: 'string', description: 'Planned start YYYY-MM-DD' }, must_finish_by: { type: 'string', description: 'Must finish by (YYYY-MM-DD): late dates and float are measured to it' }, hours_per_day: { type: 'number' }, currency: { description: 'The base currency every cost is kept in (P6 asks for it when its database is set up): an ISO 4217 code ("EUR", "GBP", "SAR" …), or {code, [name], [symbol], [decimal_places], [decimal_symbol], [group_symbol]}. Changed later with edit set_currency.' }, ...common }, required: ['id', 'start', 'currency'] } },
   { name: 'server_status', annotations: ro, description: 'Memory use and budget, limits, open projects (busy, idle, unsaved), projects moved out, running jobs, and reasoner: whether the schedule reasoner (optimize_schedule\u2019s trained model) loaded, its model and runtime, or why not (checked in the background: the first call after the server starts may say checking: true, loaded: null).', inputSchema: { type: 'object', properties: {} } },
-  { name: 'job_status', annotations: ro, description: 'Result of a job started with async: true (or one that outlived the call time). wait_seconds (at most 20; more is refused) waits for it to finish.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, wait_seconds: { type: 'number' }, wake_after_s: { type: 'number', description: 'wake me (a no_progress pulse) if the job still shows no progress after this many seconds — counted from now or its next progress; the job is never stopped by it' } }, required: ['job_id'] } },
+  { name: 'job_status', annotations: ro, description: 'Result of a job started with async: true (or one that outlived the call time). A finished job\'s result is kept for an hour, then forgotten (a restart of the server forgets it too): read it before then. wait_seconds (at most 20; more is refused) waits for it to finish.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, wait_seconds: { type: 'number' }, wake_after_s: { type: 'number', description: 'wake me (a no_progress pulse) if the job still shows no progress after this many seconds — counted from now or its next progress; the job is never stopped by it' } }, required: ['job_id'] } },
   { name: 'cancel_job', annotations: edit, description: 'Stop a running job (Monte Carlo and evaluate {scenarios} stop at their next step and return what they finished, marked partial; open_file, save and schedule stop between their phases, keeping or writing nothing; other work finishes its current step). MCP notifications/cancelled stops a running call the same way.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] } },
   { name: 'edit', annotations: edit, description: `Change the project with a list of operations, applied as ONE transaction: if any fails nothing changes and the error names it. Undo with undo.\n${OP_GUIDE}`, inputSchema: withHandle({ type: 'object', properties: { operations: { type: 'array', items: { type: 'object' } } }, required: ['operations'] }) },
   { name: 'activity_table', annotations: ro, description: `Every activity's computed fields as one compact table (columns, then one array per activity, in table order), paged with offset and limit (no cap on limit; default all, next_offset for the next page). Columns: ${TABLE_GUIDE}; names: true adds name and wbs (the WBS path) after id. of: assignments gives every resource assignment instead (project, activity, resource, role, budgeted / remaining / actual units, units_per_day, budgeted / remaining / actual cost), of: codes every activity code assignment (project, activity, code_type, code, description), paged the same way. Filters (the table of the activities they find, sorted by sort, default start; total is how many they found): text (in the ID or name), status, critical (on the longest path or critical; true also answers longest_path_flags_present), wbs (the WBS and everything under it), resource, starts_after / starts_before / finishes_after / finishes_before (YYYY-MM-DD), max_total_float_days / min_total_float_days, milestones_only, activity_code (\"civil\" or \"TYPE OF WORK=civil\"), sort (start, finish, total_float, duration).`, inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID (default: every project in the file)' }, offset: { type: 'number' }, limit: { type: 'number' }, names: { type: 'boolean' }, of: { type: 'string', enum: ['activities', 'assignments', 'codes'] }, ...FIND_PROPS } }) },
@@ -520,7 +521,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       : ty === 'array' ? Array.isArray(v) : ty === 'object' ? typeof v === 'object' && !Array.isArray(v) : true;
     if (ok) continue;
     const got = typeof v === 'string' ? `the text ${JSON.stringify(v)}` : Array.isArray(v) ? 'a list' : typeof v === 'number' ? `the number ${v}` : typeof v === 'boolean' ? String(v)
-      : typeof v === 'object' ? `an object with the keys ${Object.keys(v as object).slice(0, 5).map((x) => JSON.stringify(x)).join(', ') || '(none)'}` : typeof v;
+      : typeof v === 'object' ? `an object with the keys ${Object.keys(v as object).map((x) => JSON.stringify(x)).join(', ') || '(none)'}` : typeof v;
     const as = ty === 'number' ? 'a number (not in quotes)' : ty === 'integer' ? 'a whole number (not in quotes)' : ty === 'boolean' ? 'true or false (not in quotes)' : ty === 'string' ? 'text, in quotes' : ty === 'array' ? 'a list' : 'an object';
     const what = typeof (def as { description?: unknown }).description === 'string' ? ` (${k}: ${(def as { description: string }).description})` : '';
     fail('bad_input', `${shownAs(a, name)}: ${k} must be ${as}; got ${got}.`, `Send ${k} as ${as}${what}, or leave it out. Nothing was run.`);
@@ -703,6 +704,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       try { change(s, ctx.caller, 'Edit', (d) => { r = applyOps(d, a.operations, { hoursPerDay: s.hpd, calendarDays: true, strictFields: true }); if (!r.ok) throw new Error('refused'); }); }
       catch (e) { if (r && !r.ok) return { ok: false, error: { code: 'op_failed', ...r.error, hint: 'Fix that operation (the message says what is wrong) and send the list again; nothing was changed.' } }; throw e; }
       s.history[s.history.length - 1].label = `Edit (${r.applied} operation${r.applied === 1 ? '' : 's'})`;
+      regrow(s); // what the project now holds (an edit can add thousands of rows: financial periods, a select's activities), counted in the memory budget
       const { warnings: opWarnings, ...applied } = r as typeof r & { warnings?: string[] };
       const { stale, ...confirmed } = confirmChanges(s);
       const notes = tidyNotes([...(opWarnings ?? []), ...stale]);
@@ -789,7 +791,12 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       try { await checkpoint(ctx); } catch (e) { dropLast(s); s.dirty = was; throw e; }
       // F9 on a project from Microsoft Project XML: say which of Microsoft Project's dates the clone's schedule replaced
       const fromMsp = todo.filter((id) => mspUntouched(s.db, id) !== null);
-      const mspChanged = fromMsp.length ? { msp_dates_changed: Object.fromEntries(fromMsp.map((id) => [name(id), mspDateChanges(s.db, id)])) } : {};
+      // (every change by the list rule: the first 25 with changes_total, every one in a file)
+      const mspCut = (c: ReturnType<typeof mspDateChanges>) => (c.changes.length <= LISTED ? c : (() => {
+        const file = writeResultFile('msp_dates_changed', ['id,source_uid,field,in_file,now', ...c.changes.map((x) => [x.id, x.source_uid, x.field, x.in_file, x.now].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\r\n'), 'csv');
+        return { activities: c.activities, changes: c.changes.slice(0, LISTED), changes_total: c.changes.length, changes_note: listCut(LISTED, c.changes.length, file ?? undefined) };
+      })());
+      const mspChanged = fromMsp.length ? { msp_dates_changed: Object.fromEntries(fromMsp.map((id) => [name(id), mspCut(mspDateChanges(s.db, id))])) } : {};
       // the log is the one home of every list of activities (statistics are the answer's `stats`, in dates); `warnings` says each kind once, with its count and where the list is
       // every activity of each section; the answer cuts each section's list to the first 25 with its total, the whole log in a file (item 26, rule 3)
       const report = scheduleLogReport(s.db, todo, res, 0);
@@ -994,7 +1001,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
           // a finished run removed its kept file: named, so a copy of it elsewhere (the platform's mirror of the outputs) goes too
           ...(!r.partial && !r.keptNote && store.path ? { parts_removed: keptPlace(store.path) } : {}),
           ...(r.partial ? { note: r.partial.error ? `Stopped after ${r.iterations} of ${r.partial.requested} iterations (${String(r.partial.error).replace(/\.$/, '')}): the result covers those only.` : cancelledAfter(r.iterations, r.partial.requested, 'iterations', false) } : {}),
-          ...(() => { const mcProjs = s.db.tables.PROJECT.rows.filter((p: Record<string, string>) => ids.includes(p.proj_id)), differ = differentDatesNote(Object.fromEntries(mcProjs.map((p) => [p.proj_short_name, parseP6Date(p.last_recalc_date) != null ? p.last_recalc_date : null])), 'each project\u2019s own date'); const n = [...dataDateUsedNotes(mcProjs), ...(differ ? [differ] : []), ...(mc.sampler?.type === 'ratio_empirical' && mc.sampler.ratios.length < 10 ? [`sampler.ratios has ${mc.sampler.ratios.length} ratio${mc.sampler.ratios.length === 1 ? '' : 's'}, fewer than the 10 an empirical draw needs: every ratio was drawn from the sampler's normal (mean ${mc.sampler.normal?.mean ?? 1.12}, std ${mc.sampler.normal?.std ?? 0.28}).`] : []), ...(r.redone ? [`${r.redone} kept iteration${r.redone === 1 ? '' : 's'} did not check out (damaged) and ${r.redone === 1 ? 'was' : 'were'} run again.`] : []), ...(!r.partial && r.keptNote ? [r.keptNote] : []), ...(noVariation ? ['No spread: no activity has a three-point estimate and no risk event applies; set estimates with edit set_estimates or pass default_estimates.'] : []), ...(r.leveled ? [] : leveledLater())]; return n.length ? { notes: n } : {}; })(),
+          ...(() => { const mcProjs = s.db.tables.PROJECT.rows.filter((p: Record<string, string>) => ids.includes(p.proj_id)), differ = differentDatesNote(Object.fromEntries(mcProjs.map((p) => [p.proj_short_name, parseP6Date(p.last_recalc_date) != null ? p.last_recalc_date : null])), 'each project\u2019s own date'); const n = [...dataDateUsedNotes(mcProjs), ...(differ ? [differ] : []), ...(mc.sampler?.type === 'ratio_empirical' && mc.sampler.ratios.length < 10 ? [`sampler.ratios has ${mc.sampler.ratios.length} ratio${mc.sampler.ratios.length === 1 ? '' : 's'}, fewer than the 10 an empirical draw needs: every ratio was drawn from the sampler's normal (mean ${mc.sampler.normal?.mean ?? 1.12}, std ${mc.sampler.normal?.std ?? 0.28}).`] : []), ...(r.redone ? [`${r.redone} kept iteration${r.redone === 1 ? '' : 's'} did not check out (damaged) and ${r.redone === 1 ? 'was' : 'were'} run again.`] : []), ...(!r.partial && r.keptNote ? [r.keptNote] : []), ...(noVariation ? ['No spread: no activity has a three-point estimate and no risk event applies; set estimates with edit set_estimates or pass default_estimates.'] : []), ...(r.leveled ? [] : leveledLater()), ...(() => { const phase = a.risk_events === 'post' ? 'post' : 'pre'; const held = a.risk_events === 'off' ? [] : risksOf(s.db, ids).filter((x) => x.status_code !== 'RS_Rejected').flatMap((x) => { const pct = riskPercentOutside(x, phase); return pct == null ? [] : [{ id: String(x.risk_code || x.risk_name || x.proj_risk_id), pct }]; }); return held.length ? [riskPercentHeld(held)] : []; })()]; return n.length ? { notes: n } : {}; })(),
         };
         if (a.export == null) return answer;
         // the result files: every list whole, every iteration in the order it ran (a resumed run's kept ones first), the engine's own values
@@ -1323,7 +1330,9 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
   const tick = async (done: number, total: number, message: string) => {
     if (ctx.job) ctx.job.progress = message;
     const now = Date.now();
-    if (now - lastTick > 250) { lastTick = now; ctx.progress?.(done, total, message); }
+    // AGREED LIMIT (owner, 2026-11-28): 250 ms — the analysis, forensic, 4D and LOB tools' progress at most every 250 ms (the last step, done = total,
+    // always) — why: item 26 rule 5, "Timers, memory, and safety - agreed" (the sibling of the job and Monte Carlo pace) — arbitrary by agreement (it only paces the notices).
+    if (done >= total || now - lastTick > 250) { lastTick = now; ctx.progress?.(done, total, message); }
     await checkpoint(ctx); // yields, and throws "cancelled" once the call or its job is cancelled
   };
   const helpers = { projectIds, allIds, dd, writeOut, writeOutWith, apply: <T,>(label: string, fn: (d: Db) => T) => change(s, ctx.caller, label, fn), applyAsync: <T,>(label: string, fn: (d: Db) => Promise<T>) => changeAsync(s, ctx.caller, label, fn), tick, keep: ctx.keep, job: () => ctx.job?.id, claim: ctx.claim };
@@ -1551,6 +1560,9 @@ async function withWorkingSet<T>(name: string, a: Record<string, any>, handle: s
   let s: Session | undefined;
   try { s = getSession(handle); } catch { return fn(); } // an unknown handle: the tool says so
   const need = workNeed(name, a, s, freeMemory);
+  // AGREED LIMIT (owner, 2026-11-28): 16 MB — a call whose working set is under this reserves nothing of its own — why: item 26 rule 5 (classified in
+  // item 76) — necessary because an open project is counted at 3 × its file (P6CLONE_MEM_FACTOR: the parsed tables, undo and schedule work), which already
+  // holds the room a small call works in; reserving it again would count that room twice and refuse work that fits.
   if (!need || need.bytes < 16 * 1048576) return fn();
   const release = reserveMemory(need.bytes, need.what, need.hint, handle);
   try { return await fn(); } finally { release(); }
@@ -1636,6 +1648,16 @@ function writeResultFile(tool: string, text: string, ext = 'json'): string | nul
     return file;
   } catch { return null; /* the caller still answers */ }
 }
+// a cut list of names in a sentence (core/notes.ts namesText) is written whole to a result file: one file a list, the same list naming the same file
+const listFiles = new Map<string, string>();
+setListWriter((what, names) => {
+  const text = names.join('\r\n'), key = createHash('sha1').update(`${what}\0${text}`).digest('hex');
+  const known = listFiles.get(key);
+  if (known && existsSync(known)) return known;
+  const file = writeResultFile(what, text, 'txt');
+  if (file) listFiles.set(key, file);
+  return file;
+});
 /** What an edit changed, as the answer says it: each changed field with its old and new value (the first LISTED; all of them in a file when there are more), and, when the edit leaves the saved dates not current, the one shared sentence. */
 function confirmChanges(s: Session): { changes?: FieldChange[]; changes_total?: number; changes_note?: string; stale: string[] } {
   const last = s.history[s.history.length - 1];

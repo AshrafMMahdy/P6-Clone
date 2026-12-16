@@ -182,9 +182,9 @@ export async function startPyodideSandbox(o: { dir: string; pageDir?: string; po
         const s = get(id, true)!;
         const code = String(body.code ?? '');
         const language = String(body.language ?? 'python');
-        const ms = Number(body.timeoutMs ?? 0) || 0;   // 0 / absent: no limit; the cell runs until it ends or /interrupt stops it
-        // a limit under 1 s is refused, not raised to 1 s (item 26, rule 1)
-        if (ms > 0 && ms < 1000) return sendJson(res, 400, { error: `timeoutMs ${ms} is under 1,000 (1 s): give 1,000 or more, or 0 for no limit.` });
+        const ms = body.timeoutMs == null ? 0 : Number(body.timeoutMs);   // 0 / absent: no limit; the cell runs until it ends or /interrupt stops it
+        // (any time above 0 is taken as given: the 1 s floor it had served nothing, item 76; what is not a time is refused)
+        if (!Number.isFinite(ms) || ms < 0) return sendJson(res, 400, { error: `timeoutMs ${JSON.stringify(body.timeoutMs)} is not a time: give milliseconds above 0, or 0 for no limit.` });
         if (language !== 'python') return sendJson(res, 200, NO_SHELL(language));
         return sendJson(res, 200, await s.run(code, ms > 0 ? ms : 0));
       }
@@ -207,6 +207,9 @@ export async function startPyodideSandbox(o: { dir: string; pageDir?: string; po
     for (const [id, s] of [...sessions]) {
       if (!s.inUse && Date.now() - s.used > limits.idleS * 1000) end(id, { log: `removed after ${limits.idleS} s idle`, told: `it was idle for ${limits.idleS >= 120 ? Math.round(limits.idleS / 60) + ' min' : limits.idleS + ' s'}` });
     }
+    // AGREED LIMIT (owner, 2026-11-28): 250 ms to 60 s — how often idle sessions are looked for (a quarter of the idle time), and 250 ms to 1 h for saved
+    // states (sweeper below): an idle session goes at most that much after its agreed idle time — why: item 26 rule 5 (classified in item 76) — necessary
+    // because a sweep runs at some interval; the bounds keep it from running every millisecond or once a day.
   }, Math.max(250, Math.min(60_000, (limits.idleS * 1000) / 4)));
   reaper.unref();
   const sweeper = setInterval(() => { try { store.sweep(); } catch (e) { log(`snapshot sweep failed: ${(e as Error).message}`); } }, Math.max(250, Math.min(3600_000, (envNumber('P6_SANDBOX_SNAPSHOT_KEEP_S', 86400) * 1000) / 4)));

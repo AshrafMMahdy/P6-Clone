@@ -10,6 +10,8 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { stuckData, stuckMessage, treeCpuMs, unitWatch, type StuckData, type StuckInfo } from './liveness.ts';
+import { childTail } from './jobWorker.ts';
+import { machineMemBytes } from '../machine.ts';
 
 /** A program from the environment, if it names an existing file. */
 const fromEnv = (name: string): string | null => { const p = process.env[name]; return p && existsSync(p) ? p : null; };
@@ -65,6 +67,9 @@ export type Evaluate = (expression: string, awaitPromise?: boolean) => Promise<u
  *  2026-11-08: a render is never ended while it works). It is frozen (code render_stuck) after two windows in a row with neither
  *  (liveness.ts). frameMs (renderplan.ts's estimate per frame) is only shown in the message. The error names the step, how long,
  *  what was tried and the alternatives (stuckMessage). */
+// AGREED LIMIT (owner, 2026-11-30, item 29.7): half the machine's memory — the headless Chromium's JavaScript heap (it was a fixed 8,192 MB) — why: the
+// window's and the 3D model readers' rule (main/heap.ts: "link the limits to the measured compute"), applied in item 76 — the half arbitrary by agreement.
+const CHROMIUM_HEAP_MB = () => Math.floor(machineMemBytes() / 1048576 / 2);
 export async function inChromium<T>(chromium: string, page: string, work: (evaluate: Evaluate, alive: Alive) => Promise<T>, o: { width?: number; height?: number; frameMs?: number; onLoad?: (loaded: number, total: number) => Promise<void> | void; what?: string; gpu?: boolean; tried?: () => string; next?: string } = {}): Promise<T> {
   const profile = mkdtempSync(join(tmpdir(), 'p6c4d-chrome-'));
   const http = await serveFolder(dirname(page));
@@ -72,7 +77,7 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
   // gpu (a render_4d whose probe found a graphics card): ANGLE's default backend; else SwiftShader, the processor draws
   // (any machine; slow on a big model). A Chromium told to use a graphics card it does not have may hang, not fail
   const gl = o.gpu ? ['--use-angle=default', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-  const args = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, ...gl, '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=8192', `--window-size=${o.width ?? 1280},${o.height ?? 760}`, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'];
+  const args = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, ...gl, '--ignore-gpu-blocklist', `--js-flags=--max-old-space-size=${CHROMIUM_HEAP_MB()}`, `--window-size=${o.width ?? 1280},${o.height ?? 760}`, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'];
   // (Chromium refuses to start as root with its sandbox: a server run as root, a container, gets it without)
   let died: Error | null = null;
   const waiting = new Map<number, { res: (v: any) => void; rej: (e: Error) => void }>();
@@ -80,9 +85,9 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
   const child = spawn(chromium, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
   let stderr = '', gpuCrashed = false;
   child.on('error', (e) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM could not be started: ${e.message}`)));
-  child.on('exit', (code) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM exited (code ${code}) before the render finished.${stderr ? ` ${stderr.trim().slice(-300)}` : ''}`, /No space left on device|ENOSPC/i.test(stderr) ? 'disk_full' : o.gpu && gpuCrashed ? 'gpu_process_crashed' : undefined)));
+  child.on('exit', (code) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM exited (code ${code}) before the render finished.${stderr ? ` ${stderr.trim()}` : ''}`, /No space left on device|ENOSPC/i.test(stderr) ? 'disk_full' : o.gpu && gpuCrashed ? 'gpu_process_crashed' : undefined)));
   // Chromium logs "GPU process exited unexpectedly" / "GPU process isn't usable" when its graphics process dies
-  child.stderr?.on('data', (d) => { stderr = (stderr + String(d)).slice(-2000); if (/GPU process (exited unexpectedly|crashed|launch failed|isn't usable)/i.test(stderr)) gpuCrashed = true; });
+  child.stderr?.on('data', (d) => { stderr = childTail(stderr + String(d)); if (/GPU process (exited unexpectedly|crashed|launch failed|isn't usable)/i.test(stderr)) gpuCrashed = true; });
   const write = child.stdio[3] as NodeJS.WritableStream, read = child.stdio[4] as NodeJS.ReadableStream;
   // a program that is not Chromium closes the pipes at once: those errors end the render, not the server
   write.on('error', (e: Error) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM does not speak the DevTools protocol: ${e.message}`)));
@@ -99,7 +104,7 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
       else if (msg.method === 'Inspector.targetCrashed' || msg.method === 'Target.targetCrashed' || (msg.method === 'Target.detachedFromTarget' && msg.params?.sessionId && msg.params.sessionId === pageSession)) {
         failAll(o.gpu && gpuCrashed
           ? new RenderFailed(`The headless Chromium's graphics process crashed${loaded}${o.what ? ` (${o.what})` : ''}.`, 'gpu_process_crashed')
-          : new RenderFailed(`The headless Chromium's page crashed${loaded}${o.what ? ` (${o.what})` : ''}: most often the machine ran out of memory for the browser beside the server.`, 'browser_out_of_memory'));
+          : new RenderFailed(`The headless Chromium's page crashed${loaded}${o.what ? ` (${o.what})` : ''}: most often the machine ran out of memory for the browser beside the server (its page may take ${CHROMIUM_HEAP_MB()} MB, half the machine).`, 'browser_out_of_memory'));
       }
     }
   });
@@ -156,6 +161,8 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
     return await work(evaluate, alive);
   } finally {
     watch.stop();
+    // AGREED LIMIT (owner, 2026-11-28): 2 s — Chromium's own close, before it is killed — why: item 26 rule 5 (classified in item 76) — necessary because a browser
+    // that does not close must still be ended; the render is finished by then, so nothing is lost.
     if (!died) try { await Promise.race([send('Browser.close'), new Promise((r) => setTimeout(r, 2000))]); } catch { /* closing */ }
     child.removeAllListeners('exit');
     child.kill();
@@ -204,7 +211,7 @@ export async function probeRenderer(chromium: string, modelBytes = 0): Promise<R
       const dir = mkdtempSync(join(tmpdir(), 'p6c4d-probe-')), page = join(dir, 'probe.html');
       writeFileSync(page, '<!doctype html><script>window.P6C4D_API = { status: () => ({ state: "ready", tiles: { loaded: 0, total: 0 } }) };</script>');
       try { return { renderer: rendererOf(String(await inChromium(chromium, page, (ev) => ev(RENDERER_JS), { gpu, width: 64, height: 64 })), gpu), keep: true }; }
-      catch (e) { return { renderer: { kind: 'software' as const, name: `unknown (the probe failed: ${(e as Error).message.slice(0, 120)})` }, keep: isGpuFailure(e) }; }
+      catch (e) { return { renderer: { kind: 'software' as const, name: `unknown (the probe failed: ${childTail((e as Error).message)})` }, keep: isGpuFailure(e) }; }
       finally { rmSync(dir, { recursive: true, force: true }); }
     })();
     probes.set(key, p);
@@ -333,7 +340,7 @@ export async function webmToMp4(webm: Buffer, ffmpeg: string | null = ffmpegPath
       let e = '', rest = '', stuck: RenderFailed | null = null;
       const watch = unitWatch({ step: 'converting the WebM to MP4 (ffmpeg, frames written)', cpu: async () => (c.pid ? treeCpuMs(c.pid) : null), onStuck: (i) => { stuck = stuckRender(i, { what: 'ffmpeg', tried: 'one conversion of the recorded WebM to H.264', next: 'ask for format: "webm" (no conversion), a smaller quality or fewer frames, or convert the WebM on another machine' }); c.kill(); } });
       c.stdout.on('data', (d) => { const lines = (rest + String(d)).split('\n'); rest = lines.pop() ?? ''; for (const l of lines) { const m = /^frame=(\d+)/.exec(l.trim()); if (m) watch.beat(Number(m[1]), o.frames); } });
-      c.stderr.on('data', (d) => { e = (e + String(d)).slice(-1000); });
+      c.stderr.on('data', (d) => { e = childTail(e + String(d)); });
       c.on('error', (x) => { watch.stop(); resolve(`ffmpeg could not be started: ${x.message}`); });
       c.on('exit', (code) => { watch.stop(); resolve(stuck ?? (code === 0 ? null : `ffmpeg failed (code ${code}): ${e.trim()}`)); });
     });

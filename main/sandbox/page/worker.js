@@ -6,6 +6,8 @@ import { loadPyodide } from './pyodide/pyodide.mjs';
 const BASE = new URL('./', self.location.href).href;
 const HOME = '/home/user';
 const violations = [];   // what the page's security policy refused (the self-test reads it: a refusal there is the jail, not a lost network)
+// AGREED LIMIT (owner, 2026-11-28): 200 — the refusals kept for the sandbox's self-test (the newest; URLs to 200 characters, pyodideSession.ts) — why: item 26
+// rule 5 (classified in item 76) — necessary because the page lives as long as the session and is refused on every blocked request; the self-test needs one.
 self.addEventListener('securitypolicyviolation', (e) => { violations.push(`${e.effectiveDirective} ${e.blockedURI}`); if (violations.length > 200) violations.shift(); });
 
 // The kernel, as Python: output captured per run and cut at MAX_OUT characters, SystemExit / KeyboardInterrupt handled, one
@@ -187,7 +189,7 @@ async function init(msg) {
     await pyodide.loadPackage(msg.packages, { messageCallback: () => {}, errorCallback: (m) => errors.push(m) });
     tPackages = performance.now() - t1;
     loaded = Object.keys(pyodide.loadedPackages);
-    if (errors.length) throw new Error('packages did not load: ' + errors.slice(0, 3).join('; '));
+    if (errors.length) throw new Error('packages did not load: ' + errors.join('; '));
   }
   installLimits();   // after the packages: unpacking a wheel writes it to /tmp first, and that is not the script's file
   return { python: pyodide.runPython('import sys; sys.version.split()[0]'), pyodide: pyodide.version, loaded, coreMs: Math.round(tCore), packagesMs: Math.round(tPackages), isolated: self.crossOriginIsolated === true };

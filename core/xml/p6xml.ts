@@ -2,6 +2,7 @@
 import { baseCurrency } from '../currency.ts';
 import { addField, ermhdrCurrency, ermhdrFields, rows, table, type Db, type Row } from '../db.ts';
 import type { Finding } from '../findings.ts';
+import { namesText } from '../notes.ts';
 import { selectRows } from '../xer/write.ts';
 import SCHEMA_NAMES from './p6apibo-names.json' with { type: 'json' };
 import { parseClndrDataLeniently, parseClndrData, serializeClndrData, type CalendarDef, type Shift } from '../calendar/clndr-data.ts';
@@ -432,7 +433,7 @@ export interface P6XmlLoss { table: string; field: string; rows: number; reason:
 export function p6xmlLosses(db: Db, projIds?: string[]): P6XmlLoss[] {
   const sel = selectRows(db, projIds);
   const out = new Map<string, P6XmlLoss>();
-  const add = (table: string, field: string, reason: string, n = 1, item?: string) => { if (!n) return; const k = `${table}.${field}|${reason}`; let o = out.get(k); if (o) o.rows += n; else out.set(k, (o = { table, field, rows: n, reason })); if (item && (o.items ??= []).length < 10) o.items.push(item); };
+  const add = (table: string, field: string, reason: string, n = 1, item?: string) => { if (!n) return; const k = `${table}.${field}|${reason}`; let o = out.get(k); if (o) o.rows += n; else out.set(k, (o = { table, field, rows: n, reason })); if (item) (o.items ??= []).push(item); };
   const has = (v: string | undefined) => v != null && v !== '';
   const isRoot = (r: Row) => r.proj_node_flag === 'Y';
   for (const [key, reason] of Object.entries(P6XML_NOT_CARRIED)) {
@@ -523,7 +524,8 @@ const BASELINE_REASON = 'BaselineProject in P6 XML has no field for it';
 export function p6xmlLossNotes(losses: P6XmlLoss[]): string[] {
   const by = new Map<string, P6XmlLoss[]>();
   for (const l of losses) (by.get(l.reason) ?? by.set(l.reason, []).get(l.reason)!).push(l);
-  return [...by].map(([reason, ls]) => `Not in the P6 XML (${reason}): ${ls.slice(0, 40).map((l) => `${l.table}.${l.field} ${l.rows} ${l.field === '(whole table)' || l.field === '(row)' ? 'row(s)' : 'value(s)'}${l.items?.length ? ` [${l.items.join(', ')}]` : ''}`).join(', ')}${ls.length > 40 ? `, and ${ls.length - 40} more fields` : ''}. Save as XER to keep them.`);
+  // (fields and their values by the list rule: the first 25, the total, and every one in a file where the caller keeps one)
+  return [...by].map(([reason, ls]) => `Not in the P6 XML (${reason}): ${namesText(ls.map((l) => `${l.table}.${l.field} ${l.rows} ${l.field === '(whole table)' || l.field === '(row)' ? 'row(s)' : 'value(s)'}${l.items?.length ? ` [${namesText(l.items, 'not_in_p6_xml_values')}]` : ''}`), 'not_in_p6_xml_fields')}. Save as XER to keep them.`);
 }
 
 /** Tables the XER-to-XML writer carries by other means than a field map: their fields round-trip in nested elements (checked by tests/p6xml-coverage.test.ts). */

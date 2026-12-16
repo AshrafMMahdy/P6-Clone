@@ -6,7 +6,7 @@ import { parseP6Date } from '../../core/dates.ts';
 import type { Db } from '../../core/db.ts';
 import { COLUMN_BY_ID, COLUMNS, extraColumns } from '../model.ts';
 import { FILTERS, userFilters } from '../views/activityRows.ts';
-import { PAPERS } from './layout.ts';
+import { PAGE_DEFAULT, PAPERS } from './layout.ts';
 
 export interface PrintProblem { message: string; hint: string }
 export interface PrintArgs { settings?: unknown; filter?: unknown; group_by?: unknown; sort_by?: unknown; path?: unknown }
@@ -50,8 +50,10 @@ function check(db: Db, a: PrintArgs, kind: 'schedule' | 'report'): void {
       switch (c) {
         case 'paper': if (typeof v !== 'string' || !Object.keys(PAPERS).some((p) => p.toLowerCase() === v.toLowerCase())) bad(`one of ${Object.keys(PAPERS).join(', ')}`); break;
         case 'landscape': case 'showLinks': case 'showBaseline': case 'showLegend': case 'showGrid': if (typeof v !== 'boolean') bad('true or false'); break;
-        case 'fontPt': if (typeof v !== 'number' || !(v >= 5 && v <= 14)) bad('a number from 5 to 14 (points)'); break;
-        case 'tableShare': if (typeof v !== 'number' || !(v >= 10 && v <= 90)) bad('a number from 10 to 90 (the % of the width for the columns)'); break;
+        // (item 76: font_pt was held to 5-14, table_share to 10-90 and the margins to 0-60 mm, ranges nothing needed: what is refused now is only what
+        // cannot print — no size, no share of the width, or margins that leave no paper)
+        case 'fontPt': if (typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) bad('a number of points above 0'); break;
+        case 'tableShare': if (typeof v !== 'number' || !(v > 0 && v < 100)) bad('a number above 0 and below 100 (the % of the width for the columns; content "table" or "gantt" gives one of them the whole width)'); break;
         case 'content': if (v !== 'both' && v !== 'table' && v !== 'gantt') bad('"both", "table" or "gantt"'); break;
         case 'range': if (v !== 'project' && v !== 'custom') bad('"project" or "custom" (with from and to)'); break;
         case 'from': case 'to': if (typeof v !== 'string' || parseP6Date(v) == null) bad('a date that exists, YYYY-MM-DD (a time HH:MM may follow)'); break;
@@ -59,7 +61,7 @@ function check(db: Db, a: PrintArgs, kind: 'schedule' | 'report'): void {
         case 'fontPath': if (typeof v !== 'string') bad('the path of a TrueType font (.ttf)'); break;
         case 'margins':
           if (typeof v !== 'object' || v === null || Array.isArray(v)) bad('{top, bottom, left, right} in mm');
-          part('the margins', ['top', 'bottom', 'left', 'right'], (x) => typeof x === 'number' && x >= 0 && x <= 60, 'a number from 0 to 60 (mm)');
+          part('the margins', ['top', 'bottom', 'left', 'right'], (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0, 'a number of 0 or more (mm)');
           break;
         case 'header': case 'footer':
           if (v === false) break;
@@ -73,6 +75,15 @@ function check(db: Db, a: PrintArgs, kind: 'schedule' | 'report'): void {
     const [range, from, to] = [get('range'), get('from'), get('to')];
     if (range === 'custom' && (from == null || to == null)) refuse('settings.range "custom" needs settings.from and settings.to (the timescale\'s start and finish), so nothing was printed.', 'Send both dates, YYYY-MM-DD, or range "project" for the project\'s span.');
     if (range !== 'custom' && (from != null || to != null)) refuse('settings.from and settings.to set the timescale only with settings.range "custom", so nothing was printed.', 'Add range: "custom", or leave the dates out for the project\'s span.');
+    // the margins leave room on the paper (its size and turn as sent, else the print's defaults, PAGE_DEFAULT)
+    const mg = get('margins') as Record<string, number> | undefined;
+    if (mg && typeof mg === 'object') {
+      const pk = Object.keys(PAPERS).find((p) => p.toLowerCase() === String(get('paper') ?? PAGE_DEFAULT.paper).toLowerCase()) ?? PAGE_DEFAULT.paper;
+      const land = typeof get('landscape') === 'boolean' ? get('landscape') === true : PAGE_DEFAULT.landscape;
+      const [pw, ph] = land ? [PAPERS[pk as keyof typeof PAPERS][1], PAPERS[pk as keyof typeof PAPERS][0]] : PAPERS[pk as keyof typeof PAPERS];
+      const across = (mg.left ?? 0) + (mg.right ?? 0), down = (mg.top ?? 0) + (mg.bottom ?? 0);
+      if (across >= pw || down >= ph) refuse(`settings.margins leave no room on ${pk} paper (${pw} x ${ph} mm${land ? ', landscape' : ''}): left and right take ${across} mm, top and bottom ${down} mm, so nothing was printed.`, `Send margins that add up to less than the paper: under ${pw} mm across and ${ph} mm down.`);
+    }
     if (from != null && to != null && parseP6Date(String(from))! > parseP6Date(String(to))!) refuse(`settings.from (${from}) is after settings.to (${to}), so nothing was printed.`, 'Send the earlier date as from.');
   }
   if (kind === 'report') return;

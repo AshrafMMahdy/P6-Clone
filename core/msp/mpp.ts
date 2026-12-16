@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { expectedMs } from '../bim/heartbeat.mjs';
 import { externalWatch, StuckError, treeCpuMs, type StuckInfo } from '../bim/liveness.ts';
 import { Chunked } from '../xml/p6xml.ts';
+import { childTail } from '../bim/jobWorker.ts';
 
 const here = () => { try { return typeof __dirname === 'string' ? __dirname : dirname(fileURLToPath(import.meta.url)); } catch { return null; } };
 /** The MPXJ folder (lib/ with the jars, jre/ with the runtimes): beside a bundle, else the repository's cache. */
@@ -87,8 +88,8 @@ async function runMpxj(home: string, input: string, out: string, kind: MpxjKind)
   const code = await new Promise<number | string>((done) => {
     const child = spawn(java, ['-Dlog4j2.loggerContextFactory=org.apache.logging.log4j.simple.SimpleLoggerContextFactory', '-Djava.awt.headless=true', '-cp', classPath(home), 'org.mpxj.sample.MpxjConvert', input, out], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     // AGREED LIMIT (owner, 2026-11-28): 4,000 characters — a child's error is taken from the last 4,000 characters of its output — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
-    child.stdout.on('data', (d) => { text = (text + d).slice(-4000); });
-    child.stderr.on('data', (d) => { text = (text + d).slice(-4000); });
+    child.stdout.on('data', (d) => { text = childTail(text + d); });
+    child.stderr.on('data', (d) => { text = childTail(text + d); });
     // no time limit: alive while the output grows or Java uses the processor (frozen: neither, two windows in a row)
     const stop = externalWatch({ step: `reading ${name} (MPXJ)`, expectMs: expectedMs(size, 'mpxj'), output: () => (existsSync(out) ? statSync(out).size : 0), cpu: () => treeCpuMs(child.pid ?? 0), onStuck: (i) => { stuck = i; child.kill(); } });
     child.on('error', (e) => { stop(); done((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'no-java' : e.message); });

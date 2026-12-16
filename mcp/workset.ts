@@ -5,6 +5,10 @@
 // half again as margin), or for a call that ends before a full collection, what its process grew by; per byte of the
 // project's own estimate (Session.bytes), plus per activity and iteration where it has those. Garbage between
 // collections is not reserved: the budget stays at least 512 MB under the heap limit (effectiveBudget) for it.
+// AGREED LIMIT (owner, 2026-11-28): the memory estimates — the factors here, runtime.ts's (3 × a file + 8 MB; a file from 4 MB measured, +25 %, at
+// least 8 MB; a recovery file × 1.5 + 8 MB; 250 bytes a row as a project grows), compute.ts's worker (40 MB + 2 × the project) and the model readers'
+// (core/bim/model.ts, nwd.ts, synchroModel.ts, rvt.ts) — whether a call or an open fits the memory budget — why: item 26 rule 5 (classified in item
+// 76) — necessary because the budget must be judged before the work runs, and these are measured (above); the refusal names the MB needed and free.
 import { config, countArg, fail, type Session } from './runtime.ts';
 import { leveledIterations } from '../core/risk/montecarlo.ts';
 import { LISTED } from '../core/analysis/common.ts';
@@ -87,9 +91,11 @@ export const BETWEEN_BYTES_PER_TAIL = 100;
 
 /** float_paths' between.max: a positive whole number (no 0 = all: paths_total says how many paths there are), default 25. between itself
  *  must be an object; the one parser for the tool and its memory reservation. */
+// AGREED LIMIT (owner, 2026-11-12): 25 — the paths between two activities float_paths finds when between.max is not given (paths_total and truncated say
+// how many there are; between.max asks for more) — why: item 26 rule 3, the list rule's 25 — arbitrary by agreement.
 export function between(b: unknown): number {
   if (typeof b !== 'object' || b === null || Array.isArray(b)) return fail('bad_input', 'between must be an object {from, to, max?}.', 'e.g. {"from": "A1000", "to": "A9000"}');
-  return countArg((b as { max?: unknown }).max, 'between.max', { min: 1, hint: 'a positive whole number of paths (paths_total says how many there are between the two), or leave it out for 25' }) ?? 25;
+  return countArg((b as { max?: unknown }).max, 'between.max', { min: 1, hint: 'a positive whole number of paths (paths_total says how many there are between the two), or leave it out for 25' }) ?? LISTED;
 }
 
 /** The one number monte_carlo is asked for: iterations (default 2,000, at least 10). A value that is not a whole number of 10 or more is refused

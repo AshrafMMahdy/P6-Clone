@@ -1,8 +1,7 @@
-// The LOB model: locations (a tree of up to 6 levels), tasks (a trade's work through its locations, in segments with
+// The LOB model: locations (a tree of any number of levels), tasks (a trade's work through its locations, in segments with
 // their own crew and driver), quantities, logic and takt. It is the source of the LOB project's structure; expand.ts
 // turns it into ordinary activities and relationships, and F9 schedules them. Pure data and arithmetic.
 
-export const MAX_LEVELS = 6;
 export type Driver = 'crew' | 'rate' | 'duration';
 export type Timing = 'asap' | 'paced' | 'asap_paced';
 
@@ -64,7 +63,8 @@ export const emptyModel = (project: string, levels: string[]): LobModel => ({ ve
  *  covering the order. Returns the problems (empty = fine). */
 export function check(m: LobModel): string[] {
   const out: string[] = [];
-  if (!m.levels.length || m.levels.length > MAX_LEVELS) out.push(`A location tree has 1 to ${MAX_LEVELS} levels, not ${m.levels.length}.`);
+  // (any depth: nothing reads the tree by a fixed number of levels; the 6 it was held to served no reader, item 76)
+  if (!m.levels.length) out.push('A location tree has at least 1 level, not 0.');
   const loc = new Map(m.locations.map((l) => [l.code, l]));
   if (loc.size !== m.locations.length) out.push('Two locations share a code.');
   for (const l of m.locations) {

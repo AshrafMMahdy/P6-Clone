@@ -132,7 +132,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function runSelftest(ctx: { shared: Shared; port: number; log: (l: string) => void; sessionCount: () => number }): Promise<Selftest> {
   const { shared } = ctx;
   const checks: SelftestCheck[] = [];
-  const add = (name: string, ok: boolean, detail = ''): void => { if (process.env.P6_SANDBOX_DEBUG) ctx.log(`(check) ${ok ? 'PASS' : 'FAIL'} ${name} ${detail}`); checks.push({ name, ok: !!ok, detail: String(detail).slice(0, 400) }); };
+  const add = (name: string, ok: boolean, detail = ''): void => { if (process.env.P6_SANDBOX_DEBUG) ctx.log(`(check) ${ok ? 'PASS' : 'FAIL'} ${name} ${detail}`); checks.push({ name, ok: !!ok, detail: String(detail) }); };
   const out: Selftest = { ok: false, checks, limits: { memory_mb: shared.limits.memMb, file_mb: shared.limits.fileMb, disk_mb: shared.limits.diskMb, idle_s: shared.limits.idleS } };
 
   // the trap: a secret in this process's environment and in a file, and a listener on this machine that nothing in the jail may reach

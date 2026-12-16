@@ -212,8 +212,9 @@ test('a call ended mid-write: its temporary files go, and exactly what it had fi
   // a file of this job that was not even logged (the log was full), and one of another job: only this job's goes
   const unlogged = join(dir, `.lost.pdf.${tag}ccddeeff.p6clone-tmp`), other = join(dir, '.other.pdf.jffffff-00000000.p6clone-tmp'), plain = join(dir, '.mine.pdf.00000000.p6clone-tmp');
   for (const f of [unlogged, other, plain]) writeFileSync(f, 'z');
-  const finished = settleWrites(readTmpLog(log), since, [dir], token);
+  const { finished, left } = settleWrites(readTmpLog(log), since, [dir], token);
   assert.deepEqual(finished, [join(dir, 'done.pdf')]);
+  assert.deepEqual(left, [], 'nothing was in use');
   assert.equal(existsSync(half), false);
   assert.equal(existsSync(unlogged), false, 'swept by its job tag');
   assert.equal(existsSync(other), true, 'another job\u2019s file is not ours');

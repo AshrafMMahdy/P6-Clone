@@ -387,14 +387,22 @@ function platformChecks(s: Scope, W: Row[], maxIds: number, want: (id: string) =
     const fsOut = new Map<string, Row[]>();
     for (const r of s.rels) if ((r.pred_type || 'PR_FS') === 'PR_FS' && Number(r.lag_hr_cnt || 0) >= 0) { const l = fsOut.get(r.pred_task_id); if (l) l.push(r); else fsOut.set(r.pred_task_id, [r]); }
     const inDeg = new Map<string, number>(); for (const rs of fsOut.values()) for (const r of rs) inDeg.set(r.task_id, (inDeg.get(r.task_id) ?? 0) + 1);
+    // every other FS path is searched in full (no step bound: a link reached only far along used to go uncounted). The search looks only at activities
+    // before the link's successor in the FS links' topological order: any path to it runs through those alone, so the search stays near the link.
+    // Activities in a loop have no place in that order and are always searched.
+    const topo = new Map<string, number>(); {
+      const left = new Map(inDeg), ready = [...fsOut.keys()].filter((u) => !left.get(u));
+      for (let i = 0; i < ready.length; i++) { const u = ready[i]; topo.set(u, i); for (const r of fsOut.get(u) ?? []) { const k = (left.get(r.task_id) ?? 0) - 1; left.set(r.task_id, k); if (k === 0) ready.push(r.task_id); } }
+    }
     const red: Offender[] = []; let fsN = 0;
     for (const [u, rs] of fsOut) {
       fsN += rs.length;
       if (rs.length < 2) continue;
       for (const r of rs) {
         if ((inDeg.get(r.task_id) ?? 0) < 2 || Number(r.lag_hr_cnt || 0) !== 0) continue;
-        const seen = new Set([u]); const stack = rs.filter((x) => x !== r).map((x) => x.task_id); let found = false, n = 0;
-        while (stack.length && !found && n++ < 3000) { const v = stack.pop()!; if (v === r.task_id) { found = true; break; } if (seen.has(v)) continue; seen.add(v); for (const x of fsOut.get(v) ?? []) stack.push(x.task_id); }
+        const end = topo.get(r.task_id), before = (v: string) => { const at = topo.get(v); return end == null || at == null || at < end || v === r.task_id; };
+        const seen = new Set([u]); const stack = rs.filter((x) => x !== r).map((x) => x.task_id); let found = false;
+        while (stack.length && !found) { const v = stack.pop()!; if (v === r.task_id) { found = true; break; } if (seen.has(v) || !before(v)) continue; seen.add(v); for (const x of fsOut.get(v) ?? []) stack.push(x.task_id); }
         if (found) red.push({ id: `${s.ctx.taskById.get(u)?.task_code} -> ${s.ctx.taskById.get(r.task_id)?.task_code}`, name: 'FS, also reached through other FS links', value: 'redundant' });
       }
     }

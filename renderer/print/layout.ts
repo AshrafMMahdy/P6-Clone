@@ -54,10 +54,11 @@ export function normalizePageSetup(o: unknown, base: PageSetup = PAGE_DEFAULT): 
     : s.showGantt === false ? 'table' : s.showTable === false ? 'gantt' : base.content;
   return {
     paper: paper ?? base.paper, landscape,
-    margins: { top: num(m.top, base.margins.top, 0, 60), bottom: num(m.bottom, base.margins.bottom, 0, 60), left: num(m.left, base.margins.left, 0, 60), right: num(m.right, base.margins.right, 0, 60) },
-    fontPt: num(s.fontPt, base.fontPt, 5, 14),
+    // (a saved setup's value that cannot print falls back to the default: the same rule renderer/print/check.ts refuses an agent's by, item 76)
+    margins: { top: num(m.top, base.margins.top, 0, Infinity), bottom: num(m.bottom, base.margins.bottom, 0, Infinity), left: num(m.left, base.margins.left, 0, Infinity), right: num(m.right, base.margins.right, 0, Infinity) },
+    fontPt: num(s.fontPt, base.fontPt, Number.MIN_VALUE, Number.MAX_VALUE),
     header: band(s.header, base.header), footer: band(s.footer, base.footer),
-    content, tableShare: num(s.tableShare, base.tableShare, 10, 90),
+    content, tableShare: num(s.tableShare, base.tableShare, Number.MIN_VALUE, 100 - 1e-9),
     columns: Array.isArray(s.columns) ? s.columns.filter((c): c is string => typeof c === 'string') : base.columns,
     showLinks: bool(s.showLinks, base.showLinks), showLegend: bool(s.showLegend, base.showLegend), showBaseline: bool(s.showBaseline, base.showBaseline), showGrid: bool(s.showGrid, base.showGrid),
     range: s.range === 'custom' ? 'custom' : s.range === 'project' ? 'project' : base.range, from: str(s.from, base.from), to: str(s.to, base.to),

@@ -17,6 +17,8 @@ import { applyFields, FIELD_GUIDE, FIELD_OP_NAMES } from './ops-fields.ts';
 import { cycles, p6Refusals } from './integrity.ts';
 import { compile, isHtml, isTextField, replaceHtml, replacePlain } from './replace-text.ts';
 import { addCalendar, addPeriod, defaultCalendarId, defaultPeriod, financialPeriods, overlapping, periodCalendar, projectCalendar, setPeriodActuals, storePeriodPerformance, PERIOD_VALUES } from '../progress/period.ts';
+import { parseP6Date } from '../dates.ts';
+import { namesText } from '../notes.ts';
 
 export interface OpHelpers {
   hpd: number;
@@ -254,7 +256,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
   const finPeriod = (name: unknown, calendarId?: string) => {
     const hits = financialPeriods(db, calendarId).filter((f) => lc(f.fin_dates_name) === lc(name));
     if (hits.length > 1) fail(`Several financial period calendars have a period "${name}"; give calendar.`);
-    return hits[0] ?? fail(`No financial period "${name}"${calendarId ? ' in that calendar' : ''}. Periods: ${financialPeriods(db, calendarId).map((f) => f.fin_dates_name).slice(0, 24).join(', ') || 'none (add_financial_periods)'}.`);
+    return hits[0] ?? fail(`No financial period "${name}"${calendarId ? ' in that calendar' : ''}. Periods: ${namesText(financialPeriods(db, calendarId).map((f) => f.fin_dates_name), 'financial_periods') || 'none (add_financial_periods)'}.`);
   };
   const dayOf = (d: string) => `${d.slice(0, 10)} 00:00`;
   const generic = applyFields(db, op, h);
@@ -301,12 +303,27 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
     }
     case 'add_financial_periods': {
       const made: string[] = [], cal = op.calendar != null ? finCalendar(op.calendar).fintmpl_id : defaultCalendarId(db);
+      // the calendar's periods read once (names, and their spans earliest first): each new one is checked against them by a binary search and
+      // against the ones this operation adds, so a long run of periods is checked in time that grows with its length, not with its square
+      const before = financialPeriods(db, cal), names = new Set(before.map((f) => lc(f.fin_dates_name)));
+      const spans = before.map((f) => ({ f, s: parseP6Date(f.start_date) ?? 0, e: parseP6Date(f.end_date) ?? 0 }));
+      const added: { name: string; s: number; e: number; start: string; end: string }[] = [];
+      const clash = (name: string, start: string, end: string, o: { name: string; start: string; end: string }) => fail(`Financial period ${name} (${start.slice(0, 10)} - ${end.slice(0, 10)}) overlaps ${o.name} (${o.start.slice(0, 10)} - ${o.end.slice(0, 10)}).`);
       const put = (name: string, start: string, end: string) => {
         if (end < start) fail(`Financial period ${name} ends before it starts.`);
-        if (financialPeriods(db, cal).some((f) => lc(f.fin_dates_name) === lc(name))) fail(`Financial period "${name}" already exists.`);
-        const o = overlapping(db, start, end, cal);
-        if (o) fail(`Financial period ${name} (${start.slice(0, 10)} - ${end.slice(0, 10)}) overlaps ${o.fin_dates_name} (${o.start_date.slice(0, 10)} - ${o.end_date.slice(0, 10)}).`);
-        addPeriod(db, name, start, end, cal); made.push(name);
+        if (names.has(lc(name))) fail(`Financial period "${name}" already exists.`);
+        const s0 = parseP6Date(start)!, e0 = parseP6Date(end)!;
+        // (the calendar's periods do not overlap one another, as P6 keeps them: the last one starting on or before this one's end is the only one that can)
+        let lo = 0, hi = spans.length - 1, at = -1;
+        while (lo <= hi) { const mid = (lo + hi) >> 1; if (spans[mid].s <= e0) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+        if (at >= 0 && spans[at].e >= s0) clash(name, start, end, { name: spans[at].f.fin_dates_name, start: spans[at].f.start_date, end: spans[at].f.end_date });
+        names.add(lc(name)); added.push({ name, s: s0, e: e0, start, end });
+      };
+      /** The new periods checked against one another (earliest first, each against the next), then written. */
+      const write = () => {
+        const order = [...added].sort((x, y) => x.s - y.s);
+        for (let i = 1; i < order.length; i++) if (order[i].s <= order[i - 1].e) clash(order[i].name, order[i].start, order[i].end, order[i - 1]);
+        for (const x of added) { addPeriod(db, x.name, x.start, x.end, cal); made.push(x.name); }
       };
       if (op.periods != null) {
         if (!Array.isArray(op.periods)) fail('periods must be a list of {name, start, end}.');
@@ -320,7 +337,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
         const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
         const endDay = op.week_ends_on != null ? DAYS.indexOf(lc(op.week_ends_on).slice(0, 3)) : (from.getUTCDay() + 6) % 7;
         if (endDay < 0) fail('week_ends_on must be a day: sun, mon, tue, wed, thu, fri or sat.');
-        for (let s = from, k = 0; s <= to && k < 5000; k++) {
+        for (let s = from; s <= to;) {
           const e = new Date(s);
           if (every === 'month') { e.setUTCMonth(e.getUTCMonth() + 1, 1); e.setUTCDate(0); } // the month's last day
           else { while (e.getUTCDay() !== endDay) e.setUTCDate(e.getUTCDate() + 1); }
@@ -328,6 +345,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
           s = new Date(e); s.setUTCDate(s.getUTCDate() + 1);
         }
       }
+      write();
       return { financial_periods: made.length, first: made[0], last: made[made.length - 1] };
     }
     case 'update_financial_period': {

@@ -52,6 +52,9 @@ export function serveMcpHttp(o: { port: number; host: string; token: string | nu
     });
   });
   server.requestTimeout = 0; // long calls are fine; never cut a request off mid-way
+  // AGREED LIMIT (owner, 2026-11-28): 60 s for a request's headers, 5 s keep-alive between requests (Node's own defaults, kept) — why: item 26 rule 5
+  // (classified in item 76) — necessary because a client that opens a connection and never finishes its headers would hold it for ever (Node answers 408);
+  // the keep-alive only closes an idle connection, the next request opens another.
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(o.port, o.host, () => resolve({ port: (server.address() as { port: number }).port, close: () => server.close() }));

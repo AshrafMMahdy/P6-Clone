@@ -187,7 +187,7 @@ test('MSPDI F9: a Microsoft Project file schedules to Project\'s own dates (a st
     assert.equal(applyOps(db, ops).ok, true);
     const pid = db.tables.PROJECT.rows[0].proj_id;
     assert.equal(scheduleProjects(db, [pid]).ok, true);
-    return { db, ch: mspDateChanges(db, pid, 100) };
+    return { db, ch: mspDateChanges(db, pid) };
   };
   // nothing edited: every date as Project computed it (Strip out started 2026-03-02, 20 h done by 2026-03-04 12:00, the
   // other 20 h right after: finish 2026-03-06 17:00; P6's rule would restart it at the status date and end it 2026-03-07)

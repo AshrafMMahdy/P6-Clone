@@ -1,6 +1,7 @@
 import { ValuePool, type Db, type PoolColumn, type Row, type Table } from '../db.ts';
 import { detectCodepage, encodingLabel, SAMPLE, textDecoder, type TextEncodingName } from '../encoding.ts';
 import type { Finding } from '../findings.ts';
+import { namesText, quoted } from '../notes.ts';
 
 export interface ParseMeta { encoding: TextEncodingName; lineEnding: 'CRLF' | 'LF' | 'mixed'; hasEnd: boolean; /** a byte over 0x7F after the byte order mark */ nonAscii?: boolean; /** the file's line of each TASK row, in order (a damaged row is named by its line) */ taskLines?: number[] }
 
@@ -55,7 +56,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
   const force = opts.encoding && opts.encoding !== 'auto' ? opts.encoding : null;
   let crlf = 0, lf = 0, hi = false, utf8 = true;
   const fatal = new TextDecoder('utf-8', { fatal: true }), sample: Uint8Array[] = [];
-  let sampled = 0;
+  let sampled = 0, unsampled = 0; // (bytes of non-ASCII lines past the sample: said in ENCODING_CODEPAGE)
   const from = bom ? 3 : 0;
   // a second byte order mark after the first (read by a UTF-8 decoder) is skipped, not counted as non-ASCII text
   const utf8First = force ? force === 'utf-8' || force === 'utf-8-bom' : bom;
@@ -70,7 +71,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     hi = true;
     if (force || bom) continue;
     if (utf8) { try { fatal.decode(l, { stream: true }); } catch { utf8 = false; } }
-    if (sampled < SAMPLE) { sample.push(Uint8Array.prototype.slice.call(l)); sampled += n; }   // a copy (l may be a view of a reused Buffer)
+    if (sampled < SAMPLE) { sample.push(Uint8Array.prototype.slice.call(l)); sampled += n; } else unsampled += n;   // a copy (l may be a view of a reused Buffer)
   }
   if (utf8 && hi && !force && !bom) { try { fatal.decode(); } catch { utf8 = false; } }
   const of = (encoding: TextEncodingName, start = 0) => ({ encoding, start, decoder: encoding === 'utf-8-bom' ? 'utf-8' : encoding });
@@ -92,7 +93,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     p6: 'P6 reads XER text in the Windows code page for non-Unicode programs; non-ASCII characters may appear garbled. P6 XML is Unicode and keeps every language.',
   });
   else if (encoding !== 'windows-1252' && encoding !== 'utf-8') findings.push({
-    severity: 'info', code: 'ENCODING_CODEPAGE', message: `File is ${encodingLabel(encoding)} (read as such; the code page was recognised from the text).`,
+    severity: 'info', code: 'ENCODING_CODEPAGE', message: `File is ${encodingLabel(encoding)} (read as such; the code page was recognised from ${unsampled ? `the first ${Math.round(sampled / 1048576)} MB of its ${Math.round((sampled + unsampled) / 1048576)} MB of lines with non-ASCII text` : 'the text'}).`,
     p6: `P6 imports it correctly on a computer whose Windows language for non-Unicode programs uses ${encodingLabel(encoding)}; elsewhere the text appears garbled. P6 XML is Unicode and keeps every language.`,
   });
 
@@ -184,7 +185,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     } else if (line.trim() !== '') {
       findings.push({
         severity: 'error', code: 'BAD_LINE', table: cur?.name,
-        message: `Line ${lineNo} does not start with %T/%F/%R/%E: "${line.slice(0, 40)}"`,
+        message: `Line ${lineNo} does not start with %T/%F/%R/%E: ${quoted(line)}`,
         p6: 'P6 import fails or drops the record (file looks corrupted).',
       });
     }
@@ -193,7 +194,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     const ts = [...after.tables];
     findings.push({
       severity: 'error', code: 'DATA_AFTER_END',
-      message: `%E end marker at line ${after.first}${strayEnds > 1 ? ` (and ${strayEnds - 1} more)` : ''}, but ${after.lines} more line(s) of data follow (${ts.slice(0, 8).join(', ')}${ts.length > 8 ? ', …' : ''}); they were read as if the marker${strayEnds > 1 ? 's were' : ' was'} not there.`,
+      message: `%E end marker at line ${after.first}${strayEnds > 1 ? ` (and ${strayEnds - 1} more)` : ''}, but ${after.lines} more line(s) of data follow (${namesText(ts, 'tables_after_end')}); they were read as if the marker${strayEnds > 1 ? 's were' : ' was'} not there.`,
       p6: 'An XER has one %E, at its end. A file with %E between its tables or rows was not written by P6, and P6 may stop reading at the first one; saved by the clone it has one %E, at the end.',
     });
   }

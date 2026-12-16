@@ -11,13 +11,14 @@
 // models held in the main process (their heavy parts already run in worker processes: geometry, index, readers).
 import { cutReplanRow, type ReplanRow } from '../core/analysis/replan.ts';
 import { LISTED } from '../core/analysis/common.ts';
+import { namesText } from '../core/notes.ts';
 import { envNumber } from '../core/env.ts';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPatch, isEmptyPatch, patchFrom, type DbPatch } from '../core/journalPatch.ts';
-import { ToolError, adjustReserved, asRefusal, change, config, countMemory, effectiveBudget, getSession, regrow, reserveMemory, sessions, setRoot, setRoots, usedMemory, workerBudget, type Session } from './runtime.ts';
+import { ToolError, adjustReserved, asRefusal, change, config, countMemory, effectiveBudget, getSession, regrow, reserveMemory, sessions, setRoot, setRoots, usedMemory, workerBudget, writeBase, type Session } from './runtime.ts';
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -189,24 +190,23 @@ export function logTmp(log: SharedArrayBuffer, path: string): void {
 export const readTmpLog = (log: SharedArrayBuffer): string[] => Buffer.from(new Uint8Array(log, 4, Atomics.load(new Int32Array(log, 0, 1), 0))).toString('utf8').split('\0').filter(Boolean);
 /** The folders a call may have written into: those of the temporary files logged, and those its arguments name (a path, or a folder). */
 function foldersOf(logged: string[], a: Record<string, any>): string[] {
-  const dirs = new Set(logged.map((t) => dirname(t))), base = config.writeRoot ?? config.root ?? safeCwd();
-  const walk = (v: unknown, depth: number) => {
-    // AGREED LIMIT (owner, 2026-11-28): 40 folders, 3 levels — the clean-up after a worker ended mid-call looks no further for its temporary files (the cancel says which stayed) — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
-    if (dirs.size > 40 || depth > 3) return;
-    if (typeof v === 'string' && v.length < 1024) {
+  // (every folder the log or the arguments name, and the write folder a default export goes to: the arguments are the call's own, already in memory,
+  // so all of them are walked — a temporary file in a folder left unwalked would stay and be named nowhere)
+  const base = config.writeRoot ?? config.root ?? safeCwd(), dirs = new Set([...logged.map((t) => dirname(t)), ...(writeBase() ? [writeBase()!] : [])]), seen = new Set<object>();
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') {
       try { const p = resolve(base, v); dirs.add(dirname(p)); if (existsSync(p) && statSync(p).isDirectory()) dirs.add(p); } catch { /* not a path */ }
-    } else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
-    else if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x, depth + 1);
+    } else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x); }
   };
-  walk(a, 0);
+  walk(a);
   return [...dirs];
 }
 /** After a worker was ended mid-call: remove the temporary files it left (the ones logged, and any of this job's by name), and say
  *  exactly which files it had finished. */
-export function settleWrites(logged: string[], since: number, folders: string[] = [], token = ''): string[] {
-  const finished: string[] = [];
+export function settleWrites(logged: string[], since: number, folders: string[] = [], token = ''): { finished: string[]; left: string[] } {
+  const finished: string[] = [], left: string[] = [];
   for (const t of logged) {
-    try { if (existsSync(t)) { rmSync(t, { force: true }); continue; } } catch { /* in use: left to the temp cleaner */ }
+    try { if (existsSync(t)) { rmSync(t, { force: true }); continue; } } catch { left.push(t); continue; /* in use: named in the answer */ }
     const target = targetOf(t);
     // AGREED LIMIT (owner, 2026-11-28): 1 s — the slack in judging that a file was written during the call — why: item 26 rule 5, "Timers, memory, and safety - agreed" — necessary because file times are coarse on some systems.
     try { if (existsSync(target) && statSync(target).mtimeMs >= since - 1000) finished.push(target); } catch { /* gone */ }
@@ -214,10 +214,12 @@ export function settleWrites(logged: string[], since: number, folders: string[] 
   if (token) for (const d of folders) {
     let names: string[] = [];
     try { names = readdirSync(d); } catch { continue; }
-    for (const n of names) if (n.startsWith('.') && n.endsWith('.p6clone-tmp') && n.includes(`.${tagOf(token)}`)) { try { rmSync(join(d, n), { force: true }); } catch { /* in use */ } }
+    for (const n of names) if (n.startsWith('.') && n.endsWith('.p6clone-tmp') && n.includes(`.${tagOf(token)}`)) { try { rmSync(join(d, n), { force: true }); } catch { if (!left.includes(join(d, n))) left.push(join(d, n)); } }
   }
-  return finished;
+  return { finished, left };
 }
+/** The temporary files an ended worker left because they were in use, as a sentence for its answer ('' when none). */
+export const leftText = (left: string[]): string => (left.length ? ` ${left.length === 1 ? 'A temporary file it was writing could' : `${left.length} temporary files it was writing could`} not be removed (in use by another program): ${namesText(left)}; delete ${left.length === 1 ? 'it' : 'them'} when that program lets go.` : '');
 
 /** Run a tool call on a copy of its project in a worker thread; its changes come back as a patch applied here as one change. `s` is the
  *  handle's session (the caller holds the handle's queue: nothing else changes it meanwhile). */
@@ -278,8 +280,8 @@ export async function offload(name: string, a: Record<string, any>, s: Session, 
         else if (m.type === 'done') { healthy = true; cleanup(); resolve(m); }
         else { healthy = true; cleanup(); reject(m.tool ? new ToolError(m.tool.code, m.tool.message, m.tool.hint, { ...(m.tool.retryAfter ? { retryAfter: m.tool.retryAfter } : {}), ...(m.tool.data ? { data: m.tool.data } : {}) }) : Object.assign(new Error(m.message), m.stack ? { stack: m.stack } : {})); }
       };
-      const onError = (e: Error) => { cleanup(); settle(); reject(new ToolError('compute_failed', `The worker that runs ${name} stopped: ${e.message}`, /memory/i.test(e.message) ? 'The project is too big for this computation within the memory budget; close other projects or work on part of the plan.' : 'Call again; if it repeats, report it with the message.')); };
-      const onExit = (code: number) => { cleanup(); settle(); reject(new ToolError('compute_failed', `The worker that runs ${name} ended (code ${code}) before it answered.`, 'Call again.')); };
+      const onError = (e: Error) => { cleanup(); const { left } = settle(); reject(new ToolError('compute_failed', `The worker that runs ${name} stopped: ${e.message.replace(/\.?$/, '.')}${leftText(left)}`, /memory/i.test(e.message) ? 'The project is too big for this computation within the memory budget; close other projects or work on part of the plan.' : 'Call again; if it repeats, report it with the message.')); };
+      const onExit = (code: number) => { cleanup(); const { left } = settle(); reject(new ToolError('compute_failed', `The worker that runs ${name} ended (code ${code}) before it answered.${leftText(left)}`, 'Call again.')); };
       // A cancelled call that can stop gracefully (STOPS_GRACEFULLY) is asked to stop and answers with what it finished; it is
       // ended only if it is frozen (above). Any other call ends its worker at once, even in a synchronous loop: it works on a
       // copy, so nothing is half done (its temporary files go, and what it had finished writing is said).
@@ -290,11 +292,11 @@ export async function offload(name: string, a: Record<string, any>, s: Session, 
       const kill = () => {
         cleanup();
         void w.terminate().then(() => {
-          const finished = settle();
+          const { finished, left } = settle();
           // the rows it had sent out are kept: they are the answer (marked partial) where the tool's rows are its answer
           const fromKept = stopping && kept.length && FROM_KEPT[name] ? FROM_KEPT[name](kept, a) : null;
           if (fromKept) { resolve({ id, type: 'done', result: fromKept, patch: null, label: name, lobSide: null }); return; }
-          reject(new ToolError('cancelled', finished.length ? `The call was cancelled after it had finished writing ${finished.join(', ')}; nothing else was written.` : 'The call was cancelled.', finished.length ? 'Those files are complete; delete them if you do not want them.' : 'Nothing was kept or written by it; call again when needed.', finished.length ? { data: { written: finished } } : {}));
+          reject(new ToolError('cancelled', `${finished.length ? `The call was cancelled after it had finished writing ${finished.join(', ')}; nothing else was written.` : 'The call was cancelled.'}${leftText(left)}`, finished.length ? 'Those files are complete; delete them if you do not want them.' : left.length ? 'Nothing else was kept or written by it; call again when needed.' : 'Nothing was kept or written by it; call again when needed.', finished.length || left.length ? { data: { ...(finished.length ? { written: finished } : {}), ...(left.length ? { temporary_left: left } : {}) } } : {}));
         });
       };
       w.on('message', onMessage); w.once('error', onError); w.once('exit', onExit);

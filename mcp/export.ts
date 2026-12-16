@@ -83,8 +83,9 @@ function jsonTo(put: (s: string) => void, v: unknown, depth = 0): void {
   put('}');
 }
 
-/** The longest a file name may be (owner 2026-11-10: "file names must be 250 characters or less; a longer name is cut off at 250
- *  characters automatically"). */
+// AGREED LIMIT (owner, 2026-11-10): 250 characters — the longest export file name ("file names must be 250 characters or less; a longer name is cut off at 250
+// characters automatically"); export_name_used says the cut — why: the owner's words of 2026-11-10, marked in item 76 — necessary because file systems hold
+// 255 (Windows characters, the others bytes: fileNameLength) and the suffix needs the rest.
 export const EXPORT_FILE_NAME_MAX = 250;
 /** A file name's length as the system it is written on counts it: Windows in UTF-16 characters, the others (Linux, macOS) in the bytes
  *  of its UTF-8, so the 250 holds there too (an Arabic or Chinese name takes 2 to 3 bytes a character and would otherwise fail as ENAMETOOLONG). */

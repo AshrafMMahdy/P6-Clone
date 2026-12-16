@@ -218,18 +218,19 @@ export class WhiqHost {
   }
 
   /** The chat's live events until the returned function is called; onEnd when the stream ends by itself (the server went). */
-  async stream(chatId: string, onEvent: (e: AgentEvent) => void, onEnd: () => void = () => {}): Promise<() => void> {
+  async stream(chatId: string, onEvent: (e: AgentEvent) => void, onEnd: (heard: boolean) => void = () => {}): Promise<() => void> {
     await this.start();
     const ctl = new AbortController();
     const r = await fetch(`http://127.0.0.1:${this.chatPort}/api/agent/stream?chatId=${encodeURIComponent(chatId)}&as=master`, { signal: ctl.signal });
     if (!r.ok || !r.body) throw new Error(`The agent's event stream did not open (HTTP ${r.status}).`);
     const reader = r.body.getReader(), dec = new TextDecoder();
     void (async () => {
-      let buf = '';
+      let buf = '', heard = false; // heard: the stream carried anything (an event or the server's heartbeat) before it ended
       try {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          heard = true;
           buf += dec.decode(value, { stream: true });
           // server-sent events: blocks separated by a blank line; "data:" lines carry the JSON, ":" lines are comments
           let at: number;
@@ -241,7 +242,7 @@ export class WhiqHost {
           }
         }
       } catch { /* stopped */ }
-      if (!ctl.signal.aborted) onEnd();
+      if (!ctl.signal.aborted) onEnd(heard);
     })();
     return () => ctl.abort();
   }

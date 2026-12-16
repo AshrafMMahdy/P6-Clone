@@ -598,7 +598,7 @@ const sweep = (o: SweepOptions) => {
 };
 const videoCodec = async (o: SweepOptions, w: number, h: number) => {
   const codec = await getFirstEncodableVideoCodec(o.codec === 'vp9' ? ['vp9'] : ['avc', 'vp9'], { width: w, height: h });
-  if (!codec) throw new Error('This browser cannot encode H.264 or VP9 video (WebCodecs).');
+  if (!codec) throw new Error(`This browser cannot encode H.264 or VP9 video (WebCodecs) at ${w} x ${h}: ask for a smaller width and height, or for images.`);
   return codec as 'avc' | 'vp9';
 };
 /** What a streaming encode has written, and where its whole chunks end (the container's own marks: the header, each fragment or

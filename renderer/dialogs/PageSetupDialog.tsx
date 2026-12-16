@@ -59,13 +59,13 @@ export function PageSetupDialog() {
             <div className="form" style={{ gridTemplateColumns: 'auto 70px auto 70px' }}>
               {(['top', 'bottom', 'left', 'right'] as const).map((k) => [
                 <label key={`${k}l`}>{k[0].toUpperCase() + k.slice(1)}</label>,
-                <input key={k} type="number" min={0} max={60} value={ps.margins[k]} onChange={(e) => { const v = Number(e.target.value); if (v >= 0 && v <= 60) set({ margins: { ...ps.margins, [k]: v } }); }} />,
+                <input key={k} type="number" min={0} value={ps.margins[k]} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0) set({ margins: { ...ps.margins, [k]: v } }); }} />,
               ])}
             </div>
           </fieldset>
           <fieldset><legend>Text</legend>
             <div className="form" style={{ gridTemplateColumns: 'auto 70px auto' }}>
-              <label>Size</label><input type="number" min={5} max={14} step={0.5} value={ps.fontPt} onChange={(e) => { const v = Number(e.target.value); if (v >= 5 && v <= 14) set({ fontPt: v }); }} /><span>pt (smaller text fits more rows per page)</span>
+              <label>Size</label><input type="number" min={0.5} step={0.5} value={ps.fontPt} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) set({ fontPt: v }); }} /><span>pt (smaller text fits more rows per page)</span>
             </div>
           </fieldset>
         </>}
@@ -76,7 +76,7 @@ export function PageSetupDialog() {
             <label><input type="radio" name="content" checked={ps.content === 'gantt'} onChange={() => set({ content: 'gantt' })} /> Gantt chart only</label>
             <div className="form" style={{ gridTemplateColumns: 'auto 200px auto', marginTop: 8 }}>
               <label>Columns take</label>
-              <input type="range" min={10} max={90} value={ps.tableShare} disabled={ps.content !== 'both'} onChange={(e) => set({ tableShare: Number(e.target.value) })} />
+              <input type="range" min={1} max={99} value={ps.tableShare} disabled={ps.content !== 'both'} onChange={(e) => set({ tableShare: Number(e.target.value) })} />
               <span>{ps.tableShare}% of the width</span>
             </div>
           </fieldset>

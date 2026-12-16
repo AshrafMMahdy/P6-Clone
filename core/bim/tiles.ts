@@ -5,6 +5,7 @@
 import { copyFileSync, existsSync, linkSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IfcIndex } from './parse.ts';
+import { envNumber } from '../env.ts';
 
 export interface TileRecord { file: string; bytes: number; elements: number; vertices: number; triangles: number; instances: number; bbox: number[] }
 export interface TilesManifest {
@@ -23,8 +24,10 @@ export interface TilesManifest {
 }
 
 export const MANIFEST = 'manifest.json';
-/** Bytes per display tile: P6CLONE_TILE_MB (32). A browser fetches, parses and uploads one tile at a time. */
-export const tileBytesOf = () => Math.max(1, Math.min(512, Number(process.env.P6CLONE_TILE_MB) || 32)) * 1048576;
+/** Bytes per display tile: P6CLONE_TILE_MB (32, from 1 to 512; outside that the setting is refused, naming it). A browser fetches, parses and uploads one tile at a time. */
+// AGREED LIMIT (owner, 2026-11-28): 1-512 MB — a display tile (P6CLONE_TILE_MB, 32 when not set) — why: item 26 rule 5 (classified in item 76) — necessary because a
+// browser holds a whole tile in one buffer to upload it (it was clamped to the range without a word; now a setting outside it is refused).
+export const tileBytesOf = () => { const mb = envNumber('P6CLONE_TILE_MB', 32); if (mb < 1 || mb > 512) throw new Error(`P6CLONE_TILE_MB=${mb} is outside 1 to 512 (MB a display tile): set it in that range, or unset it for 32.`); return mb * 1048576; };
 
 /** The manifest and the GlobalId list of a tile folder the geometry runs filled. */
 export function writeTilesManifest(dir: string, index: IfcIndex, tiles: TileRecord[], scale: number): TilesManifest {

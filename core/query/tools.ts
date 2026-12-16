@@ -12,7 +12,7 @@ import { financialPeriods, periodCalendar, projectCalendar } from '../progress/p
 import { dayHours } from '../project/units.ts';
 import { constraintsOf, DCMA_HARD } from '../analysis/common.ts';
 import { currentPlanNotes, dataDateAssumedNotes, dataDateGaps } from '../analysis/common.ts';
-import { LISTED, listCut } from '../notes.ts';
+import { cap, LISTED, listCut } from '../notes.ts';
 import { baselineLeftOut, currentPlanUsed, datesNotCurrent, differentDataDates, namesText, projectsText, noDataDateNotAssessed, noDataDateWouldUse, notAssessed, tidyNotes } from '../notes.ts';
 import { differentDatesNote, duplicateRowNotes } from '../analysis/scheduleLog.ts';
 import { storedDatesState } from '../schedule/stored-dates.ts';
@@ -256,6 +256,8 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       return { activities: found.filter(([, t]) => t).map(([, t]) => full(t!)), ...(missing.length ? { not_found: missing } : {}) };
     }
     case 'list_wbs': {
+      // AGREED LIMIT (owner, 2026-11-28): 2 levels — list_wbs's depth when none is given (the answer gives the depth used) — why: item 26 rule 4, "Defaults -
+      // agreed" (classified in item 76) — arbitrary by agreement.
       const depth: number = args.depth ?? 2, limit: number = args.limit ?? Infinity;
       const kids = new Map<string, Row[]>();
       for (const w of wbsById.values()) if (open.has(w.proj_id)) { let l = kids.get(w.parent_wbs_id); if (!l) kids.set(w.parent_wbs_id, (l = [])); l.push(w); }
@@ -297,21 +299,26 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       const many = Array.isArray(args.activity_ids);
       const found = many ? (args.activity_ids as unknown[]).map((id) => [String(id), byCode(String(id))] as const) : [[String(args.activity_id ?? ''), byCode(String(args.activity_id ?? ''))] as const];
       if (!many && !found[0][1]) return { error: `Refused: no activity with ID "${args.activity_id}" in the open projects.` };
-      const lv = (v: number | undefined) => v ?? 3; // the levels back and forward when none are asked (said in the description)
+      // AGREED LIMIT (owner, 2026-11-28): 3 levels — back and forward when predecessors / successors are not given (the description says it; the answer says
+      // when the logic goes on past them) — why: item 26 rule 4, "Defaults - agreed" (classified in item 76) — arbitrary by agreement.
+      const lv = (v: number | undefined) => v ?? 3;
       const relFF = relationshipFloat(db, ctx);
-      const perLevel: number = args.max_per_level ?? Infinity;
+      const perLevel: number = args.max_per_level ?? Infinity, deeper: string[] = [];
       const code = (id: string) => ctx.taskById.get(id)?.task_code ?? id;
       const one = (t: Row) => {
         const tr = traceLogic(ctx as never, t.task_id, { preds: lv(args.predecessors), succs: lv(args.successors), drivingOnly: !!args.driving_only, maxPerLevel: perLevel }, relFF);
+        // (the logic past the levels traced, said with the argument that reaches it)
+        for (const k of ['predecessors', 'successors'] as const) if (tr.beyond[k]) deeper.push(`${many ? `${t.task_code}: ` : ''}${cap(k)} go on past level ${lv(args[k])}${args[k] == null ? ` (the levels traced when ${k} is not given)` : ''}; pass ${k} for more.`);
         return {
         activity: brief(t),
         levels: [...tr.levels].sort((a, b) => a[0] - b[0]).filter(([l]) => l !== 0).map(([l, ids]) => ({ level: l, direction: l < 0 ? 'predecessors' : 'successors', activities: ids.map((id) => brief(ctx.taskById.get(id)!)), ...(tr.more.get(l) ? { more_not_listed: tr.more.get(l) } : {}) })),
         links: tr.links.map((x) => ({ pred: code(x.from), succ: code(x.to), type: (x.rel.pred_type || 'PR_FS').slice(3), lag_days: days(x.rel.lag_hr_cnt || '0', dh.rel(x.rel)), free_float_days: x.ff == null ? null : days(x.ff / 60, dh.rel(x.rel)), driving: x.ff === 0 })),
         };
       };
-      if (!many) return one(found[0][1]!);
+      if (!many) { const r = one(found[0][1]!); return { ...r, ...(deeper.length ? { notes: deeper } : {}) }; }
       const missing = found.filter(([, t]) => !t).map(([id]) => id);
-      return { traces: found.filter(([, t]) => t).map(([, t]) => one(t!)), ...(missing.length ? { not_found: missing } : {}) };
+      const traces = found.filter(([, t]) => t).map(([, t]) => one(t!));
+      return { traces, ...(missing.length ? { not_found: missing } : {}), ...(deeper.length ? { notes: deeper } : {}) };
     }
     case 'earned_value': {
       const costs = activityCosts(db, [...open]);

@@ -100,7 +100,8 @@ export function mutate(label: string, fn: (db: Db) => void): void {
   let j: Journal;
   try { j = record(raw, (view) => { state.db = view; fn(view); }); } finally { state.db = raw; } // getDb() inside fn sees the recording view
   undo.push({ label, j });
-  if (undo.length > 30) undo.shift();
+  // (the window keeps as many changes to undo as the MCP: its agreed 100, mcp/runtime.ts; it was 30, item 76)
+  if (undo.length > 100) undo.shift();
   redo.length = 0;
   state.dbVersion++;
   scheduleSave();

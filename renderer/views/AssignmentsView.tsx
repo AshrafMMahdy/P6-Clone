@@ -9,6 +9,7 @@ import { rows, type Row } from '../../core/db.ts';
 import { MIN_PER_DAY, parseP6Date } from '../../core/dates.ts';
 import { recalcAssignment } from '../../core/resource/assign.ts';
 import { spreadUsage, type UsageBucket, type UsageRow } from '../../core/resource/usage.ts';
+import { DataError } from '../../core/notes.ts';
 
 const COLS = [
   { id: 'rid', title: 'Resource ID', width: 110 },
@@ -142,8 +143,9 @@ export function AssignmentsView() {
 
   const usage = useMemo(() => {
     if (!range || !profRsrc) return null;
-    const u = spreadUsage(db, ui.openProjects, { start: range.start, end: range.end, bucket, rsrcId: profRsrc });
-    return { buckets: u.buckets, row: u.rows.find((r) => r.rsrcId === profRsrc) };
+    // (a span too long to spread, a mistyped year, is said in the panel: its refusal's words, never an empty or cut profile)
+    try { const u = spreadUsage(db, ui.openProjects, { start: range.start, end: range.end, bucket, rsrcId: profRsrc }); return { buckets: u.buckets, row: u.rows.find((r) => r.rsrcId === profRsrc) }; }
+    catch (e) { if (e instanceof DataError) return { buckets: [], row: undefined, refused: `${e.message} ${e.hint}` }; throw e; }
   }, [ctx, db, ui.openProjects, range, bucket, profRsrc]);
 
   if (!ui.openProjects.length) return <div className="empty">No project is open. Open a project in the Projects window to see its resource assignments.</div>;
@@ -217,7 +219,8 @@ export function AssignmentsView() {
               <button className={`tbtn ${!sheet ? 'on' : ''}`} onClick={() => setSheet(false)}><span className="lbl">Profile</span></button>
               <button className={`tbtn ${sheet ? 'on' : ''}`} onClick={() => setSheet(true)}><span className="lbl">Spreadsheet</span></button>
             </div>
-            {!usage?.row || !usage.buckets.length ? <div className="empty">{asgs.length ? 'Select a resource assignment to see its usage.' : 'No resource assignments to show.'}</div>
+            {usage && 'refused' in usage ? <div className="empty">{usage.refused}</div>
+              : !usage?.row || !usage.buckets.length ? <div className="empty">{asgs.length ? 'Select a resource assignment to see its usage.' : 'No resource assignments to show.'}</div>
               : sheet ? <UsageSheet buckets={usage.buckets} row={usage.row} bucket={bucket} />
                 : <UsageProfile buckets={usage.buckets} row={usage.row} bucket={bucket} prefs={ui.prefs} dataDate={parseP6Date(ctx.proj.get(ui.openProjects[0])?.last_recalc_date)} />}
           </div>
@@ -435,8 +438,8 @@ export function ActivityUsagePane({ sheet }: { sheet: boolean }) {
   }, [ctx, ui.openProjects, mine]);
   const usage = useMemo(() => {
     if (!range || !rsrcId) return null;
-    const u = spreadUsage(db, ui.openProjects, { start: range.start, end: range.end, bucket, rsrcId });
-    return { buckets: u.buckets, row: u.rows.find((r) => r.rsrcId === rsrcId) };
+    try { const u = spreadUsage(db, ui.openProjects, { start: range.start, end: range.end, bucket, rsrcId }); return { buckets: u.buckets, row: u.rows.find((r) => r.rsrcId === rsrcId) }; }
+    catch (e) { if (e instanceof DataError) return { buckets: [], row: undefined, refused: `${e.message} ${e.hint}` }; throw e; }
   }, [ctx, db, ui.openProjects, range, bucket, rsrcId]);
   const r = rsrcId ? ctx.rsrc.get(rsrcId) : undefined;
   return (
@@ -451,7 +454,8 @@ export function ActivityUsagePane({ sheet }: { sheet: boolean }) {
         <button className={`tbtn ${sheet ? 'on' : ''}`} onClick={() => setUi({ bottom: 'spreadsheet' })}><span className="lbl">Spreadsheet</span></button>
         <button className="tbtn" onClick={() => setUi({ bottom: 'details' })}><span className="lbl">Activity Details</span></button>
       </div>
-      {!usage?.row || !usage.buckets.length ? <div className="empty">{ui.selTask ? 'The selected activity has no resource assignments.' : 'Select an activity to see its resource usage.'}</div>
+      {usage && 'refused' in usage ? <div className="empty">{usage.refused}</div>
+        : !usage?.row || !usage.buckets.length ? <div className="empty">{ui.selTask ? 'The selected activity has no resource assignments.' : 'Select an activity to see its resource usage.'}</div>
         : sheet ? <UsageSheet buckets={usage.buckets} row={usage.row} bucket={bucket} />
           : <UsageProfile buckets={usage.buckets} row={usage.row} bucket={bucket} prefs={ui.prefs} dataDate={parseP6Date(ctx.proj.get(ui.openProjects[0])?.last_recalc_date)} />}
     </div>

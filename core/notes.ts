@@ -31,8 +31,32 @@ export const hoursAsDays = (hours: number, hoursPerDay: number): string => daysT
 export const LISTED = 25;
 /** `n` items spread evenly over `list`, the first and the last always among them (a curve's points: its shape, not its first part). */
 export const evenly = <T,>(list: T[], n: number): T[] => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]));
-/** Names in a sentence (a refusal, a reason) by the list rule: the first LISTED, then how many more and the total. Short lists are given whole. */
-export const namesText = (names: string[]): string => (names.length > LISTED ? `${names.slice(0, LISTED).join(', ')} and ${names.length - LISTED} more (${names.length} in total)` : names.join(', '));
+/** Where every name of a cut list goes: the MCP server sets this to its result-file writer (the same list, the same file); the CLI and the desktop set
+ *  none, and the sentence gives the total without a file. */
+let listWriter: ((what: string, names: string[]) => string | null) | null = null;
+export const setListWriter = (w: typeof listWriter): void => { listWriter = w; };
+/** Every item of a cut list in a file, by the writer set (null: none set, or it could not be written). */
+export const listFile = (what: string, names: string[]): string | null => listWriter?.(what, names) ?? null;
+/** Names in a sentence (a refusal, a reason) by the list rule: the first LISTED, then how many more, the total and the file that holds every one. Short lists are given whole. */
+export const namesText = (names: string[], what = 'names', sep = ', '): string => {
+  if (names.length <= LISTED) return names.join(sep);
+  const file = listFile(what, names);
+  return `${names.slice(0, LISTED).join(sep)} and ${names.length - LISTED} more (${names.length} in total${file ? `, all in ${file}` : ''})`;
+};
+// AGREED LIMIT (owner, 2026-11-28): 80 characters — a value or a line of the file quoted in a finding or a repair's reason; longer, its first 80 are
+// quoted and its length said (the finding names the line, the way to the rest) — why: item 26 rule 3 (classified in item 76) — necessary because a
+// finding is made for every damaged line or value, and quoting each whole would hold a damaged file twice in memory.
+export const QUOTED = 80;
+/** A value of the file in a sentence, in quotes: whole when it is short, else its first QUOTED characters and its length. */
+export const quoted = (text: string): string => (text.length <= QUOTED ? `"${text}"` : `"${text.slice(0, QUOTED)}…" (the first ${QUOTED} of its ${text.length.toLocaleString('en-US')} characters)`);
+/** The same rule for a value given as a field of its own (a change's old value), not in quotes. */
+export const clipped = (text: string): string => (text.length <= QUOTED ? text : `${text.slice(0, QUOTED)}… (the first ${QUOTED} of its ${text.length.toLocaleString('en-US')} characters)`);
+/** Whole sentences (problems of a refusal) by the same rule: the first LISTED, then how many more, the total and the file. */
+export const sentencesText = (list: string[], what = 'problems'): string => {
+  if (list.length <= LISTED) return list.join(' ');
+  const file = listFile(what, list);
+  return `${list.slice(0, LISTED).join(' ')} And ${list.length - LISTED} more (${list.length} in total${file ? `, all in ${file}` : ''}).`;
+};
 
 /** A condition of the DATA that stops a tool (a project with no activities, a schedule that cannot be calculated): the tool answers it as a plain refusal that names the cause and the next step, never as a fault of the server. */
 export class DataError extends Error {
@@ -102,6 +126,19 @@ export const differentDataDates = (dates: { proj: string; date: string }[], used
 /** Project IDs in a sentence: "A", "A and B", then the list rule (the first LISTED, how many more, the total). */
 export const projectsText = (ids: string[]): string => (ids.length === 2 ? andList(ids) : namesText(ids));
 
+/** evaluate {scenarios} with top left out, when more scenarios ran than it lists: the default, and the ways to the rest. */
+export const scenariosListedFor = (top: number, total: number): string => `The activities whose dates moved are listed for the best ${top} of the ${total} scenarios (top, when not given); pass top to list them for more, or export for every scenario's.`;
+/** optimize_schedule: remaining durations and lags that are not whole days, read rounded by the reasoner (its input is whole days). */
+export const reasonerRounded = (durations: number, lags: number): string => `The reasoner plans in whole working days: ${andList([...(durations ? [`${plural(durations, 'remaining duration')}`] : []), ...(lags ? [plural(lags, 'lag')] : [])])} that ${durations + lags === 1 ? 'is' : 'are'} not whole days ${durations + lags === 1 ? 'was' : 'were'} read rounded (under half a day left: one day); the dates are measured with the real ones, a crashed activity's with its crashed whole days.`;
+/** Risks whose probability percent in the file is outside 0-100 %: each read as the nearer end. `held`: "<Risk ID> <percent>" pairs. */
+export const riskPercentHeld = (held: { id: string; pct: number }[]): string => `${held.length === 1 ? 'The probability' : 'The probabilities'} of ${namesText(held.map((h) => `${h.id} (${h.pct} %)`))} ${held.length === 1 ? 'is' : 'are'} outside 0-100 % and ${held.length === 1 ? 'was' : 'were'} read as the nearer end (0 or 100 %); correct ${held.length === 1 ? 'it' : 'them'} in the risk register.`;
+/** An LOB import (Vico, Tactplan): the start used when the plan gives none, the hours a day a grid does not give, the years a Vico calendar's holidays are
+ *  written for. The same sentences for the agent's lob_import and the desktop's import. */
+export const lobImportNotes = (o: { start: string; ownStart: boolean; firstSegment?: string | null; vico: boolean; holidayYears?: [number, number] | null; tactplanHours?: number }): string[] => [
+  ...(o.ownStart ? [] : [o.vico ? (o.firstSegment ? `The plan has no start date of its own: it starts at its first segment's start, ${o.start}.` : `The plan has no start date and no dated segment: it starts today, ${o.start}.`) : `The grid has no start date: the plan starts today, ${o.start}.`]),
+  ...(o.tactplanHours != null ? [`A Tactplan grid gives no hours a day: ${o.tactplanHours} hours a day are used (${o.tactplanHours === 8 ? "P6's default" : 'the hours a day the file was opened with'}).`] : []),
+  ...(o.holidayYears ? [`The Vico calendar's holidays are written for ${o.holidayYears[0]} to ${o.holidayYears[1]}: a plan running past ${o.holidayYears[1]} has no holidays after it.`] : []),
+];
 /** A list cut: n of N shown, the file that holds all of them (none: said without a file). */
 export const listCut = (shown: number, total: number | string, file?: string): string => `${shown} of ${total} shown${file ? `; all ${total} in ${file}` : ''}.`;
 /** A part of an analysis that could not be computed, with its reason (a trailing full stop of the reason is dropped). */

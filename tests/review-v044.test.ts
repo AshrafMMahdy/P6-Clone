@@ -555,18 +555,16 @@ test('the processor time of a process tree is read from outside on Linux, Window
   }
 });
 
-test('the Navisworks reader has no fixed 60-minute limit: slow and steady lives, silent is ended with a cause (P6CLONE_NWD_MINUTES is only an optional cap)', { timeout: 60_000 }, async () => {
+test('the Navisworks reader has no fixed 60-minute limit: slow and steady lives, silent is ended with a cause (and no overall time setting)', { timeout: 60_000 }, async () => {
   const cache = mkdtempSync(join(tmpdir(), 'p6-nwcache-'));
   const nwc = join(mkdtempSync(join(tmpdir(), 'p6-nwsrc-')), 'hello.nwc'); copyFileSync(join(ROOT, 'tests', 'fixtures', 'navisworks', 'hello.nwc'), nwc);
   const run = async (body: string, extra: Record<string, string | undefined> = {}) => {
-    const restore = env({ ...SHORT, P6CLONE_NWD_WORKER: STANDIN(body), P6CLONE_MODEL_CACHE: mkdtempSync(join(cache, 'c-')), P6CLONE_NWD_MINUTES: undefined, ...extra });
+    const restore = env({ ...SHORT, P6CLONE_NWD_WORKER: STANDIN(body), P6CLONE_MODEL_CACHE: mkdtempSync(join(cache, 'c-')), ...extra });
     try { await nwdToIfc(nwc); return null; } catch (e) { return (e as Error).message; } finally { restore(); }
   };
   assert.match((await run("await new Promise((r) => setTimeout(r, 60000));"))!, /^The Navisworks reader was ended as frozen while starting: no progress for [\d.]+ (?:ms|s|minutes) .*Alternatives: export the model from Navisworks/s);
   // 2.5 s of steady progress (six windows of 400 ms), then it ends without an answer by itself: not ended for being slow
   assert.equal(await run("let n = 0; await new Promise((r) => { const t = setInterval(() => { progress(++n); console.log('progress ' + n + ' 12 step'); if (n >= 12) { clearInterval(t); r(); } }, 200); });"), 'the Navisworks reader stopped without its answer');
-  // the optional cap, when an administrator sets one, still ends a reader that is alive
-  if (process.platform !== 'win32') assert.match((await run("let n = 0; await new Promise((r) => { const t = setInterval(() => progress(++n), 100); setTimeout(() => { clearInterval(t); r(); }, 5000); });", { P6CLONE_NWD_MINUTES: '0.01' }))!, /stopped \(SIGTERM/);
 });
 
 test('a test that hands a sample to a server process works on a copy: the fixture folder is never written, and recovery files are never samples', async () => {

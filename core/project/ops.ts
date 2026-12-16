@@ -10,7 +10,7 @@ import { formatP6Date, parseP6Date } from '../dates.ts';
 import { calendarsWithNoWork, noWorkTimeText, p6num } from '../schedule/cpm.ts';
 import { CalendarHorizonError } from '../calendar/calendar.ts';
 import { baselineLinks, baselineLinkTest } from '../progress/snapshots.ts';
-import { baselineWouldDuplicate, fieldNotUsed, fieldsRefused } from '../notes.ts';
+import { baselineWouldDuplicate, fieldNotUsed, fieldsRefused, LISTED, listCut, listFile, namesText } from '../notes.ts';
 import { findLoops, MAX_LEN } from '../xer/validate.ts';
 import { parseScheduleOptions, writeScheduleOptions, SCHEDULE_OPTIONS_GUIDE } from '../schedule/options.ts';
 import { pick, realOf, record, removeWhere, rollback } from '../journal.ts';
@@ -298,7 +298,10 @@ function applyOne(db: Db, op: Op, hpd: number, warnings: string[], batch: Batch)
     // each picked activity by its internal id: "project" stays what the op said (set_predecessors resolves its links by it)
     const { select: _s, ...one } = op;
     const done = picked.map((t) => apply(db, { ...one, [key]: `task_id:${t.task_id}` } as Op, hpd, warnings, batch));
-    return { selected: picked.length, results: done.slice(0, 10), ...(done.length > 10 ? { more: done.length - 10 } : {}) };
+    // (each activity's result by the list rule: the first 25 with results_total and every one in a file)
+    if (done.length <= LISTED) return { selected: picked.length, results: done };
+    const file = listFile('edit_results', done.map((x) => JSON.stringify(x)));
+    return { selected: picked.length, results: done.slice(0, LISTED), results_total: done.length, results_note: listCut(LISTED, done.length, file ?? undefined) };
   }
 
   const calendar = (name: unknown): Row => rows(db, 'CALENDAR').find((c) => c.clndr_name.toLowerCase() === String(name).toLowerCase()) ?? fail(`No calendar "${name}".`);
@@ -622,7 +625,7 @@ function applyOne(db: Db, op: Op, hpd: number, warnings: string[], batch: Batch)
       if (long) fail(`Activity ID "${long}" is ${long.length} characters; P6 holds ${MAX_LEN['TASK.task_code']}.`);
       const moving = new Set(picked.map((t) => t.task_id));
       const clash = picked.flatMap((t, i) => byCode(next[i]).filter((x) => x.proj_id === t.proj_id && !moving.has(x.task_id)).map((x) => `${next[i]} (kept by ${x.task_name})`));
-      if (clash.length) fail(`Renumbering would give IDs other activities keep: ${clash.slice(0, 5).join(', ')}${clash.length > 5 ? ` (and ${clash.length - 5} more)` : ''}. Choose another prefix or start.`);
+      if (clash.length) fail(`Renumbering would give IDs other activities keep: ${namesText(clash, 'renumber_clashes')}. Choose another prefix or start.`);
       // P6's "Renumber Selected Activities in Baselines" (marked by default when the project has baselines): a baseline knows an activity by its Activity ID, so
       // the same activities get the same new IDs in every baseline. A baseline in which a new ID is another activity's is not renumbered (P6: "does not renumber
       // activities in baselines where duplicate activity IDs would be created"); P6 then asks whether to go on without it or to cancel: here it is refused unless

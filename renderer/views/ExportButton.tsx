@@ -48,7 +48,7 @@ export function ExportButton({ tool, args, parts, toolbar }: { tool: string; arg
       if (r.isError) return toast(`Export of ${tool} failed: ${errorText(r.out)}`);
       if (r.out.export_error) return toast(String(r.out.export_error));
       const x = r.out.exported as { folder: string; files: { path: string }[] } | undefined;
-      toast(x ? `Exported ${x.files.length} files of ${tool} to ${x.folder}` : `The ${tool} tool answered without writing files: ${JSON.stringify(r.out).slice(0, 300)}`);
+      toast(x ? `Exported ${x.files.length} files of ${tool} to ${x.folder}` : `The ${tool} tool answered without writing files: ${errorText(r.out)}`);
     } catch (e) { toast(`Export of ${tool} failed: ${(e as Error).message}`); } finally { if (running === tool) setRunning(null); }
   };
   const label = mine ? 'Cancel export' : 'Export…';

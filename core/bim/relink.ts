@@ -9,6 +9,8 @@ const dist = (a?: [number, number, number], b?: [number, number, number]) => (a 
 const size = (e: IfcElement) => (e.geom ? [e.geom.bbox[3] - e.geom.bbox[0], e.geom.bbox[4] - e.geom.bbox[1], e.geom.bbox[5] - e.geom.bbox[2]] : null);
 
 /** Map the old model's elements (only those that carry links, if given) to the new model's. tol in metres. */
+// AGREED LIMIT (owner, 2026-11-28): 0.05 m on size; the position within 10 × that, at least 0.5 m — relink_model's match by shape (lost_elements lists
+// what was not matched; the description gives both) — why: item 26 rule 7, analysis thresholds agreed as long as visible (classified in item 76) — arbitrary by agreement.
 export function relinkPlan(oldIx: IfcIndex, newIx: IfcIndex, only?: Set<string>, tol = 0.05): RelinkPlan {
   const inNew = new Set(newIx.elements.map((e) => e.guid)), inOld = new Set(oldIx.elements.map((e) => e.guid));
   const fresh = new Map<string, IfcElement[]>(); // new elements whose GlobalId the old model did not have, by class

@@ -15,6 +15,7 @@ import { progress } from './heartbeat.mjs';
 import type { IfcElement, IfcIndex, IfcOwner, QuantityKind } from './parse.ts';
 import { compactHeap, Element, ExtrasTable, Interner, newGeomStore, ownString } from './element.ts';
 import { IFC_CLASS_NAMES } from './ifcClasses.ts';
+import { envNumber } from '../env.ts';
 
 // ── STEP attribute parser ──────────────────────────────────────────────────────────────────────────
 export type StepValue = string | number | boolean | null | undefined | { ref: number } | { enum: string } | StepValue[];
@@ -407,7 +408,7 @@ export async function stepIndex(absIfcPath: string): Promise<StepIndexResult> {
  *  entities spanning lines and ';' inside strings. */
 export function scanEntities(absPath: string, onEntity: (id: number, type: string, argText: string) => void, onHeader?: (line: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const rs = createReadStream(absPath, { encoding: 'utf8', highWaterMark: Number(process.env.WHIQ_SCAN_HWM) || (1 << 20) });
+    const rs = createReadStream(absPath, { encoding: 'utf8', highWaterMark: envNumber('WHIQ_SCAN_HWM', 1 << 20, { whole: true }) });
     let carry = '';
     let inData = false;
     let inString = false;
@@ -454,7 +455,9 @@ export function scanEntities(absPath: string, onEntity: (id: number, type: strin
       carry = text.slice(entityStart);
       // a big file: the garbage of every 128 MB read goes before the next (the live tables are what stays)
       if ((read += typeof chunk === 'string' ? chunk.length : chunk.length) > 128 * 1048576) { read = 0; compactHeap(); }
-      if (carry.length > 64 * 1024 * 1024) { rs.destroy(new Error('STEP entity longer than 64 MB — not an IFC file?')); }
+      // AGREED LIMIT (owner, 2026-11-28): 64 MB — one IFC (STEP) entity; longer, the file is refused, naming it — why: item 26 rule 5 (classified in item 76) — necessary
+      // because an entity is held whole until its end, and a file with no entity end (not an IFC) would be held whole in one string.
+      if (carry.length > 64 * 1024 * 1024) { rs.destroy(new Error('an IFC (STEP) entity runs past 64 MB with no end: this is not an IFC file, or it is damaged')); }
     });
     rs.on('error', reject);
     rs.on('end', () => resolve());

@@ -65,6 +65,8 @@ export function baselineNumbers(db: Db, proj: Row): Map<number, string> {
   if (proj.sum_base_proj_id && proj.sum_base_proj_id !== proj.proj_id) out.set(0, proj.sum_base_proj_id);
   for (const k of [1, 2, 3]) if (proj[`_bl${k}`]) out.set(k, proj[`_bl${k}`]);
   const used = new Set(out.values());
+  // AGREED LIMIT (owner, 2026-11-28): Baseline4 to Baseline10 — the other saved baselines a Microsoft Project XML save writes, oldest first; one past them is
+  // not written and the save's note names it (mspLossNote) — why: item 26 rule 4 (classified in item 76) — necessary because Microsoft Project holds 11 baselines.
   let next = 4;
   for (const b of rows(db, 'PROJECT').filter((p) => p._baseline_of === proj.proj_id && !used.has(p.proj_id)).sort((a, b) => (a._baseline_date ?? '').localeCompare(b._baseline_date ?? ''))) { if (next > 10) break; out.set(next++, b.proj_id); }
   return out;

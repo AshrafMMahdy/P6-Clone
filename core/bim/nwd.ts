@@ -22,6 +22,9 @@ import { decodePathMap, decodeSets, decodeTimeliner, type NwPathComponent, type 
 import { modelIn, windowsGuid, type NativePart } from './nwd/native.ts';
 import { runJob, type NwJob, type Progress } from './nwd/job.ts';
 import { nwdWorkerPath } from './runtime.ts';
+import { childTail } from './jobWorker.ts';
+import { NW_SECTION_MAX } from './nwd/container.ts';
+import { envNumber } from '../env.ts';
 
 /** The reader's format: any change to what it reads bumps it, so older caches and IFCs are not reused (2: the Revit
  *  data in LcOaPartitionProps; 3: placed boxes; 4-5: meshes; 6: classes 0x4f, 0x10, 0x20; 7: files in files, lights,
@@ -92,7 +95,7 @@ function listed(path: string, max: number): { file: string; at: string | null }[
 }
 
 export function readNavisworks(path: string, o: { maxBytes?: number } = {}): { elements: NwElement[]; source: NavisworksSource } {
-  const max = o.maxBytes ?? 2048 * 1048576;
+  const max = o.maxBytes ?? NW_SECTION_MAX;
   const files: NavisworksSource['files'] = [], warnings: string[] = [];
   const elements: NwElement[] = [];
   const parts = /\.nwf$/i.test(path) ? listed(path, max) : [{ file: basename(path), at: path }];
@@ -150,7 +153,7 @@ export async function navisworksKey(path: string): Promise<string> {
 
 /** Read a Navisworks model into the model cache at base (<base>.ndjson, .geom, .tiles; what was read in <base>.nw.json). */
 export async function cacheNavisworks(path: string, base: string, o: { geometry: boolean; tileBytes?: number; lengthUnit?: LengthUnit; onProgress?: Progress }): Promise<NavisworksSource> {
-  const { parts, empty } = partsOf(path, 2048 * 1048576);
+  const { parts, empty } = partsOf(path, NW_SECTION_MAX);
   const name = basename(path).replace(/\.nw[dcf]$/i, '');
   const source = await runNavisworks({ kind: 'index', parts, empty, name, file: basename(path), path, base, geometry: o.geometry, ...(o.tileBytes ? { tileBytes: o.tileBytes } : {}), ...(o.lengthUnit ? { lengthUnit: o.lengthUnit } : {}) }, o.onProgress);
   writeFileSync(`${base}.nw.json`, JSON.stringify(source));
@@ -164,7 +167,7 @@ export async function nwdToIfc(path: string, lengthUnit?: LengthUnit): Promise<{
   mkdirSync(dir, { recursive: true });
   const base = join(dir, `ifc-${unitKey(await navisworksKey(path), lengthUnit)}`); // not "<key>-": setAsideOld moves those of another format
   if (!existsSync(`${base}.ifc`) || !existsSync(`${base}.json`)) {
-    const { parts, empty } = partsOf(path, 2048 * 1048576);
+    const { parts, empty } = partsOf(path, NW_SECTION_MAX);
     const source = await runNavisworks({ kind: 'ifc', parts, empty, name: basename(path).replace(/\.nw[dcf]$/i, ''), file: basename(path), path, out: `${base}.ifc`, ...(lengthUnit ? { lengthUnit } : {}) });
     writeFileSync(`${base}.json`, JSON.stringify(source));
   }
@@ -176,7 +179,7 @@ export async function nwdToIfc(path: string, lengthUnit?: LengthUnit): Promise<{
  *  runtime itself, as the server's does; never more than half the machine's memory (its container's limit when it has one; no fixed ceiling,
  *  owner 2026-11-30: every launch scales with the machine), nor less than 1 GB. */
 export function nwdHeapMb(budgetMb?: number, ramBytes: number = machineMemBytes()): number {
-  const budget = Math.ceil(budgetMb ?? (Number(process.env.P6CLONE_MEM_BUDGET_MB) || defaultBudgetMb(ramBytes))) + NW_HEAP_HEADROOM_MB;
+  const budget = Math.ceil(budgetMb ?? envNumber('P6CLONE_MEM_BUDGET_MB', defaultBudgetMb(ramBytes))) + NW_HEAP_HEADROOM_MB;
   return Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), budget));
 }
 const NW_HEAP_HEADROOM_MB = 512;
@@ -199,13 +202,12 @@ async function runNavisworks(job: NwJob, onProgress?: Progress): Promise<Naviswo
         for (let i; (i = out.indexOf('\n')) >= 0; out = out.slice(i + 1)) { const m = /^progress (\d+) (\d+) (.*)$/.exec(out.slice(0, i)); if (m) void Promise.resolve(onProgress?.(Number(m[1]), Number(m[2]), m[3])).catch(() => {}); }
       };
       // AGREED LIMIT (owner, 2026-11-28): 4,000 characters — a child's error is taken from the last 4,000 characters of its output — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
-      child.stderr.on('data', (c) => { text = (text + c).slice(-4000); });
+      child.stderr.on('data', (c) => { text = childTail(text + c); });
       // no fixed time limit (owner rules 2026-10-27, 2026-10-28): the reader is watched through its heartbeats (heartbeat.mjs, liveness.ts) and ended
-      // only when frozen: no progress and no processor time for two windows in a row (P6CLONE_NWD_MINUTES, if set, is an optional
-      // overall limit for an administrator who wants one; unset, there is none)
+      // only when frozen: no progress and no processor time for two windows in a row (item 76: the optional overall limit P6CLONE_NWD_MINUTES is gone,
+      // a setting nobody agreed that ended a working reader with its own error and no cause)
       const stop = heartbeatWatcher(child, { onText, onStuck: (i) => { stuck = i; child.kill(); } });
-      const cap = Number(process.env.P6CLONE_NWD_MINUTES) > 0 ? setTimeout(() => child.kill(), Number(process.env.P6CLONE_NWD_MINUTES) * 60_000) : null;
-      const end = () => { stop(); if (cap) clearTimeout(cap); };
+      const end = () => { stop(); };
       child.on('error', (e) => { end(); done(e.message); });
       // what it read is written last: a reader that wrote it finished, even if the process then fell over on its way out
       child.on('close', (code, signal) => { end(); done(existsSync(`${jobFile}.out.json`) ? null : stuck ? (stuckErr = new StuckError(stuck, { what: 'The Navisworks reader', tried: 'the reader reads each model of the file in turn and hands its elements on as soon as it is read; it was ended in the step named above', next: 'export the model from Navisworks or its authoring tool as smaller NWC or NWD files (one per discipline or level) or as an IFC and open those; for a federation (.nwf) open its models one at a time' })).message : code === 0 ? 'the Navisworks reader stopped without its answer' : (text.trim().split('\n').pop() || `the Navisworks reader stopped (${signal ?? code}${signal || code === null ? ': out of time or memory' : ''})`)); });
@@ -244,7 +246,7 @@ function itemsOf(tree: NwTree, elements: NwElement[]) {
 /** The TimeLiner of a Navisworks file: its tasks, and each task's selection and each selection set as the GlobalIds
  *  the file's model carries once opened (an .nwf's selections name items by path in the models it lists). */
 export function readNavisworksTimeliner(path: string, o: { maxBytes?: number } = {}): NavisworksTimeliner {
-  const max = o.maxBytes ?? 2048 * 1048576, notes: string[] = [];
+  const max = o.maxBytes ?? NW_SECTION_MAX, notes: string[] = [];
   const c = openContainer(path);
   const tl = section(c, 'LcTlTimelinerElement', max), ss = section(c, 'LcOpSelectionSetsElement', max);
   const tasks = tl ? decodeTimeliner(tl) : [], rawSets = ss ? decodeSets(ss) : [];

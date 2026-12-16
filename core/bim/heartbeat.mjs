@@ -54,9 +54,12 @@ let machine = 0;
  *  1..5. P6CLONE_MACHINE_FACTOR (the parent hands it to its workers; tests set it) replaces the measurement. */
 export function machineFactor() {
   if (!machine) {
-    const given = Number(process.env.P6CLONE_MACHINE_FACTOR);
-    machine = given > 0 ? given : benchmarkMs() / BENCH_REFERENCE_MS;
-    machine = Math.min(5, Math.max(1, machine));
+    const raw = process.env.P6CLONE_MACHINE_FACTOR, given = raw == null || raw === '' ? null : Number(raw);
+    // (a mis-set value is refused in words, as every setting is: core/env.ts envNumber)
+    if (given != null && !(given > 0)) throw new Error(`P6CLONE_MACHINE_FACTOR=${JSON.stringify(raw)} is not a positive number: set it to one, or unset it to measure the machine.`);
+    // AGREED LIMIT (owner, 2026-11-28): 1-5 — how much slower than the measuring machine this one is taken to be (the bounds of the liveness rule's work
+    // estimates) — why: item 26 rule 5, the liveness rule (core/bim/liveness.ts) — arbitrary by agreement (a 300 ms benchmark cannot judge past it).
+    machine = Math.min(5, Math.max(1, given ?? benchmarkMs() / BENCH_REFERENCE_MS));
   }
   return machine;
 }

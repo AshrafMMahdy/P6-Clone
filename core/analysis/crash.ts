@@ -143,6 +143,9 @@ export async function crashSchedule(db: Db, projIds: string[], o: CrashOptions) 
     if (needed(finish) <= EPS) { stop = 'ALREADY_MET'; return; }
     const preds = new Map<string, Row[]>();
     for (const r of logicRelationships(d)) (preds.get(r.task_id) ?? preds.set(r.task_id, []).get(r.task_id)!).push(r);
+    // AGREED LIMIT (owner, 2026-11-28): 0.01-day least step, 0.005-day least gain, 4 doublings of a step that gained nothing, 5 such cut sets in a row —
+    // crash_schedule's search (it stops as PLATEAU, the stop naming them) — why: item 26 rule 7, analysis thresholds agreed as long as visible (classified
+    // in item 76) — necessary because a search whose cuts no longer move the finish must end; 0.01 day is the two decimals the answers give.
     let direct = 0, stalls = 0, minStep = 0, grown = 0;
     const ineffective = new Set<string>();
     for (let n = 1; ; n++) {
@@ -218,7 +221,7 @@ export async function crashSchedule(db: Db, projIds: string[], o: CrashOptions) 
         for (const [a, rd, td, q] of beforeAsg) { a.remain_drtn_hr_cnt = rd; a.target_drtn_hr_cnt = td; a.remain_qty_per_hr = q; }
         if (again) { minStep = Math.min(room, Math.max(1, step * 2)); grown++; } else { minStep = 0; grown = 0; }
         sched();
-        if (++stalls >= 5) { stop = 'PLATEAU'; why = 'crashing the cheapest cut sets no longer moved the finish'; break; }
+        if (++stalls >= 5) { stop = 'PLATEAU'; why = 'the 5 cheapest cut sets in a row did not move the finish by 0.005 days or more (each step that gained nothing retried up to 4 times at double its size)'; break; }
         n--; continue;
       }
       stalls = 0; minStep = 0; grown = 0; ineffective.clear();

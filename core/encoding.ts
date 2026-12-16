@@ -82,6 +82,9 @@ function latin(b: Uint8Array, high: number): TextEncodingName {
   return 'windows-1252';
 }
 
+// AGREED LIMIT (owner, 2026-11-28): 4 MB — the lines with non-ASCII text an XER's code page is recognised from (ENCODING_CODEPAGE says when there were more)
+// — why: item 26 rule 5 (classified in item 76) — necessary because the lines are copied to be read together, and a large file's copy would double its memory;
+// 4 MB of text settles a code page's letter shares many times over.
 export const SAMPLE = 4 * 1048576; // bytes of non-ASCII lines the code page is recognised from
 const CHUNK = 1048576;
 

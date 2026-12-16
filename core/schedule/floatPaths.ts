@@ -15,6 +15,7 @@ import { parseP6Date } from '../dates.ts';
 import { makeCtx } from '../project/ctx.ts';
 import { calendarResolver, optionsFor, relationshipFloat } from './cpm.ts';
 import { WorkCalendar } from '../calendar/calendar.ts';
+import { LISTED } from '../notes.ts';
 
 /** Total float, in working days, up to which an activity that is not critical is near-critical (float_paths' near_critical list, a filter: no date, float or critical flag depends on it). Bellatorsi API/src/core/float.ts:25 (also scheduleRiskIndex.ts:75). */
 // AGREED LIMIT (owner, 2026-11-28): 5 working days — near-critical is total float of 5 days or less; the answer says the value — why: item 26 rule 7, "Analysis thresholds - agreed as long as it is visible" — arbitrary by agreement.
@@ -258,7 +259,7 @@ export function pathsBetween(db: Db, projIds: string[], b: { from?: string; to?:
   if (!sp) return null;
   const { byId, from, to } = sp;
   const next = spanNext(sp);
-  const max = Math.max(1, Number(b.max) || 25);
+  const max = b.max ?? LISTED; // (the agreed default, marked at mcp/workset.ts between, which parses the tool's argument)
   const empty = (): PathsBetween => ({ from: from.task_code, to: to.task_code, paths: [], paths_total: 0, truncated: false });
   if (!sp.reach.has(from.task_id)) return empty();
   const ord = spanOrder(sp);

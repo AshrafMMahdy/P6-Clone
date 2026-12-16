@@ -254,7 +254,7 @@ export class SandboxSession {
       this.workerWait = null;
       w?.resolve({ python: str(i.python), pyodide: str(i.pyodide), loaded: Array.isArray(i.loaded) ? i.loaded.map(str) : [], coreMs: Number(i.coreMs) || 0, packagesMs: Number(i.packagesMs) || 0, isolated: i.isolated === true, totalMs: 0 });
     } else if (x.type === 'fatal' || x.type === 'worker-error') {
-      const why = new Error(str(x.error ?? x.message).slice(0, 2000) || 'the Python worker failed');
+      const why = new Error(str(x.error ?? x.message).slice(-4000) || 'the Python worker failed'); // (the agreed 4,000 characters of a child's error: core/bim/jobWorker.ts CHILD_TEXT)
       if (this.workerWait) { const w = this.workerWait; this.workerWait = null; w.reject(why); } else this.dropWorker(why);
     } else if (x.type === 'res' && typeof x.id === 'number') {
       const p = this.pending.get(x.id);
@@ -339,7 +339,7 @@ ${r.stderr}` };
   private async runLocked(code: string, timeoutMs: number, starting = false): Promise<RunResult> {
     const fail = (stderr: string, error: string): RunResult => ({ stdout: '', stderr, error, traceback: '', exitCode: 1 });
     if (!starting) try { await this.ensure(); } catch (e) { return fail(`[the Python sandbox did not start: ${(e as Error).message}]`, 'sandbox unavailable'); }
-    const secs = Math.floor(timeoutMs / 1000);
+    const secs = timeoutMs >= 1000 ? `${Math.floor(timeoutMs / 1000)}s` : `${timeoutMs} ms`; // (a time under a second is taken as given, item 76)
     let timedOut = false;
     let killed = false;
     let t1: NodeJS.Timeout | undefined;
@@ -362,7 +362,7 @@ ${r.stderr}` };
     try {
       r = await this.call('run', { code });
     } catch (e) {
-      if (killed) return fail(`[timeout after ${secs}s: the run was killed and this session's Python variables and files are gone (the sandbox's files live with its Python)]`, 'timeout');
+      if (killed) return fail(`[timeout after ${secs}: the run was killed and this session's Python variables and files are gone (the sandbox's files live with its Python)]`, 'timeout');
       return fail(`[the run ended the sandbox process (out of memory, or it exited); this session's Python variables and files are gone: ${(e as Error).message}]`, 'killed');
     } finally {
       clearTimeout(t1); clearTimeout(t2); clearInterval(t3);
@@ -376,7 +376,7 @@ ${r.stderr}` };
     let error = e ? str(e.value) : null;
     let traceback = e ? str(e.traceback) : '';
     if (timedOut) {
-      stderr += `\n[timeout after ${secs}s: the run was stopped; variables and files are kept]`;
+      stderr += `\n[timeout after ${secs}: the run was stopped; variables and files are kept]`;
       error ||= 'timeout';
       if (!e) traceback = '';
     }

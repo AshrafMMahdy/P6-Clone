@@ -63,16 +63,18 @@ export function cycles(db: Db, table: string, only?: Row[]): Problem[] {
   const all = realOf(rows(db, table));
   for (const f of parentFields(db, table)) {
     const byId = new Map(all.map((r) => [r[key], r]));
-    for (const r of only ?? all) {
-      // only a row ON a cycle is its own ancestor; one whose parents lead into a cycle it is not part of (a child under it) is not blamed
-      const seen = new Set<string>([r[key]]);
-      for (let x: Row | undefined = byId.get(r[f]); x; x = byId.get(x[f])) {
-        if (x[key] === r[key]) { out.push({ key: `cycle|${table}|${f}|${r[key]}`, message: `The ${wordOf(table)} ${label(r, table) || r[key]} would be its own ancestor (a parent cycle); P6 rejects that.`, count: 1 }); break; }
-        if (seen.has(x[key])) break;
-        seen.add(x[key]);
-      }
-      if (out.length > 20) return out;
+    // every row ON a cycle (each row has one parent: a walk up from each row not yet seen, each row walked once in all), so the list is the
+    // whole one: a save compares it with the one made at open, and a list cut at a count named a row the file already had as made by this session.
+    // Only a row ON a cycle is its own ancestor; one whose parents lead into a cycle it is not part of (a child under it) is not blamed.
+    const state = new Map<string, 1 | 2>(), onCycle = new Set<string>(); // 1: on the walk in hand, 2: walked
+    for (const r of all) {
+      const path: string[] = [];
+      let x: Row | undefined = r;
+      while (x && !state.has(x[key])) { state.set(x[key], 1); path.push(x[key]); x = byId.get(x[f]); }
+      if (x && state.get(x[key]) === 1) for (let i = path.indexOf(x[key]); i < path.length; i++) onCycle.add(path[i]);
+      for (const id of path) state.set(id, 2);
     }
+    for (const r of only ?? all) if (onCycle.has(r[key])) out.push({ key: `cycle|${table}|${f}|${r[key]}`, message: `The ${wordOf(table)} ${label(r, table) || r[key]} would be its own ancestor (a parent cycle); P6 rejects that.`, count: 1 });
   }
   return out;
 }

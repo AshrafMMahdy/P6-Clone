@@ -7,6 +7,7 @@ import { readVicoDpp } from '../core/lob/vico.ts';
 import { lobFromVico, vicoCalendarOp } from '../core/lob/fromVico.ts';
 import { readTactplan } from '../core/lob/tactplan.ts';
 import type { LobModel } from '../core/lob/model.ts';
+import { lobImportNotes } from '../core/notes.ts';
 
 export interface LobImport { name: string; model: LobModel; start: string; hoursPerDay: number; calendarOp?: Record<string, unknown>; notes: string[] }
 
@@ -22,17 +23,16 @@ export function registerLob(getWin: () => BrowserWindow | null): void {
         // the start the plan gives, else its first segment's, else today: each said in the import's notes (item 26, desktop C34)
         const first = x.model.tasks.flatMap((t) => t.segments.map((g) => g.start ?? '')).filter(Boolean).sort()[0];
         const start = v.start ?? first ?? new Date().toISOString().slice(0, 10);
-        const said = v.start ? [] : [first ? `The plan has no start date of its own: it starts at its first segment's start, ${start}.` : `The plan has no start date and no dated segment: it starts today, ${start}.`];
         const y = Number(start.slice(0, 4));
         // AGREED LIMIT (owner, 2026-11-28): the year before the start to 5 years after — the years a Vico calendar's holidays are written for, said in the notes — why: item 26 rule 4, "Defaults - agreed" — arbitrary by agreement (a plan running later has no holidays after them).
         const years: [number, number] = [y - 1, y + 5];
-        if (x.calendar) said.push(`The Vico calendar's holidays are written for ${years[0]} to ${years[1]}: a plan running past ${years[1]} has no holidays after it.`);
-        return { name: v.name || basename(p), model: x.model, start, hoursPerDay: x.hoursPerDay, ...(x.calendar ? { calendarOp: vicoCalendarOp(x.calendar, `${(v.name || 'Vico').slice(0, 30)} (Vico)`, years) } : {}), notes: [...x.notes, ...said] };
+        const said = lobImportNotes({ start, ownStart: !!v.start, firstSegment: first, vico: true, holidayYears: x.calendar ? years : null });
+        return { name: v.name || basename(p), model: x.model, start, hoursPerDay: x.hoursPerDay, ...(x.calendar ? { calendarOp: vicoCalendarOp(x.calendar, `${v.name || 'Vico'} (Vico)`, years) } : {}), notes: [...x.notes, ...said] };
       }
       const t = readTactplan(dirname(p));
       // a Tactplan grid gives no hours a day (8, P6's default) and may give no start (today): both said in the import's notes (item 26, desktop C34, C35)
       const start = t.start ?? new Date().toISOString().slice(0, 10);
-      return { name: basename(dirname(p)), model: t.model, start, hoursPerDay: 8, notes: [...t.notes, 'A Tactplan grid gives no hours a day: 8 hours a day are used (P6\'s default).', ...(t.start ? [] : [`The grid has no start date: the plan starts today, ${start}.`])] };
+      return { name: basename(dirname(p)), model: t.model, start, hoursPerDay: 8, notes: [...t.notes, ...lobImportNotes({ start, ownStart: !!t.start, vico: false, tactplanHours: 8 })] };
     } catch (e) { return { error: (e as Error).message }; }
   });
 }

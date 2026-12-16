@@ -3,6 +3,7 @@
 import { baseCurrency } from '../currency.ts';
 import { rows, type Db, type Row } from '../db.ts';
 import type { Finding } from '../findings.ts';
+import { namesText } from '../notes.ts';
 import { parseClndrData, type CalendarDef, type Shift } from '../calendar/clndr-data.ts';
 import { formatP6Date, minutesToSerial, parseP6Date, serialToMinutes } from '../dates.ts';
 import { parseXml, type Chunked, type XNode } from '../xml/p6xml.ts';
@@ -93,6 +94,11 @@ const shiftsOf = (n: XNode | undefined): Shift[] => kids(child(n ?? { name: '', 
   .filter((s): s is Shift => s.start != null && s.end != null && s.end > s.start).sort((a, b) => a.start - b.start);
 const dayShifts = (n: XNode) => { const working = flag(val(n, 'DayWorking')); const ss = working ? shiftsOf(n) : []; return working && !ss.length ? defaultShifts() : ss; };
 const serialOf = (s: string) => { const t = parseP6Date(toP6Date(s)); return t == null ? null : minutesToSerial(t); };
+// AGREED LIMIT (owner, 2026-11-28): 1984-01-01 to 2149-12-31 — the days a calendar exception of a Microsoft Project file is read for; a range reaching past
+// them is read within them and said (MSP_CAL_RANGE) — why: item 26 rule 4, the format's own figure (classified in item 76) — necessary because they are the
+// dates Microsoft Project holds; it was a cut at 20,000 days, which dropped part of a legitimate exception of 1984-2149.
+const MSP_FIRST_DAY = minutesToSerial(parseP6Date('1984-01-01')!), MSP_LAST_DAY = minutesToSerial(parseP6Date('2149-12-31')!);
+const MSP_RANGE_WORDS = "outside Microsoft Project's dates (1984-01-01 to 2149-12-31); it was read within them";
 /** The days an <Exception> covers (OLE serial day -> shifts); `known` false for a recurrence type the clone cannot expand. */
 function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean; long: boolean } {
   const days = new Map<number, Shift[]>();
@@ -103,10 +109,11 @@ function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean;
   const type = Number(val(ex, 'Type') || '1');
   const d0 = serialOf(val(tp, 'FromDate')), to = serialOf(val(tp, 'ToDate'));
   if (d0 == null) return { days, known: true, long: false };
-  const d1 = to ?? d0, long = d1 - d0 > 20000, end = Math.min(d1, d0 + 20000);
-  if (type === 1) { for (let d = d0; d <= end; d += Math.max(1, Number(val(ex, 'Period')) || 1)) days.set(d, ss.map((s) => ({ ...s }))); return { days, known: true, long }; }
+  const d1 = to ?? d0, long = d0 < MSP_FIRST_DAY || d1 > MSP_LAST_DAY, end = Math.min(d1, MSP_LAST_DAY);
+  // (a recurring range keeps its own rhythm: its days are counted from its own first day, the ones before 1984 skipped)
+  if (type === 1) { const step = Math.max(1, Number(val(ex, 'Period')) || 1); for (let d = d0; d <= end; d += step) if (d >= MSP_FIRST_DAY) days.set(d, ss.map((s) => ({ ...s }))); return { days, known: true, long }; }
   const dow = Number(val(ex, 'DaysOfWeek')) || 0, month = Number(val(ex, 'Month')), mday = Number(val(ex, 'MonthDay'));
-  for (let d = d0; d <= end; d++) {
+  for (let d = Math.max(d0, MSP_FIRST_DAY); d <= end; d++) {
     const dt = new Date(serialToMinutes(d) * 60000);
     const ok = type === 6 ? (dow & (1 << dt.getUTCDay())) !== 0 : type === 2 || type === 4 ? dt.getUTCDate() === mday && (type === 4 || dt.getUTCMonth() === month) : false;
     if (ok) days.set(d, ss.map((s) => ({ ...s })));
@@ -228,8 +235,8 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
       const a = parseP6Date(toP6Date(from)), b = parseP6Date(toP6Date(to) || toP6Date(from));
       if (a == null || b == null) return;
       const d0 = minutesToSerial(a), d1 = minutesToSerial(b);
-      if (d1 - d0 > 20000) { findings.push({ severity: 'warning', code: 'MSP_CAL_RANGE', table: 'CALENDAR', key: uid, message: `Calendar ${cal.name}: exception ${from}..${to} is longer than 20000 days; truncated.`, p6: 'P6 stores exceptions day by day.' }); }
-      for (let d = d0; d <= Math.min(d1, d0 + 20000); d += Math.max(1, every)) cal.exceptions.set(d, ss.map((s) => ({ ...s })));
+      if (d0 < MSP_FIRST_DAY || d1 > MSP_LAST_DAY) { findings.push({ severity: 'warning', code: 'MSP_CAL_RANGE', table: 'CALENDAR', key: uid, message: `Calendar ${cal.name}: exception ${from}..${to} reaches ${MSP_RANGE_WORDS}.`, p6: 'P6 stores exceptions day by day.' }); }
+      for (let d = d0; d <= Math.min(d1, MSP_LAST_DAY); d += Math.max(1, every)) if (d >= MSP_FIRST_DAY) cal.exceptions.set(d, ss.map((s) => ({ ...s })));
     };
     for (const wd of kids(child(c, 'WeekDays'), 'WeekDay')) {
       const dt = Number(val(wd, 'DayType'));
@@ -242,7 +249,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
       if (!tp) continue;
       const { days, known, long } = exceptionDays(ex);
       for (const [d, ss] of days) cal.exceptions.set(d, ss);
-      if (long) findings.push({ severity: 'warning', code: 'MSP_CAL_RANGE', table: 'CALENDAR', key: uid, message: `Calendar ${cal.name}: exception ${val(tp, 'FromDate')}..${val(tp, 'ToDate')} is longer than 20000 days; truncated.`, p6: 'P6 stores exceptions day by day.' });
+      if (long) findings.push({ severity: 'warning', code: 'MSP_CAL_RANGE', table: 'CALENDAR', key: uid, message: `Calendar ${cal.name}: exception ${val(tp, 'FromDate')}..${val(tp, 'ToDate')} reaches ${MSP_RANGE_WORDS}.`, p6: 'P6 stores exceptions day by day.' });
       if (!known) findings.push({ severity: 'warning', code: 'MSP_CAL_RECURRING', table: 'CALENDAR', key: uid, message: `Calendar ${cal.name}: recurring exception type ${val(ex, 'Type')} is not supported; only its first day was imported.`, p6: 'P6 stores exceptions day by day.' });
     }
     cal.keep = { kids: [], xml: raw(c), seq: calendars.length };
@@ -879,7 +886,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   if (longNote) opts.report?.push(longNote);
   const notNumber = notNumberNote(cfValue.notNumber);
   if (notNumber) opts.report?.push(notNumber);
-  if (followed.length) opts.report?.push(`This file has no WBS code mask, so Microsoft Project's WBS code is the outline number: the WBS of ${followed.length} moved task(s) follows the new place: ${followed.slice(0, 20).join('; ')}.`);
+  if (followed.length) opts.report?.push(`This file has no WBS code mask, so Microsoft Project's WBS code is the outline number: the WBS of ${followed.length} moved task(s) follows the new place: ${namesText(followed, 'moved_tasks')}.`);
   const body = m.keep && m.row ? mergeKids(m.keep.kids, proj, { ...PROJECT_DEPS, ExtendedAttributes: () => defsChanged, ...CURRENCY_DEPS(!!baseCur) }, changedSince('PROJECT', m.row, k), ORDER.Project) : proj.map((x) => x[1]).join('\n');
   put(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Project xmlns="${MSPDI_NS}">\n`);
   // the project's elements, each collection's pieces where its marker stands (each written once, then let go)

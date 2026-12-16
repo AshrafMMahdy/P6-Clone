@@ -6,7 +6,7 @@
 // P6's leveling with the project's leveling settings, so the answer is in real dates. Inference is passed in (infer), so this file stays pure: the
 // MCP server and CLI run the model in Node (hrmRuntime.ts), the desktop app through its main process.
 import { maxOf, minOf } from '../arrays.ts';
-import { DataError, LISTED } from '../notes.ts';
+import { DataError, LISTED, namesText, reasonerRounded } from '../notes.ts';
 import { rows, type Db, type Row } from '../db.ts';
 import { formatP6Date, parseP6Date } from '../dates.ts';
 import { dayHours } from '../project/units.ts';
@@ -28,7 +28,8 @@ export const REASONER_WINDOW = 512;
 export interface HrmMode { duration: number; crewSize: number; cost: number }
 export interface HrmPred { id: number; type: 'FS' | 'SS' | 'FF' | 'SF'; lag: number }
 export interface HrmActivity { id: number; task: Row; duration: number; preds: HrmPred[]; group: string; crewSize: number; modes: HrmMode[]; started: boolean }
-export interface HrmInstance { acts: HrmActivity[]; caps: Map<string, number> }
+/** rounded: how many remaining durations and lags were not whole days and were read rounded (the model works in whole days). */
+export interface HrmInstance { acts: HrmActivity[]; caps: Map<string, number>; rounded?: { durations: number; lags: number } }
 export interface ReasonerInputs { n: number; feats: Float32Array; bias: Float32Array; modeMask: Uint8Array }
 export type Infer = (x: ReasonerInputs) => Promise<{ priority: Float32Array; modeLogits: Float32Array }>;
 /** The model's answer for a whole instance (reasonerOutput): a priority and the mode scores for every activity. */
@@ -53,16 +54,21 @@ export function buildInstance(db: Db, projIds: string[], o: { activities?: Crash
     if (!cur || Number(a.target_qty_per_hr || 0) > Number(cur.target_qty_per_hr || 0)) primary.set(a.task_id, a);
   }
   const crash = new Map((o.activities ?? []).map((a) => [a.id, a]));
+  // AGREED LIMIT (owner, 2026-11-28): whole working days — the reasoner reads every remaining duration and lag rounded to whole days (under half a day
+  // left: one day) and takes crash data in whole days only (a fraction is refused by optimize_schedule) — why: item 26 rule 6, "necessary - agreed"
+  // (classified in item 76) — necessary because it is the trained model's input shape; the answer says how many were rounded.
+  const rounded = { durations: 0, lags: 0 };
+  const whole = (x: number, kind: 'durations' | 'lags') => { const w = Math.round(x); if (Math.abs(w - x) > 1e-6) rounded[kind]++; return w; };
   const preds: HrmPred[][] = tasks.map(() => []);
   for (const r of rows(db, 'TASKPRED')) {
     const a = idx.get(r.pred_task_id), b = idx.get(r.task_id);
     if (a == null || b == null) continue;
-    preds[b].push({ id: a, type: TYPE[r.pred_type] ?? 'FS', lag: Math.round(Number(r.lag_hr_cnt || 0) / dh.rel(r)) });
+    preds[b].push({ id: a, type: TYPE[r.pred_type] ?? 'FS', lag: whole(Number(r.lag_hr_cnt || 0) / dh.rel(r), 'lags') });
   }
   const caps = new Map<string, number>();
   const acts = tasks.map((t, i): HrmActivity => {
     const h = dh.task(t), rem = Number(t.remain_drtn_hr_cnt || 0);
-    const d = rem > 0 ? Math.max(1, Math.round(rem / h)) : 0;
+    const d = rem > 0 ? Math.max(1, whole(rem / h, 'durations')) : 0;
     const a = primary.get(t.task_id), group = a ? rsrc.get(a.rsrc_id)?.rsrc_short_name ?? a.rsrc_id : '';
     const crew = a ? Number(a.target_qty_per_hr || 0) : 0;
     if (a) caps.set(group, cap.get(a.rsrc_id)!);
@@ -70,13 +76,13 @@ export function buildInstance(db: Db, projIds: string[], o: { activities?: Crash
     const c = crash.get(t.task_code);
     if (c && d > 0) {
       const cd = c.crash_days ?? c.min_days;
-      const days = cd != null ? Math.max(1, Math.round(cd)) : d;
+      const days = cd != null ? Math.max(1, cd) : d; // (whole days: optimize_schedule refuses a fraction before it runs)
       // crashing keeps the work: the same units over fewer days need a bigger crew
       if (days < d) modes.push({ duration: days, crewSize: crew * (d / days), cost: c.crash_cost ?? (c.cost_per_day ?? 0) * (d - days) });
     }
     return { id: i, task: t, duration: d, preds: preds[i], group, crewSize: crew, modes, started: !!t.act_start_date };
   });
-  return { acts, caps };
+  return { acts, caps, rounded };
 }
 
 function topoOrder(acts: HrmActivity[]): number[] {
@@ -362,6 +368,9 @@ const finishOf = (d: Db, projIds: string[]) => { const open = new Set(projIds); 
 export interface OptimizeOptions { samples?: number; seed?: number; activities?: CrashActivity[]; hoursPerDay?: number; tick?: Tick; maxPriority?: number }
 
 export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOptions, infer: Infer, applyOps: (d: Db, ops: unknown[]) => void) {
+  // (the reasoner works in whole days, its trained input shape: crash data in fractions of a day is refused, never rounded)
+  const fractions = (o.activities ?? []).flatMap((c) => (['crash_days', 'min_days'] as const).filter((k) => typeof c[k] === 'number' && !Number.isInteger(c[k])).map((k) => `${k} ${c[k]} of ${c.id}`));
+  if (fractions.length) return { ok: false as const, error: { code: 'not_whole_days', message: `The reasoner plans in whole working days, and the crash data is not in whole days: ${namesText(fractions)}.` } };
   const inst = buildInstance(db, projIds, o);
   const n = inst.acts.length;
   if (!n) return { ok: false as const, error: { code: 'bad_input', message: 'No remaining activities to optimise.' } };
@@ -429,6 +438,7 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
       ...(cancelled ? [`Cancelled in the final pass over the modes (${best.mode_trials} ${best.mode_trials === 1 ? 'trial' : 'trials'} of pass ${best.mode_passes} done): the result is the best found before the stop; nothing was applied.`] : []),
       ...(skipped ? [`${skipped} Nothing was applied.`] : []),
       ...(overLimit ? [`${overLimit} ${overLimit === 1 ? 'activity needs' : 'activities need'} more of a resource than its Max Units/Time on any day: no order can level ${overLimit === 1 ? 'it' : 'them'}.`] : []),
+      ...(inst.rounded && (inst.rounded.durations || inst.rounded.lags) ? [reasonerRounded(inst.rounded.durations, inst.rounded.lags)] : []),
     ],
     // (a check that was cancelled before it ran is absent, never invented)
     ...(p6 ? { cpm_finish: fmt(p6.cpm), p6_leveled_finish: fmt(p6.leveled) } : {}),

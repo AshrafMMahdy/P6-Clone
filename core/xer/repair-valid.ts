@@ -14,6 +14,7 @@ import { calendarResolver, p6num } from '../schedule/cpm.ts';
 import { ENUMS, fieldType, knownFields, repairedCode } from './schema.ts';
 import { MAX_LEN } from './validate.ts';
 import { realOf, removeWhere } from '../journal.ts';
+import { clipped, quoted, namesText } from '../notes.ts';
 
 /** row: the row's place in its table as the file had it (1-based); key: its id then (before a fresh one). */
 export interface RepairChange { table: string; row: number; key: string; field: string; old: string; new: string; reason: string }
@@ -34,7 +35,12 @@ const MIN_DB_DATE = parseP6Date('1753-01-01')!;
 
 const ACTUALS = new Set(['act_start_date', 'act_end_date']);
 const COMPUTED = new Set(['early_start_date', 'early_end_date', 'late_start_date', 'late_end_date', 'rem_late_start_date', 'rem_late_end_date', 'restart_date', 'reend_date', 'total_float_hr_cnt', 'free_float_hr_cnt', 'external_early_start_date', 'external_late_end_date', 'float_path', 'float_path_order']);
+// AGREED LIMIT (owner, 2026-11-28): 175,200 hours (twenty years round the clock), and dates from 1900 to 2200 — save {repair}: a duration past the first is
+// taken as impossible, a date outside the second is not used to work one out (each change's reason names the bound) — why: item 26 rule 5 (classified in
+// item 76) — necessary because a repair must tell a damaged value from a real one, and no activity runs twenty years of round-the-clock work.
 const MAX_HOURS = 20 * 365 * 24; // no activity lasts twenty years of round-the-clock work
+/** Why a duration was taken as impossible, in a repair's reason (the bound named). */
+const impossible = (v: string | undefined): string => (isNum(v ?? '') ? (Number(v) < 0 ? 'negative' : 'impossible (over 175,200 hours: twenty years round the clock)') : 'not a number');
 const isNum = (v: string) => /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(v);
 const goodDate = (v: string | undefined) => { const t = v ? parseP6Date(v) : null; return t != null && t >= parseP6Date('1900-01-01')! && t <= parseP6Date('2200-12-31')! ? t : null; };
 
@@ -79,9 +85,9 @@ export function unidentified(db: Db): { why: Map<Row, string>; bad: Map<Row, str
     const b = bad.get(t)!;
     if (!/^\d+$/.test(t.task_id ?? '')) why.set(t, `no readable task_id ("${t.task_id}")`);
     else if (!t.task_code) why.set(t, 'no Activity ID');
-    else if (t.task_code.length > MAX_LEN['TASK.task_code']) why.set(t, `a row made from a damaged line: its Activity ID column holds "${t.task_code.slice(0, 40)}…", longer than any ID (its columns are shifted)`);
+    else if (t.task_code.length > MAX_LEN['TASK.task_code']) why.set(t, `a row made from a damaged line: its Activity ID column holds ${quoted(t.task_code)}, longer than any ID (its columns are shifted)`);
     else if (!wbsById.has(t.wbs_id)) why.set(t, `no readable WBS (wbs_id "${t.wbs_id}")`);
-    else if (isNum(t.task_name ?? '') && b.length) why.set(t, `a row made from a damaged line: its name is the number "${t.task_name}" and ${b.slice(0, 4).join(', ')} cannot be read`);
+    else if (isNum(t.task_name ?? '') && b.length) why.set(t, `a row made from a damaged line: its name is the number "${t.task_name}" and ${namesText(b, 'unreadable_fields')} cannot be read`);
     else if (shifted(t) >= 2) why.set(t, `a row made from a damaged line: ${domains.filter(([f]) => t[f] && !ENUMS[`TASK.${f}`].includes(t[f])).map(([f]) => `${f} holds "${t[f]}"`).join(', ')} (its columns are shifted)`);
   }
   return { why, bad };
@@ -104,7 +110,7 @@ export function repairToValid(db: Db): { changes: RepairChange[]; findings: Repa
     const raw = new Set([...gone].map((r) => realOf(r)));
     removeWhere(T[t].rows, (x) => raw.has(x));
   };
-  const summary = (t: string, r: Row) => (t === 'TASK' ? `${r.task_code || '(no Activity ID)'} ${r.task_name ?? ''}`.trim().slice(0, 80) : Object.values(r).slice(0, 4).join(' ').slice(0, 80));
+  const summary = (t: string, r: Row) => clipped(t === 'TASK' ? `${r.task_code || '(no Activity ID)'} ${r.task_name ?? ''}`.trim() : Object.values(r).join(' '));
 
   // ---- every project needs its root WBS node (proj_node_flag Y, coded as the project): one missing (a baseline written
   // without its WBS) is added, and WBS elements whose parent is not in their project are put under the root
@@ -193,7 +199,7 @@ export function repairToValid(db: Db): { changes: RepairChange[]; findings: Repa
     b.delete('status_code');
     // constraints: an unreadable type or date clears that constraint
     for (const [ty, dt] of [['cstr_type', 'cstr_date'], ['cstr_type2', 'cstr_date2']] as const) {
-      if (b.has(ty) || b.has(dt) || (t[ty] && t[ty] !== 'CS_ALAP' && !goodDate(t[dt]))) { const was = `${t[ty] ?? ''} ${t[dt] ?? ''}`.trim(); set('TASK', t, ty, '', `constraint "${was}" cannot be read: cleared`); set('TASK', t, dt, '', `constraint "${was}" cannot be read: cleared`); }
+      if (b.has(ty) || b.has(dt) || (t[ty] && t[ty] !== 'CS_ALAP' && !goodDate(t[dt]))) { const was = `${t[ty] ?? ''} ${t[dt] ?? ''}`.trim(); const why = !b.has(ty) && !b.has(dt) && t[dt] && parseP6Date(t[dt]) != null ? 'has a date outside 1900-2200' : 'cannot be read'; set('TASK', t, ty, '', `constraint "${was}" ${why}: cleared`); set('TASK', t, dt, '', `constraint "${was}" ${why}: cleared`); }
       b.delete(ty); b.delete(dt);
     }
     // durations: an unreadable or impossible one from the activity's other duration or its planned span, else P6's default
@@ -205,12 +211,12 @@ export function repairToValid(db: Db): { changes: RepairChange[]; findings: Repa
     if (h('target_drtn_hr_cnt') == null) {
       const v = t.target_drtn_hr_cnt, rem = h('remain_drtn_hr_cnt');
       const [nv, how] = mile ? [0, 'a milestone has no duration'] : status === 'TK_NotStart' && rem != null ? [rem, 'its remaining duration (not started: the same)'] : span != null ? [span, 'its planned start-finish span on its calendar'] : [neutral, 'nothing in the row gives it: P6\'s default for a new activity (5 days)'];
-      set('TASK', t, 'target_drtn_hr_cnt', p6num(nv), `"${v}" is ${isNum(v ?? '') ? 'impossible' : 'not a number'}: ${how}`);
+      set('TASK', t, 'target_drtn_hr_cnt', p6num(nv), `"${v}" is ${impossible(v)}: ${how}`);
     }
     if (h('remain_drtn_hr_cnt') == null) {
       const v = t.remain_drtn_hr_cnt, orig = h('target_drtn_hr_cnt')!;
       const [nv, how] = status === 'TK_Complete' ? [0, 'finished: nothing remains'] : status === 'TK_NotStart' ? [orig, 'not started: its original duration'] : [orig, 'in progress, nothing gives what remains: its original duration (F9 and progress update correct it)'];
-      set('TASK', t, 'remain_drtn_hr_cnt', p6num(nv), `"${v}" is ${isNum(v ?? '') ? 'impossible' : 'not a number'}: ${how}`);
+      set('TASK', t, 'remain_drtn_hr_cnt', p6num(nv), `"${v}" is ${impossible(v)}: ${how}`);
     }
     b.delete('target_drtn_hr_cnt'); b.delete('remain_drtn_hr_cnt');
     if (b.has('phys_complete_pct')) { set('TASK', t, 'phys_complete_pct', status === 'TK_Complete' ? '100' : status === 'TK_NotStart' ? '0' : p6num(Math.max(0, Math.min(100, 100 * (1 - Number(t.remain_drtn_hr_cnt) / (Number(t.target_drtn_hr_cnt) || 1))))), `"${t.phys_complete_pct}" is not a number: from its status and durations`); b.delete('phys_complete_pct'); }

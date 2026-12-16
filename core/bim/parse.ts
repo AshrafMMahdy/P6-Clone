@@ -10,13 +10,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { stepIndex } from './stepIndex.ts';
-import { inWorker, indexHeapMb } from './jobWorker.ts';
+import { inWorker, indexHeapMb, childTail } from './jobWorker.ts';
 import { readIndex } from './indexFile.ts';
 import { geomWorkerPath, indexWorkerPath, webIfcEntry } from './runtime.ts';
 import { alive as hbAlive, forgetRates, noteRate, step as hbStep, tick as hbTick } from './heartbeat.mjs';
 import { childV8Flags, heartbeatEnv, heartbeatWatcher, stuckData, stuckMessage, type StuckData, type StuckInfo } from './liveness.ts';
 import { allocGeometry, geomStore, putGeometry, scaleGeometry } from './element.ts';
 import { readManifest, tileBytesOf, writeTilesManifest, type TileRecord } from './tiles.ts';
+import { namesText } from '../notes.ts';
+import { envNumber } from '../env.ts';
 
 export interface IfcOwner {
   author?: string;
@@ -245,7 +247,7 @@ export function runNode(script: string, args: string[], done: () => boolean, wha
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [`--max-old-space-size=${geometryHeapMb()}`, ...childV8Flags(), script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
     let err = '', stuck: StuckInfo | null = null, lastStep = '', lastDone = -1, lastSince = Infinity;
-    child.stderr.on('data', (d) => { err = (err + String(d)).slice(-2000); });
+    child.stderr.on('data', (d) => { err = childTail(err + String(d)); });
     const stop = heartbeatWatcher(child, {
       onBeat: (b) => {
         if (b.step !== lastStep) { lastStep = b.step; hbStep(b.step, { total: b.total, expect: b.expectMs }); } else if (b.done !== lastDone || b.sinceMs < lastSince) { hbTick(); hbAlive(); }
@@ -254,7 +256,7 @@ export function runNode(script: string, args: string[], done: () => boolean, wha
       onStuck: (i) => { stuck = i; try { child.kill(); } catch { /* gone */ } },
     });
     child.on('error', (e) => { stop(); resolve({ ok: false, note: e.message }); });
-    child.on('close', (code) => { stop(); resolve(code === 0 && done() ? { ok: true } : stuck ? { ok: false, ...stuckOf(stuck, what, tried) } : { ok: false, note: `exited with code ${code}${err ? ` — ${err.trim().split('\n').slice(-2).join(' | ').slice(0, 300)}` : ''}` }); });
+    child.on('close', (code) => { stop(); resolve(code === 0 && done() ? { ok: true } : stuck ? { ok: false, ...stuckOf(stuck, what, tried) } : { ok: false, note: `exited with code ${code}${err ? ` — ${err.trim().split('\n').filter(Boolean).join(' | ')}` : ''}` }); });
   });
 }
 
@@ -269,7 +271,7 @@ export type Run = { ok: true; note?: string } | { ok: false; note: string; stuck
 export type Built = { ok: true; note?: string; meshed: number; failures: number; tiles: TileRecord[]; stuck?: StuckData } | { ok: false; note: string; stuck?: StuckData };
 
 /** IFC bytes one geometry run takes on: the option, else P6CLONE_GEOM_CHUNK_MB (300). */
-export const chunkBytesOf = (opts: ParseIfcOptions = {}) => Math.max(1 << 16, opts.chunkBytes ?? (Number(process.env.P6CLONE_GEOM_CHUNK_MB) || 300) * 1048576);
+export const chunkBytesOf = (opts: ParseIfcOptions = {}) => Math.max(1 << 16, opts.chunkBytes ?? envNumber('P6CLONE_GEOM_CHUNK_MB', 300) * 1048576);
 
 /** Geometry for the whole model: in one worker run when the file is no bigger than a chunk; else cut into chunks
  *  (geomChunk.mjs: each a valid IFC with a batch of products and everything they reference), each meshed on its own.
@@ -326,8 +328,8 @@ async function buildGeometry(ifc: string, outDir: string, tilesDir: string | nul
     rmSync(c.file, { force: true });
     if (!r.ok) { failed.push(`chunk ${k + 1} (${c.products} products): ${r.note.split(' The model is indexed')[0]}`); state.failures += c.products; if (r.stuck) state.stuck ??= r.stuck; }
   }
-  if (!state.meshed) return { ok: false, note: `no chunk could be meshed: ${failed.slice(0, 3).join('; ')}`, ...(state.stuck ? { stuck: state.stuck } : {}) };
-  return { ok: true, ...state, note: `meshed in ${chunks.length} chunk${chunks.length === 1 ? '' : 's'} of at most ${Math.round(target / 1048576)} MB of the IFC (the model is past one geometry run)${keptChunksNote(usedKept, chunks.length, failed.length)}${redone ? `; ${redone} chunk${redone === 1 ? '' : 's'} kept from an earlier meshing did not check out (damaged, as a power loss can leave a file) and ${redone === 1 ? 'was' : 'were'} meshed again` : ''}${failed.length ? `; ${failed.length} chunk(s) failed and their elements have no geometry: ${failed.slice(0, 3).join('; ')}` : ''}` };
+  if (!state.meshed) return { ok: false, note: `no chunk could be meshed: ${namesText(failed, 'failed_chunks', '; ')}`, ...(state.stuck ? { stuck: state.stuck } : {}) };
+  return { ok: true, ...state, note: `meshed in ${chunks.length} chunk${chunks.length === 1 ? '' : 's'} of at most ${Math.round(target / 1048576)} MB of the IFC (the model is past one geometry run)${keptChunksNote(usedKept, chunks.length, failed.length)}${redone ? `; ${redone} chunk${redone === 1 ? '' : 's'} kept from an earlier meshing did not check out (damaged, as a power loss can leave a file) and ${redone === 1 ? 'was' : 'were'} meshed again` : ''}${failed.length ? `; ${failed.length} chunk(s) failed and their elements have no geometry: ${namesText(failed, 'failed_chunks', '; ')}` : ''}` };
 }
 
 /** What the geometry note says of the chunks kept from an earlier meshing (empty when none was used): how many were used, and how many of the
@@ -406,7 +408,7 @@ export async function absorbRun(dir: string, index: IfcIndex, tilesDir: string |
   if (tilesDir) {
     const worker = workerScript(opts), tiler = worker ? join(dirname(worker), 'geomTiles.mjs') : null;
     if (!tiler || !existsSync(tiler)) return { ok: false, note: 'the display tiler (geomTiles.mjs beside geomWorker.mjs) is missing. The model is indexed; the 3D view is not available for it.' };
-    const t = await runNode(tiler, [dir, tilesDir, String(state.tiles.length), String(opts.tileBytes ?? tileBytesOf()), String(Number(process.env.P6CLONE_INSTANCE_MIN) || 4)], () => existsSync(join(dir, 'tiles.json')), 'The display tiler', 'one pass over the placed meshes, a tile file written at a time');
+    const t = await runNode(tiler, [dir, tilesDir, String(state.tiles.length), String(opts.tileBytes ?? tileBytesOf()), String(envNumber('P6CLONE_INSTANCE_MIN', 4, { whole: true }))], () => existsSync(join(dir, 'tiles.json')), 'The display tiler', 'one pass over the placed meshes, a tile file written at a time');
     if (!t.ok) return { ok: false, note: `the display tiles could not be written: ${t.note}` };
     state.tiles.push(...(JSON.parse(readFileSync(join(dir, 'tiles.json'), 'utf8')) as TileRecord[]));
   }
@@ -470,16 +472,16 @@ function runGeometryWorker(ifc: string, outDir: string, productsBin: string, opt
     const child = spawn(process.execPath, [`--max-old-space-size=${geometryHeapMb()}`, ...childV8Flags(), script, ifc, outDir, '4', productsBin], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: childEnv() });
     let err = '', out = '', stuck: StuckInfo | null = null;
     // AGREED LIMIT (owner, 2026-11-28): 4,000 characters — a child's error is taken from the last 4,000 characters of its output — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
-    child.stderr.on('data', (d) => { err += String(d); if (err.length > 4000) err = err.slice(-4000); });
+    child.stderr.on('data', (d) => { err = childTail(err + String(d)); });
     // no fixed time limit: watched through its heartbeats, ended only when frozen (no progress and no processor time)
-    const stop = heartbeatWatcher(child, { onText: (t) => { out += t; if (out.length > 4000) out = out.slice(-4000); }, onStuck: (i) => { stuck = i; try { child.kill(); } catch { /* gone */ } } });
+    const stop = heartbeatWatcher(child, { onText: (t) => { out = childTail(out + t); }, onStuck: (i) => { stuck = i; try { child.kill(); } catch { /* gone */ } } });
     child.on('error', (e) => { stop(); resolve({ ok: false, note: `geometry worker could not start: ${e.message}` }); });
     child.on('close', (code, signal) => {
       stop();
       // its summary is written last: a worker that wrote it finished, even if the process then fell over on its way out
       // (Windows: a libuv assertion at exit, 0xC0000409)
       if (existsSync(join(outDir, 'geom.json'))) { try { JSON.parse(readFileSync(join(outDir, 'geom.json'), 'utf8')); resolve({ ok: true }); return; } catch { /* cut short: a failure */ } }
-      const tail = (err.trim().split('\n').filter(Boolean).slice(-3).join(' | ') || out.trim().split('\n').slice(-1)[0] || '').slice(0, 300);
+      const tail = err.trim().split('\n').filter(Boolean).join(' | ') || out.trim().split('\n').slice(-1)[0] || '';
       if (stuck) { const r = stuckOf(stuck, 'The geometry worker', 'web-ifc meshes every run in one pass; a model past the 4 GB WebAssembly memory is cut into chunks and each is meshed on its own'); resolve({ ok: false, note: `${r.note} The model is indexed (elements, storeys, properties, authored quantities); derived volumes and the 3D view are not available for it.`, stuck: r.stuck }); return; }
       const why = signal ? `killed (${signal})` : code === null ? 'stopped' : /Aborted|memory|allocation/i.test(tail) ? 'ran out of memory (web-ifc 4 GB WASM ceiling)' : `exited with code ${code}`;
       resolve({ ok: false, note: `geometry ${why}${tail ? ` — ${tail}` : ''}. The model is indexed (elements, storeys, properties, authored quantities); derived volumes and the 3D view are not available for it.` });

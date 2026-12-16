@@ -1,5 +1,6 @@
 // Tools > Reports: report groups (P6's standard reports and the user's own), with the selected report previewed.
 // Run Report... chooses the output; Report Wizard... creates a report; Modify / Copy / Delete as in P6.
+import { DataError } from '../../core/notes.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { getUi, openDialog, setUi, toast, useStore } from '../store.ts';
 import { nowStamp } from '../../core/report/reports.ts';
@@ -25,7 +26,7 @@ export function ReportsView() {
   const entry = entries.find((r) => r.id === id);
   const result = useMemo(() => {
     if (!entry || !ui.openProjects.length) return null;
-    try { return runReport(db, ui.openProjects, entry.id, { prefs: ui.prefs, weeks }).report; } catch (e) { return { title: entry.name, columns: ['Error'], rows: [{ cells: [(e as Error).message] }] }; }
+    try { return runReport(db, ui.openProjects, entry.id, { prefs: ui.prefs, weeks }).report; } catch (e) { return { title: entry.name, columns: ['Error'], rows: [{ cells: [e instanceof DataError ? `${e.message} ${e.hint}` : (e as Error).message] }] }; }
   }, [entry, db, v, ui.openProjects, ui.prefs, weeks]);
   const text = id === 'schedLog' ? ui.scheduleLog ?? 'No schedule log yet. Run Tools > Schedule (F9).' : id === 'importLog' ? (ui.importLog ? findingsText(ui.importLog.file, ui.importLog.findings) : 'No import log yet.') : null;
   const groups = [...new Set([...REPORT_GROUPS, ...entries.map((r) => r.group)])].filter((g) => entries.some((r) => r.group === g));

@@ -9,6 +9,7 @@ import { MAX_LEN } from '../xer/validate.ts';
 import { normDate } from './edit.ts';
 import type { OpHelpers } from './ops-extra.ts';
 import { problemsIn } from './integrity.ts';
+import { sentencesText } from '../notes.ts';
 
 type Op = Record<string, unknown> & { op: string };
 
@@ -188,7 +189,7 @@ export function applyFields(db: Db, op: Op, h: OpHelpers): unknown {
     const found = problemsIn(db, T.name, raw).filter((p) => !((before.get(p.key) ?? 0) >= p.count)).map((p) => p.message);
     // a relationship given other ends is checked for loops with the rest of the edit (one whose lag or type changed closes no new loop)
     for (const r of rewired) { const x = realOf(r); if (x.task_id !== x.pred_task_id) h.linked(x.pred_task_id, x.task_id); }
-    if (found.length) fail(`${found.slice(0, 5).join(' ')}${found.length > 5 ? ` (and ${found.length - 5} more)` : ''} Nothing was changed.`);
+    if (found.length) fail(`${sentencesText(found, 'edit_problems')} Nothing was changed.`);
   };
   /** The rows that belong to an activity (assignments, codes, notes, steps, expenses...): tables with task_id, not TASK, not TASKPRED. */
   const ownTables = () => Object.values(db.tables).filter((t) => !t.name.startsWith('_') && t.name !== 'TASK' && t.name !== 'TASKPRED' && realOf(t.fields).includes('task_id'));

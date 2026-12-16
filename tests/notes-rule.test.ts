@@ -79,7 +79,7 @@ function walk(tool: string, answer: any): Walked {
   };
   visit(answer, '', false, null);
   for (const s of [...w.notes, ...w.cuts, ...w.errors]) if (WORDS.test(s)) w.problems.push(`banned word in a note: ${s}`);
-  for (const s of [...w.notes, ...w.errors]) { const t = TABLE_COLUMN.exec(s); if (t) w.problems.push(`a table or column name (${t[0]}) in: ${s}`); if (RAW.test(s.replace(/\bin \S+\.(?:csv|json)\b/g, 'in <result file>'))) w.problems.push(`a raw handle or temporary path in: ${s}`); } // (a note that names the result file holding a whole list is the list rule)
+  for (const s of [...w.notes, ...w.errors]) { const t = TABLE_COLUMN.exec(s); if (t) w.problems.push(`a table or column name (${t[0]}) in: ${s}`); if (RAW.test(s.replace(/\bin \S+\.(?:csv|json|txt)\b/g, 'in <result file>'))) w.problems.push(`a raw handle or temporary path in: ${s}`); } // (a note that names the result file holding a whole list is the list rule)
   for (const s of w.errors) if ((s.match(/\bRefused: /g) ?? []).length > 1) w.problems.push(`a refusal inside a refusal: ${s}`);
   const seen = new Set<string>();
   for (const s of w.sentences) { if (seen.has(s)) w.problems.push(`said twice: ${s}`); seen.add(s); }

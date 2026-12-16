@@ -130,9 +130,11 @@ test('MCP: an agent exports a PDF printout and an Excel workbook, edits the work
     for (const [args, says] of [
       [{ filter: 'criticl' }, 'filter "criticl" is not a filter'],
       [{ settings: { paper: 'A9' } }, 'settings.paper takes one of Letter'],
-      [{ settings: { font_pt: 30 } }, 'settings.font_pt takes a number from 5 to 14'],
+      [{ settings: { font_pt: 0 } }, 'settings.font_pt takes a number of points above 0'],
       [{ settings: { filter: 'critical' } }, 'settings.filter is not a print setting'],
-      [{ settings: { margins: { top: 99 } } }, 'settings.margins.top takes a number from 0 to 60'],
+      [{ settings: { margins: { top: -1 } } }, 'settings.margins.top takes a number of 0 or more'],
+      // (item 76: the margins are refused only when they leave no paper: A3 landscape is 297 mm down)
+      [{ settings: { margins: { top: 150, bottom: 150 } } }, 'settings.margins leave no room on A3 paper'],
       [{ settings: { header: { middle: 'x' } } }, 'settings.header.middle is not part of the header'],
       [{ group_by: 'phase' }, 'group_by takes "wbs", "none" or "code:'],
       [{ filter: 'toString' }, 'filter "toString" is not a filter'],

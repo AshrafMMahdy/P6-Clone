@@ -44,6 +44,8 @@ export async function importExcel(): Promise<void> {
     `Resources: ${s.resourcesAdded} new, ${s.resourcesUpdated} changed`,
     `Assignments: ${s.assignmentsAdded} new, ${s.assignmentsUpdated} changed, ${s.assignmentsDeleted} removed`,
     `${s.unchanged} rows unchanged. Calculated columns ((*) titles) are not imported.`,
+    // AGREED LIMIT (owner, 2026-11-28): 8 — the warnings the import's confirm box shows; the Spreadsheet Import Log after it lists every one, and the box
+    // says how many more — why: item 26 rule 3, a screen's list (classified in item 76) — arbitrary by agreement.
     ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`),
     ...(plan.warnings.length > 8 ? [`(${plan.warnings.length - 8} more warnings in the import log)`] : []),
   ];

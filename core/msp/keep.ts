@@ -166,7 +166,7 @@ export function keptDatesText(db: Db, ids: string[]): string {
 }
 
 /** The dates F9 changed on activities read from Microsoft Project XML (against what the file said: `in_file`). */
-export function mspDateChanges(db: Db, projId: string, max = 25): { activities: number; changes: { id: string; source_uid: string; field: string; in_file: string; now: string }[] } {
+export function mspDateChanges(db: Db, projId: string): { activities: number; changes: { id: string; source_uid: string; field: string; in_file: string; now: string }[] } {
   const out: { id: string; source_uid: string; field: string; in_file: string; now: string }[] = [];
   let n = 0;
   const resume = (db.tables.PROJECT?.rows ?? []).find((p) => p.proj_id === projId)?._msp_resume === 'Y';
@@ -179,7 +179,7 @@ export function mspDateChanges(db: Db, projId: string, max = 25): { activities: 
     const diff = DATES.filter((f) => !(started && (f === 'early_start_date' || f === 'late_start_date')) && (t[f] ?? '') !== (before[f] ?? ''));
     if (!diff.length) continue;
     n++;
-    for (const f of diff) if (out.length < max) out.push({ id: t.task_code, source_uid: t._msp_uid, field: f, in_file: before[f] ?? '', now: t[f] ?? '' });
+    for (const f of diff) out.push({ id: t.task_code, source_uid: t._msp_uid, field: f, in_file: before[f] ?? '', now: t[f] ?? '' });
   }
   return { activities: n, changes: out };
 }

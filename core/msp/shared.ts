@@ -9,7 +9,7 @@
 import { currencyRow } from '../currency.ts';
 import { addField, rows, table, type Db, type Row } from '../db.ts';
 import type { Finding } from '../findings.ts';
-import { droppedOnSave } from '../notes.ts';
+import { droppedOnSave, namesText } from '../notes.ts';
 import { selectRows } from '../xer/write.ts';
 import { hoursPerWeek, inheritExceptions, parseClndrData, scheduledCalendarDef, serializeClndrData, standardCalendar, type CalendarDef, type Shift } from '../calendar/clndr-data.ts';
 import { formatP6Date, parseP6Date } from '../dates.ts';
@@ -17,6 +17,7 @@ import { p6num, progressKey } from '../schedule/cpm.ts';
 import type { Ghosts, Kept, ProjectKept } from './keep.ts';
 import { TYPE_OF_KIND, type CfKind, type CfSubject } from './custom-fields.ts';
 import { defaultCtx, hoursOfMinutes, minutesOfHours, num, readValue, toP6Date, unitsToWrite } from './values.ts';
+import { baselineNumbers } from './baselines.ts';
 
 export type RelType = 'FS' | 'SS' | 'FF' | 'SF';
 
@@ -548,12 +549,17 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
 
   // Resources
   const resIds = new Set<string>();
-  const codesR = new Set<string>();
+  const codesR = new Set<string>(), shortIds: string[] = [];
+  // AGREED LIMIT (owner, 2026-11-28): 20 characters (16 and "-2", "-3"... on a clash) — a Microsoft Project resource's code (else its name) read as its P6
+  // Resource ID; the whole name stays the resource's name, and the findings name each ID made shorter — why: item 26 rule 4 (classified in item 76) —
+  // necessary because P6 does the same: its Microsoft Project import takes "up to the first 20 characters of the name" for the ID (its default ID length;
+  // Oracle, P6 Professional help, Importing Microsoft Project files).
   for (const r of m.resources) {
     if (!r.name && !r.code) continue;
     let code = (r.code || r.name).slice(0, 20);
     for (let i = 2; codesR.has(code); i++) code = `${(r.code || r.name).slice(0, 16)}-${i}`;
     codesR.add(code);
+    if (code !== (r.code || r.name)) shortIds.push(`${r.code || r.name} → ${code}`);
     const type = r.p6Type && ['RT_Labor', 'RT_Equip', 'RT_Mat'].includes(r.p6Type) ? r.p6Type : r.type === 'material' ? 'RT_Mat' : 'RT_Labor';
     if (r.type === 'cost' && !r.p6Type) info('MSP_COST_RESOURCE', `Cost resource "${r.name}" imported as a labor resource.`, 'P6 has no cost resources; P6 imports them as resources or expenses.', { table: 'RSRC', key: r.uid });
     resIds.add(r.uid);
@@ -564,6 +570,7 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
     });
     push('RSRCRATE', { rsrc_rate_id: r.uid, rsrc_id: r.uid, max_qty_per_hr: p6num(r.maxUnits ?? 1), cost_per_qty: p6num(r.rate ?? 0), start_date: start });
   }
+  if (shortIds.length) info('MSP_RESOURCE_ID', `${shortIds.length === 1 ? 'A resource ID was' : `${shortIds.length} resource IDs were`} made from the first 20 characters of the resource's code or name (made unique with -2, -3... where two would be the same; the whole name stays the resource's name): ${namesText(shortIds, 'msp_resource_ids')}.`, 'P6 imports the first 20 characters of a Microsoft Project resource name as its Resource ID.', { table: 'RSRC' });
   // Custom fields (custom-fields.ts): a P6 custom field of the matching type for each, its values on the activities and resources
   const udfType = new Map<string, string>();
   for (const c of m.custom ?? []) {
@@ -698,6 +705,9 @@ export function mspLossNote(db: Db, projIds: string[], format: 'mspdi' | 'mpx'):
     [n('TASKRSRC', (r) => tasks.has(r.task_id) && !!r.curv_id), 'resource curve on an assignment', 'resource curves on assignments'],
     [n('TASKRSRC', (r) => tasks.has(r.task_id) && !!r.acct_id), 'cost account on an assignment', 'cost accounts on assignments'],
     [n('PROJWBS', (r) => open.has(r.proj_id) && !!r.obs_id), 'responsible manager (OBS) of a WBS element', 'responsible managers (OBS) of WBS elements'],
+    // Microsoft Project holds 11 baselines (Baseline, Baseline1-10): a saved baseline past them is not written (item 76: it was left out with no word)
+    [format === 'mspdi' ? [...open].reduce((k, pid) => { const p = rows(db, 'PROJECT').find((r) => r.proj_id === pid); if (!p) return k; const written = new Set(baselineNumbers(db, p).values()); return k + rows(db, 'PROJECT').filter((b) => b._baseline_of === pid && !written.has(b.proj_id)).length; }, 0) : 0,
+      'saved baseline past the 11 Microsoft Project holds (Baseline, Baseline1-10)', 'saved baselines past the 11 Microsoft Project holds (Baseline, Baseline1-10)'],
   ];
   const lost = kinds.filter((k) => k[0] > 0).map(([c, one, many]) => `${c === 1 ? one : many} (${c})`);
   return lost.length ? droppedOnSave(format === 'mpx' ? 'MPX' : 'Microsoft Project XML', lost) : null;

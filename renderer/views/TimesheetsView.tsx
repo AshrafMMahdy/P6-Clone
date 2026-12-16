@@ -316,7 +316,8 @@ function PeriodsDialog({ onClose, onPick }: { onClose: () => void; onPick: (tsId
     const s = parseP6Date(start), n = Number(count), l = Number(len);
     if (s == null) return toast('Enter the start date of the first period.');
     let made = 0;
-    const err = n >= 1 && Number.isInteger(n) && n <= 520 ? (l >= 1 && Number.isInteger(l) && l <= 31 ? null : 'Period length must be 1 to 31 days.') : 'Number of periods must be 1 to 520.';
+    // (item 76: the 520 periods and 31 days it was held to served nothing; a whole number of 1 or more is what makes a period)
+    const err = n >= 1 && Number.isInteger(n) ? (l >= 1 && Number.isInteger(l) ? null : 'Period length must be a whole number of days, 1 or more.') : 'Number of periods must be a whole number, 1 or more.';
     if (err) return toast(err);
     const creatable = (() => { const probe = { tables: { TSDATES: structuredClone(getDb().tables.TSDATES ?? { name: 'TSDATES', fields: [], rows: [] }) } }; return createPeriods(probe, s, n, l).length; })();
     if (creatable && !run('Create Timesheet Periods', () => null, (d) => { made = createPeriods(d, s, n, l).length; })) return;

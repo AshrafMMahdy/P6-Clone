@@ -20,7 +20,7 @@ import { groupBy, indexBy, rows, type Db, type Row } from '../db.ts';
 import { formatP6Date, parseP6Date } from '../dates.ts';
 import { activityCosts, assignedBaselineId, earnedValue, percentComplete, plannedShare, sumLines } from '../cost/rollup.ts';
 import { calendarResolver } from '../schedule/cpm.ts';
-import { bucketStart, nextBucket, resourceLimits, spreadUsage, type UsageBucket } from '../resource/usage.ts';
+import { bucketStart, nextBucket, resourceLimits, spreadUsage, tooManyPeriods, type UsageBucket } from '../resource/usage.ts';
 import type { WorkCalendar } from '../calendar/calendar.ts';
 
 const n = (s: string | undefined) => Number(s || 0) || 0;
@@ -29,9 +29,16 @@ const iso = (t: number) => formatP6Date(t).slice(0, 10);
 
 /** What the totals mean on the duration basis (every figure is a sum of the activities' working days, none is the length of the project; the project's time performance is SPI(t) / Earned Schedule). All of them are kept: each has a plain meaning in working days. */
 export interface Grid { starts: number[]; ends: number[] }
-export function makeGrid(from: number, to: number, period: 'week' | 'month'): Grid {
+// AGREED LIMIT (owner, 2026-11-28): 5,000 periods — progress_curves' and resource_histogram's grid (96 years of weeks) — refused in words naming the dates,
+// never cut — why: item 26 rule 5 (classified in item 76) — necessary because every period is a slot of every curve and resource row, and one date
+// centuries out (a mistyped year) would make a chart take memory without end.
+export const CURVE_PERIODS = 5000;
+export function makeGrid(from: number, to: number, period: 'week' | 'month', instead = ''): Grid {
   const starts: number[] = [];
-  for (let t = bucketStart(from, period as UsageBucket); t < to && starts.length < 5000; t = nextBucket(t, period as UsageBucket)) starts.push(t);
+  for (let t = bucketStart(from, period as UsageBucket); t < to; t = nextBucket(t, period as UsageBucket)) {
+    if (starts.length >= CURVE_PERIODS) throw tooManyPeriods(from, to, period, CURVE_PERIODS, instead);
+    starts.push(t);
+  }
   return { starts, ends: starts.map((s) => nextBucket(s, period as UsageBucket)) };
 }
 
@@ -121,7 +128,7 @@ export function progressCurves(db: Db, projIds: string[], o: { period?: 'week' |
     for (const x of [ps, d(t.act_start_date), d(t.early_start_date)]) if (x != null && o.from == null) from = Math.min(from, x);
     for (const x of [pf, d(t.act_end_date), d(t.early_end_date), d(t.late_end_date)]) if (x != null && o.to == null) to = Math.max(to, x);
   }
-  const g = Number.isFinite(from) && Number.isFinite(to) && to > from ? makeGrid(from, to, period) : { starts: [], ends: [] };
+  const g = Number.isFinite(from) && Number.isFinite(to) && to > from ? makeGrid(from, to, period, period === 'week' ? 'pass from and to for a shorter span, or period month' : 'pass from and to for a shorter span') : { starts: [], ends: [] };
   const N = g.starts.length;
   let plannedBac = 0, undatedBac = 0, plannedEv = 0, p0 = Infinity, p1 = -Infinity; // the planned value that was spread, the value earned on it, and the span it is spread over (Earned Schedule)
   const pv = new Array(N).fill(0), ev = new Array(N).fill(0), ac = new Array(N).fill(0), early = new Array(N).fill(0), late = new Array(N).fill(0);
@@ -272,7 +279,7 @@ export function resourceHistograms(db: Db, projIds: string[], o: { resources?: s
   let from = Infinity, to = -Infinity;
   for (const a of asg) { const t = tasks.get(a.task_id); for (const x of [d(a.target_start_date || t?.target_start_date), d(a.act_start_date || t?.act_start_date), d(t?.early_start_date)]) if (x != null) from = Math.min(from, x); for (const x of [d(a.target_end_date || t?.target_end_date), d(t?.early_end_date), d(t?.late_end_date)]) if (x != null) to = Math.max(to, x); }
   if (!Number.isFinite(from) || !(to > from)) return { report: 'Resource Histogram', period, resources: [] };
-  const g = makeGrid(from, to, period);
+  const g = makeGrid(from, to, period, period === 'week' ? 'pass period month' : '');
   const cals = calendarResolver(db, []);
   const limits = resourceLimits(db);
   const projOf = (t?: Row) => rows(db, 'PROJECT').find((p) => p.proj_id === t?.proj_id);
@@ -315,6 +322,8 @@ export function resourceHistograms(db: Db, projIds: string[], o: { resources?: s
       resource: R.get(id)?.rsrc_short_name ?? id, name: R.get(id)?.rsrc_name ?? '', units: o.cost ? 'cost' : 'hours', limit_set: limitSet,
       peak: periods.length ? { start: periods[peakI].start, demand: r2(periods[peakI].actual + periods[peakI].remaining_early), limit: periods[peakI].limit } : null,
       over_allocated_periods: periods.filter((p) => p.over_allocated > 0).length,
+      // AGREED LIMIT (owner, 2026-11-28): 1.5 × and 2 × the limit — severity moderate and critical of an over-allocation (the 25 listed are ranked by it;
+      // resource_histogram's description gives the bands) — why: item 26 rule 7, analysis thresholds agreed as long as visible (classified in item 76) — arbitrary by agreement.
       severity: o.cost || !limitSet || ratio <= threshold ? 'none' : ratio >= 2 ? 'critical' : ratio >= 1.5 ? 'moderate' : 'minor',
       periods, periods_total: periods.length,
     });

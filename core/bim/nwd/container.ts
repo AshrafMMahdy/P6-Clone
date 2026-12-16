@@ -11,6 +11,9 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { alive, expectedMs, opaque } from '../heartbeat.mjs';
 
+// AGREED LIMIT (owner, 2026-11-28): 2,048 MB — the most one Navisworks section unpacks to; past it the file is refused, naming it — why: item 26 rule 5
+// (classified in item 76) — necessary because a section is unpacked whole into memory, and a small compressed stream can unpack without end (a zip bomb).
+export const NW_SECTION_MAX = 2048 * 1048576;
 export interface NwSection { name: string; version: number; offset: number; length: number }
 /** read: the bytes at a place in the file (the file in memory, or read from disk as asked: openContainer) */
 export interface NwContainer { revision: number; sections: NwSection[]; read: (offset: number, length: number) => Uint8Array }

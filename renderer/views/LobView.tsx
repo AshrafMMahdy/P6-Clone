@@ -22,9 +22,12 @@ import { locationDurations } from '../../core/lob/edit.ts';
 import { writeTactplan } from '../../core/lob/tactplan.ts';
 import type { LobChange, LobModel } from '../../core/lob/model.ts';
 import { LISTED } from '../../core/notes.ts';
+import { MAX_LEN } from '../../core/xer/validate.ts';
 
 const W = 1200;
 const bar = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } as const;
+// AGREED LIMIT (owner, 2026-11-28): 6 — the changes an LOB toast names ("and N more"); the plan view shows every one — why: item 26 rule 3, a screen's list
+// (classified in item 76) — arbitrary by agreement.
 const say = (c: LobChange[]) => c.slice(0, 6).map((x) => `${x.task}${x.segment ? ` ${x.segment}` : ''}${x.location ? ` ${x.location}` : ''} ${x.field} ${x.old ?? '–'} → ${x.new ?? '–'}`).join('; ') + (c.length > 6 ? `; and ${c.length - 6} more` : '');
 
 /** Expand, save and schedule a plan inside one undoable change. */
@@ -116,9 +119,11 @@ async function importPlan(): Promise<void> {
   const r = await window.p6.lobImport();
   if (!r) return;
   if ('error' in r) { toast(`Not imported: ${r.error}`); return; }
-  const id = (r.name.replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'LOB').toUpperCase();
+  // (a Project ID as long as P6 holds one, 40 characters: it was cut to 20, item 76)
+  const max = MAX_LEN['PROJECT.proj_short_name'];
+  const id = (r.name.replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, max) || 'LOB').toUpperCase();
   let code = id;
-  for (let k = 2; rows(getDb(), 'PROJECT').some((p) => p.proj_short_name === code); k++) code = `${id.slice(0, 17)}-${k}`;
+  for (let k = 2; rows(getDb(), 'PROJECT').some((p) => p.proj_short_name === code); k++) code = `${id.slice(0, max - String(k).length - 1)}-${k}`;
   const cal = r.calendarOp ? [r.calendarOp] : [];
   if (cal.length) for (const t of r.model.tasks) t.calendar = (r.calendarOp as { name: string }).name;
   newProject(code, r.start, r.model, cal);

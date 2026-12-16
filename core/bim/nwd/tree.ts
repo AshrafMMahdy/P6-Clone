@@ -109,7 +109,7 @@ export function decodeTree(buf: Uint8Array, o: { stream?: boolean; fragments?: b
       case 0x61: {
         const name = str(); u32(); u32();
         const group = (depth: number): void => {
-          if (depth > 32) fail('material groups nested too deep');
+          if (depth > 32) fail('material groups nested more than 32 levels deep'); // AGREED LIMIT (owner, 2026-11-28): 32 levels — nested material groups read; deeper the file is refused, naming it — why: item 26 rule 5 (classified in item 76) — necessary because each level is a recursion frame.
           str();
           for (let n = u32(), k = 0; k < n; k++) { str(); const t = u32(); if (t === 3) f64(); else if (t === 7) doubles(3); else if (t === 10) { str(); u32(); } else fail(`material property of type ${t}`); }
           for (let n = u32(), k = 0; k < n; k++) group(depth + 1);

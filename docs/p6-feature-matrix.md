@@ -1009,7 +1009,7 @@ Not features, but wrong behaviour seen while tracing:
 |---|---|---|---|---|---|
 | Print Activities layout, all rows, multi-page | Prints the whole layout | done | layoutSchedule paginates rows, titles and timescale on every page; CfC 132 activities → 4 A3 pages | set_print_options + ui_menu | CLI print; MCP export_pdf |
 | Paper size / orientation | Page tab | done | Letter…A1, portrait/landscape (layout.ts:11-12) | set_print_options | --paper/--portrait |
-| Scaling: Adjust to % / Fit to N pages wide × tall | Page tab | missing | Always fits one page wide; font size (5-14 pt) is the only density control | — | — |
+| Scaling: Adjust to % / Fit to N pages wide × tall | Page tab | missing | Always fits one page wide; font size (any size above 0 pt) is the only density control | — | — |
 | Margins | Margins tab | done | mm, 0-60 | set_print_options | settings |
 | Header/footer sections | 1-5 sections, height, divider, first/last/all pages | partial | One band: left/center/right text, show on/off (PageSetupDialog.tsx:24-36). No sections, heights, dividers, or page-scope option | set_print_options | settings |
 | Header/footer content types | Text, Picture/Logo, Gantt Legend, Revision Box, Blank | partial | Text only; legend is a separate strip; no picture/logo/revision box | — | — |

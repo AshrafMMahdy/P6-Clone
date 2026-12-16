@@ -5,6 +5,7 @@
 import { rows, type Db, type Row } from '../db.ts';
 import { realOf } from '../journal.ts';
 import { whereTest } from './ops-fields.ts';
+import { namesText } from '../notes.ts';
 
 /** The operations select works with, and the field that names their one activity. */
 export const SELECT_KEY: Record<string, string> = {
@@ -89,7 +90,7 @@ function filterBy(db: Db, from: Row[], s: Record<string, unknown>, ids: string[]
     const want = new Set(ids);
     const have = new Set(rows(db, 'TASK').filter((t) => pids.has(t.proj_id)).map((t) => t.task_code));
     const missing = ids.filter((c) => !have.has(c));
-    if (missing.length) fail(`select.ids: no activity ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` (and ${missing.length - 5} more)` : ''}.`);
+    if (missing.length) fail(`select.ids: no activity ${namesText(missing, 'activities_not_found')}.`);
     picked = picked.filter((t) => want.has(t.task_code));
   }
   if (s.wbs != null) {

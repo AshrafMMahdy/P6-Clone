@@ -89,7 +89,16 @@ export const config: Config = {
 /** What the process can really hold: the budget, but never more than V8's heap limit allows (512 MB of it left for the server's own work): past
  *  the heap the process is ended on the spot, every project in it with it, where past the budget a call is refused in words. Node takes its heap
  *  when it starts (--max-old-space-size): the platform and the desktop start the clone with one above the budget. */
-export const effectiveBudget = () => Math.min(config.budgetBytes, getHeapStatistics().heap_size_limit - 512 * 1048576);
+// AGREED LIMIT (owner, 2026-11-28): 512 MB — of V8's heap limit, kept for the server's own work (the budget is held under the rest) — why: item 26 rule 5
+// (classified in item 76) — necessary because past the heap the process ends on the spot with every project in it; the refusal names the heap when it binds.
+const HEAP_KEPT = 512 * 1048576;
+export const effectiveBudget = () => Math.min(config.budgetBytes, getHeapStatistics().heap_size_limit - HEAP_KEPT);
+/** The budget as a refusal names it: the setting's figure, or, when V8's heap is what binds, the heap and the setting both (P6CLONE_MEM_BUDGET_MB was never given the lower figure). */
+export const budgetWords = (budget: number): string => (budget < config.budgetBytes
+  ? `budget of ${mb(budget)} (Node's heap limit of ${mb(getHeapStatistics().heap_size_limit)}, less ${mb(HEAP_KEPT)} for the server's own work, holds it under P6CLONE_MEM_BUDGET_MB's ${mb(config.budgetBytes)})`
+  : `budget of ${mb(budget)} (P6CLONE_MEM_BUDGET_MB)`);
+/** How to give work more memory than the whole budget: the setting, or the heap when the heap is what binds. */
+export const raiseBudget = (budget: number): string => (budget < config.budgetBytes ? 'raise the Node heap (--max-old-space-size)' : 'raise P6CLONE_MEM_BUDGET_MB (and the Node heap with --max-old-space-size)');
 
 // ---------------------------------------------------------------- paths
 const real = new Map<string, string>(); // root -> its real path
@@ -121,12 +130,12 @@ function relativeToCwd(s: string): string {
  *  undefined, for the caller's documented default; anything else must be a whole number from `min` (0; 1 for an argument that has
  *  no "0 = all"; the tool's own least, as monte_carlo's 10 iterations) up to 2^53 - 1 (the largest a number holds exactly), or it is refused as bad_input naming the argument. NaN, a string,
  *  a negative, a fraction and Infinity are never turned into a default or into "all". */
-export function countArg(v: unknown, what: string, o: { min?: number; hint?: string } = {}): number | undefined {
+export function countArg(v: unknown, what: string, o: { min?: number; max?: number; hint?: string } = {}): number | undefined {
   if (v == null) return undefined;
   const min = o.min ?? 0;
-  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= min) return v;
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= min && (o.max == null || v <= o.max)) return v;
   const shown = typeof v === 'number' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : typeof v;
-  return fail('bad_input', `${what} must be a whole number of ${min} or more (got ${shown}).`, o.hint ?? `Pass ${what} as a whole number, or leave it out for the default.`);
+  return fail('bad_input', `${what} must be a whole number ${o.max != null ? `from ${min} to ${o.max.toLocaleString('en-US')}` : `of ${min} or more`} (got ${shown}).`, o.hint ?? `Pass ${what} as a whole number, or leave it out for the default.`);
 }
 /** A number argument that need not be whole (days, a tolerance, a percentage, frames a second): absent (null or undefined) is undefined,
  *  for the caller's documented default; anything else must be a finite number within [min, max], or it is refused as bad_input naming
@@ -229,8 +238,10 @@ function mustKeep(m: ClosedMeta | null): string | null {
   if (!m.path) return 'never saved to a file';
   const t = mtime(m.path);
   if (t == null) return 'its saved file is missing';
-  // (file times run on the kernel's coarse clock, a few ms behind Date.now(): 2 s of slack; a change after the save
+  // (file times run on the kernel's coarse clock, a few ms behind Date.now(), and FAT keeps them to 2 s: 2 s of slack; a change after the save
   // leaves the project dirty anyway)
+  // AGREED LIMIT (owner, 2026-11-28): 2 s — slack in judging a saved file older than the project's last change — why: item 26 rule 5 (classified in
+  // item 76) — necessary because a file system keeps file times coarser than the clock (FAT to 2 s): without it a file saved at the change reads as older.
   if (m.changedAt != null && t + 2000 < m.changedAt) return 'its saved file is older than its last change';
   return null;
 }
@@ -378,10 +389,10 @@ export function admit(bytes: number, keep?: string, what = 'This file', hint?: s
   const projects = [...sessions.values()].reduce((a, s) => a + s.bytes, 0), models = [...counters].reduce((a, f) => a + f(), 0);
   const running = reserved > 0 || [...busy].some((h) => h !== keep); // the call asking is not one to wait for
   const held = [`${sessions.size} project${sessions.size === 1 ? '' : 's'} in memory: ${mb(projects)}`, ...(models ? [`4D models: ${mb(models)}`] : []), ...(reserved ? [`calls running: ${mb(reserved)}`] : [])].join('; ');
-  const next = bytes > budget ? `It needs more than the whole memory budget: ${hint ? `${hint}, or ` : ''}raise P6CLONE_MEM_BUDGET_MB (and the Node heap with --max-old-space-size).`
+  const next = bytes > budget ? `It needs more than the whole memory budget: ${hint ? `${hint}, or ` : ''}${raiseBudget(budget)}.`
     : running ? `Retry when the running calls have finished (they give their memory back); idle projects are moved out automatically.${hint ? ` Or: ${hint}.` : ''}`
       : `${hint ? `${hint}; or ` : ''}close a project (close) or a 4D model you no longer need: what is in memory is in use by this call's project.`;
-  fail('memory_budget', `${what} needs about ${mb(bytes)} of memory, and ${mb(Math.max(0, budget - usedBytes()))} of the ${mb(budget)} budget (P6CLONE_MEM_BUDGET_MB) is free (${held}).`, next,
+  fail('memory_budget', `${what} needs about ${mb(bytes)} of memory, and ${mb(Math.max(0, budget - usedBytes()))} of the ${budgetWords(budget)} is free (${held}).`, next,
     { ...(running ? { retryAfter: 10 } : {}), data: { needed_mb: Math.round(bytes / 1048576), free_mb: Math.round(Math.max(0, budget - usedBytes()) / 1048576), budget_mb: Math.round(budget / 1048576) } });
 }
 const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
@@ -734,6 +745,8 @@ export function getJob(id: unknown): Job {
   if (!j) fail('unknown_job', `No job "${id}".`, 'Jobs are kept for an hour after they finish, and a restart of the server forgets them. The job may have finished its change before it was forgotten: call server_status and read the project (its activities, its unsaved_changes) BEFORE starting a changing tool again, so the change is not made twice; a read-only job (a report, an analysis) can simply be run again.');
   return j!;
 }
+// AGREED LIMIT (owner, 2026-11-28): 1 hour — a finished job's result is kept this long, then forgotten (job_status's description says so; unknown_job names it)
+// — why: item 26 rule 5 (classified in item 76) — necessary because the result is held in memory until it is read, and a job nobody reads would hold it for ever.
 export function sweepJobs(): void { const limit = Date.now() - 3600000; for (const [id, j] of jobs) if (j.done && j.done < limit) jobs.delete(id); }
 export const jobsList = () => [...jobs.values()].map((j) => ({ job_id: j.id, tool: j.tool, handle: j.handle, status: j.done ? (j.error ? 'failed' : j.stopped ?? 'done') : 'running' }));
 export const setProgress = (job: Job | undefined, msg: string) => { if (job) job.progress = msg; };

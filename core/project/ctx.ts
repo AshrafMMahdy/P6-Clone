@@ -56,12 +56,15 @@ export interface TraceLink { rel: Row; from: string; to: string; ff: number | nu
  * relFF gives a link's relationship free float (0 = driving); drivingOnly walks only driving links.
  * Activities in other databases (external links) are skipped; a level stops growing at maxPerLevel.
  */
-export function traceLogic(ctx: Pick<Ctx, 'predsOf' | 'succsOf' | 'taskById'>, taskId: string, opts: { preds: number; succs: number; drivingOnly?: boolean; maxPerLevel?: number }, relFF: (r: Row) => number | null): { levels: Map<number, string[]>; links: TraceLink[]; more: Map<number, number> } {
-  const levels = new Map<number, string[]>([[0, [taskId]]]), more = new Map<number, number>();
+export function traceLogic(ctx: Pick<Ctx, 'predsOf' | 'succsOf' | 'taskById'>, taskId: string, opts: { preds: number; succs: number; drivingOnly?: boolean; maxPerLevel?: number }, relFF: (r: Row) => number | null): { levels: Map<number, string[]>; links: TraceLink[]; more: Map<number, number>; beyond: { predecessors: boolean; successors: boolean } } {
+  const levels = new Map<number, string[]>([[0, [taskId]]]), more = new Map<number, number>(), beyond = { predecessors: false, successors: false };
+  // AGREED LIMIT (owner, 2026-11-28): 50 — the activities the desktop's Trace Logic screen shows a level ("+N more not shown"); the agent's trace_logic asks for
+  // every one unless max_per_level is given — why: item 26 rule 3, a screen's list (classified in item 76) — arbitrary by agreement.
   const seen = new Set([taskId]), over = new Set<string>(), walked = new Set<Row>(), links: TraceLink[] = [], max = opts.maxPerLevel ?? 50;
   for (const dir of [-1, 1]) {
     let frontier = [taskId];
-    for (let lvl = 1; lvl <= (dir < 0 ? opts.preds : opts.succs) && frontier.length; lvl++) {
+    const depth = dir < 0 ? opts.preds : opts.succs;
+    for (let lvl = 1; lvl <= depth && frontier.length; lvl++) {
       const next: string[] = [];
       for (const x of frontier) for (const rel of (dir < 0 ? ctx.predsOf : ctx.succsOf).get(x) ?? []) {
         const o = dir < 0 ? rel.pred_task_id : rel.task_id;
@@ -77,6 +80,8 @@ export function traceLogic(ctx: Pick<Ctx, 'predsOf' | 'succsOf' | 'taskById'>, t
       if (next.length) levels.set(dir * lvl, next);
       frontier = next;
     }
+    // past the levels traced: is there more logic? (said, so a trace that stops at its depth never reads as the end of the logic)
+    if (frontier.length && depth > 0) beyond[dir < 0 ? 'predecessors' : 'successors'] = frontier.some((x) => ((dir < 0 ? ctx.predsOf : ctx.succsOf).get(x) ?? []).some((rel) => { const o = dir < 0 ? rel.pred_task_id : rel.task_id; return ctx.taskById.has(o) && !seen.has(o) && (!opts.drivingOnly || relFF(rel) === 0); }));
   }
-  return { levels, links, more };
+  return { levels, links, more, beyond };
 }

@@ -64,6 +64,8 @@ export const REPORTS: ReportDef[] = [
       const p = rows(db, 'PROJECT').find((x) => projIds.includes(x.proj_id));
       // a project with no data date is looked ahead from today, and the subtitle says so (item 26: never named a data date it is not)
       const stated = parseP6Date(p?.last_recalc_date), dd = stated ?? Date.now() / 60000;
+      // AGREED LIMIT (owner, 2026-11-28): 3 weeks — the Lookahead when weeks is not given (its title says "3-Week Lookahead") — why: item 26 rule 4, "Defaults -
+      // agreed" (the Reports window's, renderer/views/ReportsView.tsx) — arbitrary by agreement.
       const end = dd + (o.weeks ?? 3) * 7 * MIN_PER_DAY;
       const ts = rows(db, 'TASK').filter((t) => projIds.includes(t.proj_id) && !t.act_end_date).filter((t) => {
         const s = parseP6Date(t.restart_date || t.early_start_date) ?? Infinity;

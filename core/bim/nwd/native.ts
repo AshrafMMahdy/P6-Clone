@@ -17,6 +17,7 @@ import { alive, forgetRates, noteRate, step } from '../heartbeat.mjs';
 import { disciplineOf } from '../stepIndex.ts';
 import { Element, ExtrasTable, Interner, newGeomStore, ownString } from '../element.ts';
 import type { IfcElement, IfcIndex, QuantityKind } from '../parse.ts';
+import { NW_SECTION_MAX } from './container.ts';
 
 /** A GUID as Windows writes it (the first three fields little-endian), as an IFC GlobalId */
 export const windowsGuid = (g: Uint8Array) => compressGuid(Uint8Array.from([g[3], g[2], g[1], g[0], g[5], g[4], g[7], g[6], ...g.subarray(8)]));
@@ -71,7 +72,7 @@ const yUp = (m: number[], scale: number) => { const o = m.map((x, i) => (i % 4 =
 /** scale: the metres of a unit of every model's geometry, the caller's (open_model length_unit), in place of each model's own (Revit's feet,
  *  others taken as metres). */
 export function readNative(parts: NativePart[], o: { dir?: string; maxBytes?: number; scale?: number; progress?: (done: number, total: number, note: string) => void; each: EachElement }): NativeRead {
-  const max = o.maxBytes ?? 2048 * 1048576;
+  const max = o.maxBytes ?? NW_SECTION_MAX;
   const files: NativeFile[] = [];
   let count = 0;
   const g = o.dir ? geometryOut(o.dir) : null;

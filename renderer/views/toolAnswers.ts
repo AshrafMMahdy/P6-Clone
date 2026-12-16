@@ -17,7 +17,9 @@ export function errorText(out: Record<string, any>): string {
   const e = out.error;
   if (typeof e === 'string') return e;
   const m = e?.message ?? e?.reason;
-  return m ? `${m}${e.hint ? ` ${e.hint}` : ''}` : JSON.stringify(out).slice(0, 400);
+  // (an answer with no message: its first 400 characters in the toast, and its length when there is more — a screen's text, item 76)
+  const all = JSON.stringify(out);
+  return m ? `${m}${e.hint ? ` ${e.hint}` : ''}` : all.length > 400 ? `${all.slice(0, 400)}… (the first 400 of ${all.length.toLocaleString('en-US')} characters)` : all;
 }
 
 /** Why an answer is not the result, in the tool's words (null when it is the result): the tool's refusal (memory, a bad argument, a loop

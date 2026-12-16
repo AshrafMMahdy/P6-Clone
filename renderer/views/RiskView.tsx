@@ -14,6 +14,7 @@ import { taskFinish, taskStart } from './activityRows.ts';
 import { rows, type Row } from '../../core/db.ts';
 import { MIN_PER_DAY } from '../../core/dates.ts';
 import { p6num } from '../../core/schedule/cpm.ts';
+import { SCORE_BANDS } from '../../core/risk/register.ts';
 import {
   addRisk, BAND_COLOR, BAND_LABEL, deleteRisks, ensureRiskTypes, heatMap, LEVEL_LABEL, LEVELS, linkActivity, linkedTasks, PROB_RANGE, RESPONSE_TYPES,
   RISK_STATUS, riskScore, risksOf, SCHED_IMPACT_RANGE, unlinkActivity, updateRisk, type RiskPhase,
@@ -84,7 +85,7 @@ const RISK_FIELD: Record<string, [string, 'text' | 'select' | 'number' | 'date' 
 function ScoreCell({ r, phase }: { r: Row; phase: RiskPhase }) {
   const s = riskScore(r, phase);
   if (!s.score) return <span className="muted">-</span>;
-  return <div title={`${BAND_LABEL[s.band]}: probability ${s.prob} x impact ${s.impact}`} style={{ margin: '0 -4px', padding: '0 4px', background: BAND_COLOR[s.band], color: '#000', fontWeight: 'bold' }}>{s.score}</div>;
+  return <div title={`${BAND_LABEL[s.band]}: probability ${s.prob} x impact ${s.impact} (low under ${SCORE_BANDS.medium}, medium from ${SCORE_BANDS.medium}, high from ${SCORE_BANDS.high})`} style={{ margin: '0 -4px', padding: '0 4px', background: BAND_COLOR[s.band], color: '#000', fontWeight: 'bold' }}>{s.score}</div>;
 }
 
 function RegisterTab() {
