@@ -123,7 +123,7 @@ test('a call whose working set does not fit is refused up front, in words, with 
     assert.equal(r.err, true);
     assert.equal(r.d.error.code, 'memory_budget');
     assert.match(r.d.error.reason, /Monte Carlo of [\d,]+ activities × 20,000 iterations with its result files needs about \d+ MB of memory/);
-    assert.match(r.d.error.reason, /budget \(P6CLONE_MEM_BUDGET_MB\) is free/);
+    assert.match(r.d.error.reason, /MB of the budget of \d+ MB \(P6CLONE_MEM_BUDGET_MB\) is free/);
     assert.match(r.d.error.next_step, /at most [\d,]+ iterations/);
     assert.equal(r.d.error.retry_after_ms, undefined, 'nothing else is running: retrying would not help');
     // what fits runs
@@ -146,7 +146,8 @@ test('a Revit file refused for memory keeps the memory it needs and points to an
   assert.equal(r.code, 'memory_budget');
   assert.match(r.message, /needs about [\d,]+ MB of memory/);
   assert.match(r.hint, /^Export an IFC from Revit \(File > Export > IFC\); an IFC opens at any size here\./);
-  assert.ok(r.hint.indexOf('P6CLONE_MEM_BUDGET_MB') > r.hint.indexOf('opens at any size here') && /Administrators/.test(r.hint));
+  // (the setting to raise is the one that binds: the budget, or the Node heap when the heap is the smaller, as on a small CI machine)
+  assert.ok(r.hint.indexOf('--max-old-space-size') > r.hint.indexOf('opens at any size here') && /Administrators/.test(r.hint), r.hint);
   assert.doesNotMatch(r.hint, /split the model/);
   // an IFC is not told to export an IFC
   assert.doesNotMatch(refusal(ifc).hint, /File > Export > IFC/);

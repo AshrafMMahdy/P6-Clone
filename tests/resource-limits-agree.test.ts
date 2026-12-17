@@ -15,7 +15,7 @@ const MAT = /^(\d+) resources? (?:is|are) Material: over-allocation is not asses
 const NO_LIMIT = /^(\d+) resources? (?:has|have) no Max Units\/Time, so (?:its|their) over-allocation is not assessed: (.+)\.$/;
 const idsOf = (notes: string[] | undefined, re: RegExp): string[] => {
   const n = (notes ?? []).filter((x) => re.test(x)); assert.ok(n.length <= 1, `said once: ${JSON.stringify(notes)}`); if (!n.length) return [];
-  const m = re.exec(n[0])!, cut = /^(.*) and (\d+) more \((\d+) in total\)$/.exec(m[2]);   // more than 25: the first 25, how many more, the total
+  const m = re.exec(n[0])!, cut = /^(.*) and (\d+) more \((\d+) in total, all in [^)]+\)$/.exec(m[2]);   // more than 25: the first 25, how many more, the total, the file with all
   const ids = (cut ? cut[1] : m[2]).split(', '); assert.equal(cut ? Number(cut[3]) : ids.length, Number(m[1]));
   return [...ids, ...(cut ? [`+${cut[2]}`] : [])].sort();
 };

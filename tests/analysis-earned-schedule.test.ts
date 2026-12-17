@@ -292,5 +292,5 @@ test('the refusal for different data dates lists the Project IDs by the list rul
   const db = readXerFile(sampleCopy('Enppi.xer')).db;
   const first = rows(db, 'PROJECT').filter((p) => !p._baseline_of)[0], ids: string[] = [];
   for (let i = 0; i < 30; i++) { const p = { ...first, proj_id: `X${i}`, proj_short_name: `PRJ${i}`, last_recalc_date: `2026-01-${String(1 + i % 28).padStart(2, '0')} 00:00` }; db.tables.PROJECT.rows.push(p); ids.push(p.proj_id); }
-  assert.throws(() => progressCurves(db, ids, { period: 'month' }), (e: unknown) => e instanceof CurvesRefused && /2026-01-25 and 5 more \(30 in total\)\)/.test(e.message) && !/PRJ25 /.test(e.message) && /pass project: PRJ0, PRJ1.*PRJ24 and 5 more \(30 in total\) \(one project at a time\)/i.test(e.next));
+  assert.throws(() => progressCurves(db, ids, { period: 'month' }), (e: unknown) => e instanceof CurvesRefused && /2026-01-25 and 5 more \(30 in total, all in [^)]+\)\)/.test(e.message) && !/PRJ25 /.test(e.message) && /pass project: PRJ0, PRJ1.*PRJ24 and 5 more \(30 in total, all in [^)]+\) \(one project at a time\)/i.test(e.next));
 });
