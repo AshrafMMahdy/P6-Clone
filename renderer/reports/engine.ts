@@ -305,9 +305,10 @@ export function runReport(db: Db, projIds: string[], idOrName: string, o: RunOpt
 function usageReport(db: Db, projIds: string[], o: RunOptions): Report {
   const tasks = rows(db, 'TASK').filter((t) => projIds.includes(t.proj_id));
   let lo = Infinity, hi = -Infinity;
-  for (const t of tasks) { const s = parseP6Date(t.act_start_date || t.restart_date || t.early_start_date), f = parseP6Date(t.act_end_date || t.reend_date || t.early_end_date); if (s != null && s < lo) lo = s; if (f != null && f > hi) hi = f; }
+  const ends = { from: '', to: '' };   // the activities that set each end, for a refusal that names them
+  for (const t of tasks) { const s = parseP6Date(t.act_start_date || t.restart_date || t.early_start_date), f = parseP6Date(t.act_end_date || t.reend_date || t.early_end_date); if (s != null && s < lo) { lo = s; ends.from = t.task_code; } if (f != null && f > hi) { hi = f; ends.to = t.task_code; } }
   if (!Number.isFinite(lo) || hi <= lo) return { title: 'Resource Usage by Month', columns: ['Resource'], rows: [] };
-  const u = spreadUsage(db, projIds, { start: lo, end: hi, bucket: 'month' });
+  const u = spreadUsage(db, projIds, { start: lo, end: hi, bucket: 'month', ends });
   const rsrc = new Map(rows(db, 'RSRC').map((r) => [r.rsrc_id, r]));
   const months = u.buckets.map((b) => { const d = new Date(b * 60000); return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}-${String(d.getUTCFullYear()).slice(2)}`; });
   const out: Report['rows'] = [];

@@ -17,6 +17,7 @@ import { batchData, onScratch, type KeptScenario, type RowStore, type Scenario }
 import { buildInstance, decode, reasonerOutput, ReasonerBadAnswer, type HrmInstance, type Infer } from './hrm.ts';
 import { reasonerRefusal } from './whiq-fields.ts';
 import { isLoe, isWbs, type Tick } from './common.ts';
+import { reasonerRounded } from '../notes.ts';
 
 /** One activity of the chain that drives a run's finish: `after` says what its start waits on — "logic" (a relationship), "crew <resource>"
  *  (the crew it shares with the activity before it in the chain: levelling placed it after that one), "progress" (it has started), or
@@ -335,5 +336,7 @@ export async function evaluateReplan(db: Db, projIds: string[], scenarios: Scena
       ...(ms.length ? { milestones: ms.map((id) => ({ id: codeOf.get(id)!, finish: iso(mFin(base.dates, id)), replanned_finish: iso(mFin(freeRun.dates, id)) })) } : {}), replanned_by: by },
     soft_links: softLinks, uncrewed_soft_links: uncrewed, orphaned, scenarios: results,
     ...(stopped ? { partial: true as const, stopped, scenarios_done: results.length, scenarios_requested: scenarios.length, ...(failed ? { error: failed.message } : {}), ...(kept ? { kept } : {}) } : {}),
-    ...(store ? { resumed } : {}), ...(redone ? { redone } : {}), ...(keptNote ? { keptNote } : {}) };
+    ...(store ? { resumed } : {}), ...(redone ? { redone } : {}), ...(keptNote ? { keptNote } : {}),
+    // the reasoner plans in whole days: what it read rounded is said, as optimize_schedule says it (item 76, review)
+    ...(by === 'reasoner' && inst0.rounded && (inst0.rounded.durations || inst0.rounded.lags) ? { notes: [reasonerRounded(inst0.rounded.durations, inst0.rounded.lags)] } : {}) };
 }

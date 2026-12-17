@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Dialog, Tabs } from '../components/Layout.tsx';
 import { closeDialog, getDb, useStore } from '../store.ts';
-import { PAPERS, VARIABLES, type Band, type PageSetup, type Paper } from '../print/layout.ts';
+import { marginsLeaveNoRoom, PAPERS, VARIABLES, type Band, type PageSetup, type Paper } from '../print/layout.ts';
 import { printableColumns } from '../print/schedule.ts';
 import { pageSetup, printView, savePageSetup } from '../print.ts';
 
@@ -20,6 +20,8 @@ export function PageSetupDialog() {
   const setCols = (ids: string[]) => set({ columns: ids });
   const move = (id: string, d: number) => { const a = [...chosen], i = a.indexOf(id), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setCols(a); };
   const apply = () => savePageSetup(ps);
+  // the margins leave room on the paper, by the rule an agent's print settings are checked by (item 76, review)
+  const noRoom = marginsLeaveNoRoom(ps.paper, ps.landscape, ps.margins);
   const go = async (mode: 'preview' | 'print' | 'pdf') => { apply(); closeDialog(); await printView(mode); };
   const band = (which: 'header' | 'footer') => {
     const b = ps[which];
@@ -37,11 +39,11 @@ export function PageSetupDialog() {
   };
   return (
     <Dialog title="Page Setup" width={620} height={500} buttons={<>
-      <button className="btn primary" onClick={() => { apply(); closeDialog(); }}>OK</button>
+      <button className="btn primary" disabled={!!noRoom} title={noRoom ?? undefined} onClick={() => { apply(); closeDialog(); }}>OK</button>
       <button className="btn" onClick={closeDialog}>Cancel</button>
-      <button className="btn" onClick={() => void go('preview')}>Print Preview</button>
-      <button className="btn" onClick={() => void go('print')}>Print...</button>
-      <button className="btn" onClick={() => void go('pdf')}>Save as PDF...</button>
+      <button className="btn" disabled={!!noRoom} title={noRoom ?? undefined} onClick={() => void go('preview')}>Print Preview</button>
+      <button className="btn" disabled={!!noRoom} title={noRoom ?? undefined} onClick={() => void go('print')}>Print...</button>
+      <button className="btn" disabled={!!noRoom} title={noRoom ?? undefined} onClick={() => void go('pdf')}>Save as PDF...</button>
     </>}>
       <Tabs tabs={[['page', 'Page'], ['content', 'Content'], ['columns', 'Columns'], ['header', 'Header'], ['footer', 'Footer']]} value={tab} onChange={setTab} />
       <div style={{ border: '1px solid #a0a0a0', borderTop: 'none', padding: 10, minHeight: 330 }}>
@@ -62,6 +64,7 @@ export function PageSetupDialog() {
                 <input key={k} type="number" min={0} value={ps.margins[k]} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0) set({ margins: { ...ps.margins, [k]: v } }); }} />,
               ])}
             </div>
+            {noRoom && <div className="muted" style={{ marginTop: 6 }}>{noRoom}</div>}
           </fieldset>
           <fieldset><legend>Text</legend>
             <div className="form" style={{ gridTemplateColumns: 'auto 70px auto' }}>

@@ -171,7 +171,8 @@ export function repairToValid(db: Db): { changes: RepairChange[]; findings: Repa
     const w = wbsById.get(t.wbs_id)!;
     if (!projIds.has(t.proj_id) && projIds.has(w.proj_id)) set('TASK', t, 'proj_id', w.proj_id, 'its WBS element\'s project');
     const p = proj.get(t.proj_id);
-    const dd = goodDate(p?.last_recalc_date) ?? goodDate(p?.plan_start_date);
+    // (no data date: P6 takes the planned start as the data date, and the finding names it as that)
+    const dd = goodDate(p?.last_recalc_date) ?? goodDate(p?.plan_start_date), ddIs = goodDate(p?.last_recalc_date) != null ? 'the data date' : 'the planned start (the project has no data date: P6 uses its planned start)';
     if (t.clndr_id && !calIds.has(t.clndr_id) && p?.clndr_id && calIds.has(p.clndr_id)) set('TASK', t, 'clndr_id', p.clndr_id, 'not a calendar of the file: the project\'s default calendar, as P6 assigns it');
     // Activity ID too long: P6 cuts it; a cut that collides would merge two activities, so it is refused (the row goes below)
     if (b.has('task_code')) { set('TASK', t, 'task_code', t.task_code.slice(0, MAX_LEN['TASK.task_code']), `longer than P6's ${MAX_LEN['TASK.task_code']} characters: cut, as P6 does`); b.delete('task_code'); }
@@ -190,7 +191,7 @@ export function repairToValid(db: Db): { changes: RepairChange[]; findings: Repa
     // kept as recorded, reported as invalid dates (P6 imports them)
     for (const f of ['act_start_date', 'act_end_date']) {
       const at = parseP6Date(t[f]);
-      if (at != null && dd != null && at > dd) findings.push({ table: 'TASK', row: rowNo('TASK', t), key: keyOf('TASK', t), field: f, value: t[f], code: 'ACTUAL_AFTER_DD', message: `${t.task_code}: actual ${f === 'act_start_date' ? 'start' : 'finish'} ${t[f].slice(0, 16)} is after the data date ${formatP6Date(dd)} (an invalid date for a reviewer; P6 imports it, so it is kept as recorded)` });
+      if (at != null && dd != null && at > dd) findings.push({ table: 'TASK', row: rowNo('TASK', t), key: keyOf('TASK', t), field: f, value: t[f], code: 'ACTUAL_AFTER_DD', message: `${t.task_code}: actual ${f === 'act_start_date' ? 'start' : 'finish'} ${t[f].slice(0, 16)} is after ${ddIs} ${formatP6Date(dd)} (an invalid date for a reviewer; P6 imports it, so it is kept as recorded)` });
     }
     if (t.act_end_date && !t.act_start_date) findings.push({ table: 'TASK', row: rowNo('TASK', t), key: keyOf('TASK', t), field: 'act_end_date', value: t.act_end_date, code: 'FINISH_WITHOUT_START', message: `${t.task_code}: an actual finish without an actual start (P6 imports it and fills the start in; kept as recorded)` });
     // the status: from the actual dates when the repair changed them or the status cannot be read (P6 derives it so)

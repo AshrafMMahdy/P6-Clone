@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { BarStyles } from './components/Gantt.tsx';
-import { record, rollback, type Journal } from '../core/journal.ts';
+import { record, rollback, UNDO_DEPTH, type Journal } from '../core/journal.ts';
 import { dbLines, DbReader } from '../core/db-file.ts';
 import type { P6Api } from '../main/preload.ts';
 import { emptyDb, type Db } from '../core/db.ts';
@@ -93,6 +93,8 @@ export function setUi(patch: Partial<UiState> | ((u: UiState) => Partial<UiState
 // Each step keeps only the values its change overwrote (core/journal.ts), not a copy of the database.
 const undo: { label: string; j: Journal }[] = [];
 const redo: { label: string; j: Journal }[] = [];
+/** changes that fell off the start of the undo history (UNDO_DEPTH): the undo that finds none left says so */
+let undoDropped = 0;
 
 /** Change the database as one undoable action. */
 export function mutate(label: string, fn: (db: Db) => void): void {
@@ -100,8 +102,8 @@ export function mutate(label: string, fn: (db: Db) => void): void {
   let j: Journal;
   try { j = record(raw, (view) => { state.db = view; fn(view); }); } finally { state.db = raw; } // getDb() inside fn sees the recording view
   undo.push({ label, j });
-  // (the window keeps as many changes to undo as the MCP: its agreed 100, mcp/runtime.ts; it was 30, item 76)
-  if (undo.length > 100) undo.shift();
+  // (the window keeps as many changes to undo as the MCP, the agreed UNDO_DEPTH; it was 30, item 76)
+  if (undo.length > UNDO_DEPTH) { undo.shift(); undoDropped++; }
   redo.length = 0;
   state.dbVersion++;
   scheduleSave();
@@ -110,14 +112,14 @@ export function mutate(label: string, fn: (db: Db) => void): void {
 /** Replace the whole database (load/reset); not undoable. */
 export function replaceDb(db: Db): void {
   state.db = db;
-  undo.length = 0; redo.length = 0;
+  undo.length = 0; redo.length = 0; undoDropped = 0;
   state.dbVersion++;
   scheduleSave();
   emit();
 }
 export function doUndo(): void {
   const u = undo.pop();
-  if (!u) return toast('Nothing to undo');
+  if (!u) return toast(undoDropped ? `Nothing to undo: the last ${UNDO_DEPTH} changes are kept, and ${undoDropped} older change${undoDropped === 1 ? ' is' : 's are'} no longer undoable.` : 'Nothing to undo');
   redo.push({ label: u.label, j: rollback(u.j) });
   state.dbVersion++; scheduleSave(); emit(); toast(`Undo: ${u.label}`);
 }

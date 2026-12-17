@@ -3,6 +3,7 @@
 // files' content. An IFC4 of the model is written only for the exports that deliver one (nwdToIfc). An .nwf holds no
 // model of its own: the .nwc / .nwd files it lists are read from beside it (or where it says they are) and joined.
 import { spawn } from 'node:child_process';
+import { namesText } from '../notes.ts';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -296,6 +297,6 @@ export function readNavisworksTimeliner(path: string, o: { maxBytes?: number } =
   };
   const sets = rawSets.map((s) => ({ name: s.name, guids: s.items ? resolve(s.items) : null }));
   const search = rawSets.filter((s) => !s.items).map((s) => s.name);
-  if (search.length) notes.push(`${search.length} search set(s) are named but their conditions are not read: ${search.slice(0, 10).join(', ')}${search.length > 10 ? '…' : ''}.`);
+  if (search.length) notes.push(`${search.length} search set(s) are named but their conditions are not read: ${namesText(search, 'search sets')}.`);
   return { tasks, taskGuids: tasks.map((t) => (t.items.length ? resolve(t.items) : null)), sets, notes };
 }

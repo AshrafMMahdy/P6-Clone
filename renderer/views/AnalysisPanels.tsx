@@ -7,7 +7,7 @@ import { getDb, getUi, saveNow, toast, useStore } from '../store.ts';
 import { rows, type Db } from '../../core/db.ts';
 import { parseP6Date } from '../../core/dates.ts';
 import { checkSchedule, P6_CHECKS, type CheckScheduleReport } from '../../core/analysis/checkSchedule.ts';
-import { progressCurves, resourceHistograms, type ProgressCurves, type ResourceHistogram } from '../../core/analysis/curves.ts';
+import { progressCurves, refusedText, resourceHistograms, type ProgressCurves, type ResourceHistogram } from '../../core/analysis/curves.ts';
 import { compareComputed, evaluate } from '../../core/query/evaluate.ts';
 import { compareSchedules, type ScheduleChange } from '../../core/diff.ts';
 import { reviewSchedule, type Review } from '../../core/query/review.ts';
@@ -174,7 +174,11 @@ export function ProgressCurvesPanel() {
   const [to, setTo] = useState('');
   const [res, setRes] = useState<ProgressCurves | null>(null);
   const bad = () => { if ((from && dt(from) == null) || (to && dt(to) == null)) throw new Error('Enter valid dates.'); };
-  const run = () => { try { bad(); } catch (e) { return toast((e as Error).message); } setRes(progressCurves(getDb(), ui.openProjects, { period, units, from: dt(from) ?? undefined, to: dt(to) ?? undefined })); };
+  // (a refusal is said, not lost: item 76, review)
+  const run = () => {
+    try { bad(); setRes(progressCurves(getDb(), ui.openProjects, { period, units, from: dt(from) ?? undefined, to: dt(to) ?? undefined })); }
+    catch (e) { toast(refusedText(e) ?? (e as Error).message); }
+  };
   const t = res?.totals;
   return (
     <div style={box}>
@@ -232,7 +236,9 @@ export function ResourceHistogramPanel() {
   const run = () => {
     let th: number | undefined;
     try { th = numberOf('The threshold', threshold); } catch (e) { return toast((e as Error).message); }
-    const r = resourceHistograms(getDb(), ui.openProjects, { resources: ids().length ? ids() : undefined, period, cost, threshold: th });
+    let r: ReturnType<typeof resourceHistograms>;
+    try { r = resourceHistograms(getDb(), ui.openProjects, { resources: ids().length ? ids() : undefined, period, cost, threshold: th }); }
+    catch (e) { return toast(refusedText(e) ?? (e as Error).message); }   // (a refusal is said, not lost: item 76, review)
     if (ids().length && !r.resources.length) return toast(`No assignments for ${ids().join(', ')}. Use resource IDs that are assigned in this project.`);
     setRes(r); setPick(r.resources[0]?.resource ?? '');
   };

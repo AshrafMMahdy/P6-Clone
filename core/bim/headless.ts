@@ -69,7 +69,12 @@ export type Evaluate = (expression: string, awaitPromise?: boolean) => Promise<u
  *  what was tried and the alternatives (stuckMessage). */
 // AGREED LIMIT (owner, 2026-11-30, item 29.7): half the machine's memory — the headless Chromium's JavaScript heap (it was a fixed 8,192 MB) — why: the
 // window's and the 3D model readers' rule (main/heap.ts: "link the limits to the measured compute"), applied in item 76 — the half arbitrary by agreement.
-const CHROMIUM_HEAP_MB = () => Math.floor(machineMemBytes() / 1048576 / 2);
+const CHROMIUM_HALF_MB = () => Math.floor(machineMemBytes() / 1048576 / 2);
+// AGREED LIMIT (owner, 2026-11-28): 4,096 MB — the most a Chromium page's JavaScript heap holds, whatever the flag asks — why: item 26 rule 4 (classified
+// in item 76) — necessary because Chromium builds V8 with pointer compression, whose heap lives in one 4 GB cage (a window measured 3,586 MB at most,
+// main/heap.ts); the agreed half applies below it.
+const V8_CAGE_MB = 4096;
+const CHROMIUM_HEAP_MB = () => Math.min(CHROMIUM_HALF_MB(), V8_CAGE_MB);
 export async function inChromium<T>(chromium: string, page: string, work: (evaluate: Evaluate, alive: Alive) => Promise<T>, o: { width?: number; height?: number; frameMs?: number; onLoad?: (loaded: number, total: number) => Promise<void> | void; what?: string; gpu?: boolean; tried?: () => string; next?: string } = {}): Promise<T> {
   const profile = mkdtempSync(join(tmpdir(), 'p6c4d-chrome-'));
   const http = await serveFolder(dirname(page));
@@ -104,7 +109,7 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
       else if (msg.method === 'Inspector.targetCrashed' || msg.method === 'Target.targetCrashed' || (msg.method === 'Target.detachedFromTarget' && msg.params?.sessionId && msg.params.sessionId === pageSession)) {
         failAll(o.gpu && gpuCrashed
           ? new RenderFailed(`The headless Chromium's graphics process crashed${loaded}${o.what ? ` (${o.what})` : ''}.`, 'gpu_process_crashed')
-          : new RenderFailed(`The headless Chromium's page crashed${loaded}${o.what ? ` (${o.what})` : ''}: most often the machine ran out of memory for the browser beside the server (its page may take ${CHROMIUM_HEAP_MB()} MB, half the machine).`, 'browser_out_of_memory'));
+          : new RenderFailed(`The headless Chromium's page crashed${loaded}${o.what ? ` (${o.what})` : ''}: most often memory: the page's model passed what its JavaScript may hold (${CHROMIUM_HEAP_MB() < CHROMIUM_HALF_MB() ? 'under 4 GB, the most a Chromium page holds' : `${CHROMIUM_HEAP_MB().toLocaleString('en')} MB, half the machine`}), or the machine ran out beside the server.`, 'browser_out_of_memory'));
       }
     }
   });

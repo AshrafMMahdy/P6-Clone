@@ -5,6 +5,7 @@ import { TOOLS, type ToolDef } from '../../core/query/tools.ts';
 import { applyOps, OP_GUIDE, OP_NAMES } from '../../core/project/ops.ts';
 import { rows } from '../../core/db.ts';
 import { getDb, getUi, mutate, setUi } from '../store.ts';
+import { DataError } from '../../core/notes.ts';
 import { listReports, parseSpec, runReport, SUBJECTS, subjectColumns, reportFilters } from '../reports/engine.ts';
 import { openDialog } from '../store.ts';
 
@@ -408,7 +409,11 @@ async function runCall(name: string, args: Record<string, any>, givenUp: () => b
         if (!ui0.openProjects.length) return { error: 'Open a project first.' };
         // weeks: a whole number of 1 or more when given (refused otherwise, not turned into 3), as run_report takes it
         if (args.weeks != null && !(Number.isSafeInteger(args.weeks) && args.weeks >= 1)) return { error: `weeks must be a whole number of 1 or more (got ${JSON.stringify(args.weeks)}).` };
-        const { entry, report } = runReport(getDb(), ui0.openProjects, String(args.report ?? ''), { prefs: ui0.prefs, weeks: args.weeks });
+        // (a refusal of the report's data is answered in its own words and next step: item 76, review)
+        let ran: ReturnType<typeof runReport>;
+        try { ran = runReport(getDb(), ui0.openProjects, String(args.report ?? ''), { prefs: ui0.prefs, weeks: args.weeks }); }
+        catch (e) { if (e instanceof DataError) return { error: e.message, hint: e.hint }; throw e; }
+        const { entry, report } = ran;
         setUi({ view: 'reports' });
         await sleep(400);
         const item = [...document.querySelectorAll<HTMLElement>('.report-item')].find((el) => el.textContent?.replace(/ \*$/, '') === entry.name);

@@ -140,3 +140,7 @@ export function rollback(j: Journal, redo = true): Journal {
   }
   return back;
 }
+
+// AGREED LIMIT (owner, 2026-11-28, item 26 rule 5): 100 — the changes of a project undo keeps (the MCP's and the window's); an older one is no longer
+// undoable, and the undo that finds none left says so — why: each kept change holds a copy of what it changed — arbitrary by agreement.
+export const UNDO_DEPTH = 100;

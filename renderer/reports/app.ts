@@ -6,6 +6,7 @@ import { nowStamp } from '../../core/report/reports.ts';
 import { pagesToHtml } from '../print/output.ts';
 import { pageSetup } from '../print.ts';
 import { listReports, runReport, type ReportSpec } from './engine.ts';
+import { DataError } from '../../core/notes.ts';
 import { OUTPUTS, reportHtml, reportPages, reportText, reportXlsx, type ReportOutput } from './output.ts';
 
 /** Save (or replace, by id or by name) a report definition; returns its id ("custom:N"). */
@@ -33,7 +34,11 @@ export async function runReportTo(id: string, output: ReportOutput, weeks?: numb
   const ui = getUi();
   if (!ui.openProjects.length) { toast('Open a project to run reports.'); return null; }
   const db = getDb();
-  const { entry, report } = runReport(db, ui.openProjects, id, { prefs: ui.prefs, weeks });
+  // (a refusal of the report's data is shown in words: item 76, review)
+  let ran: ReturnType<typeof runReport>;
+  try { ran = runReport(db, ui.openProjects, id, { prefs: ui.prefs, weeks }); }
+  catch (e) { if (e instanceof DataError) { toast(`${e.message} ${e.hint}`); return null; } throw e; }
+  const { entry, report } = ran;
   const base = entry.name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'report';
   if (output === 'preview' || output === 'printer' || output === 'pdf') {
     const pages = reportPages(db, ui.openProjects, report, pageSetup(), ui.prefs, entry.name);

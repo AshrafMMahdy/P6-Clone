@@ -92,7 +92,8 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     severity: 'info', code: 'ENCODING_UTF8', message: `File is ${encoding}; P6 writes XER in the Windows code page of the exporting computer.`,
     p6: 'P6 reads XER text in the Windows code page for non-Unicode programs; non-ASCII characters may appear garbled. P6 XML is Unicode and keeps every language.',
   });
-  else if (encoding !== 'windows-1252' && encoding !== 'utf-8') findings.push({
+  // (Windows-1252, the common case, is said only when it was recognised from part of the text: the rest was not looked at)
+  else if (encoding !== 'utf-8' && (encoding !== 'windows-1252' || (unsampled > 0 && !force))) findings.push({
     severity: 'info', code: 'ENCODING_CODEPAGE', message: `File is ${encodingLabel(encoding)} (read as such; the code page was recognised from ${unsampled ? `the first ${Math.round(sampled / 1048576)} MB of its ${Math.round((sampled + unsampled) / 1048576)} MB of lines with non-ASCII text` : 'the text'}).`,
     p6: `P6 imports it correctly on a computer whose Windows language for non-Unicode programs uses ${encodingLabel(encoding)}; elsewhere the text appears garbled. P6 XML is Unicode and keeps every language.`,
   });

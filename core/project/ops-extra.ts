@@ -109,7 +109,7 @@ const TREES = {
   role: { table: 'ROLES', id: 'role_id', parent: 'parent_role_id', key: 'role_short_name', name: 'role_name', fields: ['role_id', 'parent_role_id', 'seq_num', 'role_name', 'role_short_name'] },
 } as const;
 /** P6 holds at most 60 characters in a code value (a code type's max length can be 1-60). */
-const CODE_MAX = 60;
+export const CODE_MAX = 60;
 const PROJCOST_FIELDS = ['cost_item_id', 'acct_id', 'pobs_id', 'cost_type_id', 'proj_id', 'task_id', 'cost_name', 'po_number', 'vendor_name', 'act_cost', 'cost_per_qty', 'remain_cost', 'target_cost', 'cost_load_type', 'auto_compute_act_flag', 'target_qty', 'qty_name', 'cost_descr', 'contract_manager_import'];
 
 const ensure = (db: Db, name: string, fields: readonly string[]) => { const T = table(db, name); for (const f of fields) addField(T, f); return T; };
@@ -306,17 +306,22 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
       // the calendar's periods read once (names, and their spans earliest first): each new one is checked against them by a binary search and
       // against the ones this operation adds, so a long run of periods is checked in time that grows with its length, not with its square
       const before = financialPeriods(db, cal), names = new Set(before.map((f) => lc(f.fin_dates_name)));
-      const spans = before.map((f) => ({ f, s: parseP6Date(f.start_date) ?? 0, e: parseP6Date(f.end_date) ?? 0 }));
+      const spans = before.map((f) => ({ f, s: parseP6Date(f.start_date) ?? 0, e: parseP6Date(f.end_date) ?? 0 })).sort((x, y) => x.s - y.s);
+      // the latest end among each span and the ones before it, and whose it is: a file's own periods may overlap one another (nothing
+      // checks them when it opens), so the one reaching furthest is the one that can overlap (item 76, review: a year and a month in it let a later month through)
+      const reach: number[] = [];
+      spans.forEach((x, i) => { reach.push(i > 0 && spans[reach[i - 1]].e >= x.e ? reach[i - 1] : i); });
       const added: { name: string; s: number; e: number; start: string; end: string }[] = [];
       const clash = (name: string, start: string, end: string, o: { name: string; start: string; end: string }) => fail(`Financial period ${name} (${start.slice(0, 10)} - ${end.slice(0, 10)}) overlaps ${o.name} (${o.start.slice(0, 10)} - ${o.end.slice(0, 10)}).`);
       const put = (name: string, start: string, end: string) => {
         if (end < start) fail(`Financial period ${name} ends before it starts.`);
         if (names.has(lc(name))) fail(`Financial period "${name}" already exists.`);
         const s0 = parseP6Date(start)!, e0 = parseP6Date(end)!;
-        // (the calendar's periods do not overlap one another, as P6 keeps them: the last one starting on or before this one's end is the only one that can)
+        // the spans starting on or before this one's end; of them, the one reaching furthest
         let lo = 0, hi = spans.length - 1, at = -1;
         while (lo <= hi) { const mid = (lo + hi) >> 1; if (spans[mid].s <= e0) { at = mid; lo = mid + 1; } else hi = mid - 1; }
-        if (at >= 0 && spans[at].e >= s0) clash(name, start, end, { name: spans[at].f.fin_dates_name, start: spans[at].f.start_date, end: spans[at].f.end_date });
+        const far = at >= 0 ? spans[reach[at]] : undefined;
+        if (far && far.e >= s0) clash(name, start, end, { name: far.f.fin_dates_name, start: far.f.start_date, end: far.f.end_date });
         names.add(lc(name)); added.push({ name, s: s0, e: e0, start, end });
       };
       /** The new periods checked against one another (earliest first, each against the next), then written. */
@@ -427,7 +432,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
           } else uses.push(`${hit.length} ${t.name} row(s) by ${f}`);
         }
       }
-      if (rep && db.tables.CALENDAR) { const loop = cycles(db, 'CALENDAR'); if (loop.length) fail(`${loop[0]} (replace_with "${rep.clndr_name}" is built on "${name}").`); }
+      if (rep && db.tables.CALENDAR) { const loop = cycles(db, 'CALENDAR'); if (loop.length) fail(`${loop[0].message} (replace_with "${rep.clndr_name}" is built on "${name}").`); }
       if (uses.length) fail(`Calendar "${name}" is in use: ${uses.join('; ')}. Give replace_with.`);
       removeWhere(rows(db, 'CALENDAR'), (x) => x.clndr_id === id);
       dropIndexes(realOf(rows(db, 'CALENDAR')));

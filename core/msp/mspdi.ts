@@ -10,7 +10,7 @@ import { parseXml, type Chunked, type XNode } from '../xml/p6xml.ts';
 import { isLegacyLayout, p6num } from '../schedule/cpm.ts';
 import { baselineNumbers, baselineXml, importMspBaselines, scanTaskBaselines, type FoundBaselines } from './baselines.ts';
 import { ASG_DEPS, WORK, COLLECTIONS, ORDER, PROJECT_DEPS, RES_DEPS, SUMMARY_DEPS, TASK_DEPS, changedSince, keepCtx, mergeKids, snapshotKept, type Ghosts, type Kept } from './keep.ts';
-import { defaultShifts, emptyTask, linkKey, projectFromDb, projectToDb, type MCustom, type MPred, type MAssign, type MCal, type MProject, type MRes, type MTask, type P6Extra, type RelType } from './shared.ts';
+import { defaultShifts, emptyTask, linkKey, MSP_FIRST_DAY, MSP_LAST_DAY, MSP_RANGE_WORDS, projectFromDb, projectToDb, type MCustom, type MPred, type MAssign, type MCal, type MProject, type MRes, type MTask, type P6Extra, type RelType } from './shared.ts';
 import { CF_KINDS, CF_SLOTS, longTextNote, notNumberNote, planCustomFields, slotName, slotOfField, taskFieldSlots, valueReader, type CfSubject } from './custom-fields.ts';
 import { FORMAT_REVISION, LAG_FORMAT, RATE_PER_HOUR, defaultCtx, lagIsElapsed, lagIsPercent, percentLagHours, readDate, readFlag, readLag, readNumber, readRate, readText, readUnits, revisionText, toP6Date, writeLag, writeValue, type Ctx, type Entity } from './values.ts';
 
@@ -94,11 +94,6 @@ const shiftsOf = (n: XNode | undefined): Shift[] => kids(child(n ?? { name: '', 
   .filter((s): s is Shift => s.start != null && s.end != null && s.end > s.start).sort((a, b) => a.start - b.start);
 const dayShifts = (n: XNode) => { const working = flag(val(n, 'DayWorking')); const ss = working ? shiftsOf(n) : []; return working && !ss.length ? defaultShifts() : ss; };
 const serialOf = (s: string) => { const t = parseP6Date(toP6Date(s)); return t == null ? null : minutesToSerial(t); };
-// AGREED LIMIT (owner, 2026-11-28): 1984-01-01 to 2149-12-31 — the days a calendar exception of a Microsoft Project file is read for; a range reaching past
-// them is read within them and said (MSP_CAL_RANGE) — why: item 26 rule 4, the format's own figure (classified in item 76) — necessary because they are the
-// dates Microsoft Project holds; it was a cut at 20,000 days, which dropped part of a legitimate exception of 1984-2149.
-const MSP_FIRST_DAY = minutesToSerial(parseP6Date('1984-01-01')!), MSP_LAST_DAY = minutesToSerial(parseP6Date('2149-12-31')!);
-const MSP_RANGE_WORDS = "outside Microsoft Project's dates (1984-01-01 to 2149-12-31); it was read within them";
 /** The days an <Exception> covers (OLE serial day -> shifts); `known` false for a recurrence type the clone cannot expand. */
 function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean; long: boolean } {
   const days = new Map<number, Shift[]>();

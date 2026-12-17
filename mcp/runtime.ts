@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { getHeapStatistics, setFlagsFromString } from 'node:v8';
 import { defaultBudgetMb } from '../core/machine.ts';
 import { runInNewContext } from 'node:vm';
-import { ABSENT, record, recordAsync, rollback, type Journal } from '../core/journal.ts';
+import { ABSENT, record, recordAsync, rollback, UNDO_DEPTH, type Journal } from '../core/journal.ts';
 import { dbLines, DbReader } from '../core/db-file.ts';
 import type { Silence } from '../core/bim/liveness.ts';
 import type { Db } from '../core/db.ts';
@@ -130,12 +130,12 @@ function relativeToCwd(s: string): string {
  *  undefined, for the caller's documented default; anything else must be a whole number from `min` (0; 1 for an argument that has
  *  no "0 = all"; the tool's own least, as monte_carlo's 10 iterations) up to 2^53 - 1 (the largest a number holds exactly), or it is refused as bad_input naming the argument. NaN, a string,
  *  a negative, a fraction and Infinity are never turned into a default or into "all". */
-export function countArg(v: unknown, what: string, o: { min?: number; max?: number; hint?: string } = {}): number | undefined {
+export function countArg(v: unknown, what: string, o: { min?: number; hint?: string } = {}): number | undefined {
   if (v == null) return undefined;
   const min = o.min ?? 0;
-  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= min && (o.max == null || v <= o.max)) return v;
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= min) return v;
   const shown = typeof v === 'number' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : typeof v;
-  return fail('bad_input', `${what} must be a whole number ${o.max != null ? `from ${min} to ${o.max.toLocaleString('en-US')}` : `of ${min} or more`} (got ${shown}).`, o.hint ?? `Pass ${what} as a whole number, or leave it out for the default.`);
+  return fail('bad_input', `${what} must be a whole number of ${min} or more (got ${shown}).`, o.hint ?? `Pass ${what} as a whole number, or leave it out for the default.`);
 }
 /** A number argument that need not be whole (days, a tolerance, a percentage, frames a second): absent (null or undefined) is undefined,
  *  for the caller's documented default; anything else must be a finite number within [min, max], or it is refused as bad_input naming
@@ -594,9 +594,7 @@ export function change<T>(s: Session, caller: string, label: string, fn: (db: Db
   s.dirty = true; s.changedAt = Date.now();
   return out;
 }
-// AGREED LIMIT (owner, 2026-11-28, item 26 rule 5): 100 — the changes of a project undo keeps; an older one is no longer undoable, and the undo that
-// finds none left says so — why: each kept change holds a copy of what it changed — arbitrary by agreement.
-export const UNDO_DEPTH = 100;
+export { UNDO_DEPTH } from '../core/journal.ts';
 /** change for work that awaits between its steps (progress, cancellation): a cancelled or failed run leaves nothing. */
 export async function changeAsync<T>(s: Session, caller: string, label: string, fn: (db: Db) => Promise<T>): Promise<T> {
   let out!: T;

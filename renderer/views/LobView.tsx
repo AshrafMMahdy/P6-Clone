@@ -31,13 +31,15 @@ const bar = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } 
 const say = (c: LobChange[]) => c.slice(0, 6).map((x) => `${x.task}${x.segment ? ` ${x.segment}` : ''}${x.location ? ` ${x.location}` : ''} ${x.field} ${x.old ?? '–'} → ${x.new ?? '–'}`).join('; ') + (c.length > 6 ? `; and ${c.length - 6} more` : '');
 
 /** Expand, save and schedule a plan inside one undoable change. */
-export function commitLob(label: string, projId: string, prev: LobModel | null, next: LobModel): boolean {
+/** Expand, save and schedule; false when refused (said in a toast), else the expansion's notes (codes and names P6 holds shorter). */
+export function commitLob(label: string, projId: string, prev: LobModel | null, next: LobModel): string[] | false {
   const hpd = getUi().prefs.hoursPerDay;
-  let err = '';
+  let err = '', notes: string[] = [];
   try {
     mutate(label, (d) => {
       const ex = expandLob(d, projId, next, { hoursPerDay: hpd, previous: prev });
       if (!ex.ok) { err = ex.error!; throw new Error(err); }
+      notes = ex.notes;
       const sv = applyOps(d, saveLobOps(d, projId, next), { hoursPerDay: hpd });
       if (!sv.ok) { err = sv.error!.message; throw new Error(err); }
       const models = new Map([...loadLobModels(d)].map(([pid, x]) => [pid, x.model]));
@@ -48,7 +50,7 @@ export function commitLob(label: string, projId: string, prev: LobModel | null, 
     });
   } catch { /* reported below */ }
   if (err) { toast(`Not applied: ${err}`); return false; }
-  return true;
+  return notes;
 }
 
 export function LobPanel() {
@@ -65,7 +67,8 @@ export function LobPanel() {
     let next;
     try { next = applyLobOps(plan.model, ops); } catch (e) { toast((e as Error).message); return; }
     // one toast: every value that moved, then any note (a crew rounded to whole people...)
-    if (commitLob(label, plan.projId, plan.model, next.model)) toast([next.changes.length ? say(next.changes) : 'Nothing changed.', ...next.notes].join(' · '));
+    const done = commitLob(label, plan.projId, plan.model, next.model);
+    if (done) toast([next.changes.length ? say(next.changes) : 'Nothing changed.', ...next.notes, ...done].join(' · '));
   };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%', minHeight: 0 }}>
@@ -112,7 +115,8 @@ function newProject(id: string, start: string, model: LobModel, before: unknown[
   catch (e) { toast(`Not created: ${(e as Error).message}`); return; }
   // the new project is opened alongside, then the plan goes into it (a second undoable step)
   setUi((u) => ({ openProjects: [...new Set([...u.openProjects, projId])] }));
-  commitLob(`LOB plan ${id}`, projId, null, { ...model, project: id });
+  const done = commitLob(`LOB plan ${id}`, projId, null, { ...model, project: id });
+  if (done && done.length) toast(done.join(' · '));
 }
 
 async function importPlan(): Promise<void> {
@@ -206,7 +210,7 @@ function TaktGrid({ db, projId, model, act }: { db: Db; projId: string; model: L
   const last = Math.max(0, ...[...cells.keys()].map((k) => Number(k.split('|')[1])));
   const colour = (v: string) => (v.startsWith('!') ? '#d62728' : ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2'][Number(v) % 8]);
   return <div style={{ padding: 8 }}>
-    <div style={bar}>Takt {model.takt.taktDays} days · {check.fits ? 'every trade fits' : `${check.misfits.length} trade × zone do not fit`} {!check.fits && <button onClick={() => { const r = taktApply(model); if (commitLob('Onto the takt', projId, model, r.model)) toast(say(r.changes)); }}>Fit to the takt</button>}</div>
+    <div style={bar}>Takt {model.takt.taktDays} days · {check.fits ? 'every trade fits' : `${check.misfits.length} trade × zone do not fit`} {!check.fits && <button onClick={() => { const r = taktApply(model); const done = commitLob('Onto the takt', projId, model, r.model); if (done) toast([say(r.changes), ...done].join(' · ')); }}>Fit to the takt</button>}</div>
     {check.misfits.slice(0, LISTED).map((x) => <div key={`${x.task}${x.zone}`} className="muted">{x.task} in {x.zone}: {x.days} days ({x.fix})</div>)}
     {check.misfits.length > LISTED && <div className="muted">and {check.misfits.length - LISTED} more</div>}
     <table style={{ borderCollapse: 'collapse', marginTop: 6 }}><tbody>{[...zones].reverse().map((z) => <tr key={z.code}><td style={{ paddingRight: 6 }}>{model.locations.find((l) => l.code === z.code)?.name ?? z.code}</td>{Array.from({ length: last + 1 }, (_, p) => { const v = cells.get(`${z.code}|${p}`); return <td key={p} title={v ? (v.startsWith('!') ? 'two trades' : model.tasks[Number(v)].code) : ''} style={{ width: 22, height: 18, border: '1px solid #eef1f5', background: v ? colour(v) : '#fff' }} />; })}</tr>)}</tbody></table>

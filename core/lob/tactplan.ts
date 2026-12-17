@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { locationDurations } from './edit.ts';
 import { locationsAt, pathOf, type LobLocation, type LobModel, type LobTask } from './model.ts';
 import { TRADE_COLOURS } from './svg.ts';
-import { namesText } from '../notes.ts';
+import { codesShortened, namesText, shortCodes } from '../notes.ts';
 
 export type DateFormat = 'dd/MM/yyyy' | 'MM/d/yyyy' | 'd/MM/yyyy' | 'yyyy/MM/dd';
 const fmtDate = (iso: string, f: DateFormat) => { const [y, m, d] = iso.slice(0, 10).split('-'); const dd = String(Number(d)), mm = String(Number(m)); return f === 'dd/MM/yyyy' ? `${d}/${m}/${y}` : f === 'MM/d/yyyy' ? `${m}/${dd}/${y}` : f === 'd/MM/yyyy' ? `${dd}/${m}/${y}` : `${y}/${m}/${d}`; };
@@ -112,7 +112,7 @@ const truthy = (s: string) => /^(true|1|yes)$/i.test(s.trim());
 
 /** A Tactplan export (a folder of its CSVs, or one Grid file) as an LOB model. Locations are coded by their path of
  *  names; durations come in as hours of a one-person crew (Tactplan's quantities are not linked to tasks in its export). */
-export function readTactplan(path: string): { model: LobModel; start: string | null; notes: string[] } {
+export function readTactplan(path: string): { model: LobModel; start: string | null; notes: string[]; hoursPerDay: number } {
   const files = existsSync(path) && statSync(path).isDirectory() ? readdirSync(path).map((f) => join(path, f)) : [path];
   const find = (re: RegExp) => files.find((f) => re.test(f.replace(/^.*[\\/]/, '')));
   const gridFile = find(/grid/i) ?? find(/\.(csv|tsv|txt)$/i);
@@ -164,15 +164,9 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
   // AGREED LIMIT (owner, 2026-11-28): 20 characters — a task's code in its Activity IDs ("<task>-<location>"); a longer one is shortened, made unique with
   // "-2", "-3"..., and the import's notes name each — why: item 26 rule 4 (classified in item 76) — necessary because P6 holds a 40-character Activity ID,
   // and the location takes the other half.
-  const shortCodes = new Map<string, string>(), usedShort = new Set<string>(), shortened: string[] = [];
-  const shortCode = (full: string): string => {
-    const known = shortCodes.get(full); if (known) return known;
-    let c = full.slice(0, 20);
-    for (let k = 2; usedShort.has(c); k++) c = `${full.slice(0, 20 - String(k).length - 1)}-${k}`;
-    usedShort.add(c); shortCodes.set(full, c); if (c !== full) shortened.push(`${full} → ${c}`);
-    return c;
-  };
+  const short = shortCodes(20), shortCode = (full: string) => short.code(full);
   let start: string | null = null;
+  // a Tactplan grid gives no hours a day: P6's default, 8, turns its days into the hours each task carries (said in the import's notes)
   const hpd = 8;
   for (const r of grid.slice(hi + 1)) {
     const nm = (r[col('name')] ?? '').trim(); if (!nm) continue;
@@ -199,7 +193,7 @@ export function readTactplan(path: string): { model: LobModel; start: string | n
     }
     if (mine.length) t.segments.push({ from: mine[0], to: mine.at(-1)!, crews: 1, crewSize: 1, productivity: 1, driver: 'crew', timing: paced ? (asap ? 'asap_paced' : 'paced') : 'asap', ...(st ? { start: st } : {}) });
   }
-  if (shortened.length) notes.push(`${shortened.length === 1 ? 'A task code was' : `${shortened.length} task codes were`} longer than 20 characters and shortened, to leave the location room in P6's 40-character Activity ID: ${namesText(shortened, 'tactplan_codes_shortened')}.`);
+  notes.push(...codesShortened('task code', 'task codes', 20, "to leave the location room in P6's 40-character Activity ID", short, 'tactplan_codes'));
   if (find(/quantit/i)) notes.push('Quantities.csv was read for nothing: Tactplan’s export does not say which task each quantity belongs to; the durations are kept as they are.');
-  return { model: { version: 1, project: 'TACTPLAN', levels, locations, tasks: [...tasks.values()].filter((t) => t.segments.length), links: [] }, start, notes };
+  return { model: { version: 1, project: 'TACTPLAN', levels, locations, tasks: [...tasks.values()].filter((t) => t.segments.length), links: [] }, start, notes, hoursPerDay: hpd };
 }

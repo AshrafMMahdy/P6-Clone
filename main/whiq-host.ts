@@ -225,17 +225,17 @@ export class WhiqHost {
     if (!r.ok || !r.body) throw new Error(`The agent's event stream did not open (HTTP ${r.status}).`);
     const reader = r.body.getReader(), dec = new TextDecoder();
     void (async () => {
-      let buf = '', heard = false; // heard: the stream carried anything (an event or the server's heartbeat) before it ended
+      let buf = '', heard = false; // heard: the stream carried an event or the server's heartbeat before it ended (not only the ":ok" it opens with)
       try {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          heard = true;
           buf += dec.decode(value, { stream: true });
           // server-sent events: blocks separated by a blank line; "data:" lines carry the JSON, ":" lines are comments
           let at: number;
           while ((at = buf.indexOf('\n\n')) >= 0) {
             const block = buf.slice(0, at); buf = buf.slice(at + 2);
+            if (block.trim() !== ':ok') heard = true;
             const data = block.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
             if (!data) continue;
             try { onEvent(JSON.parse(data) as AgentEvent); } catch { /* not JSON: ignore */ }

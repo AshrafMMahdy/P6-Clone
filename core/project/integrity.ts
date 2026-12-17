@@ -74,7 +74,16 @@ export function cycles(db: Db, table: string, only?: Row[]): Problem[] {
       if (x && state.get(x[key]) === 1) for (let i = path.indexOf(x[key]); i < path.length; i++) onCycle.add(path[i]);
       for (const id of path) state.set(id, 2);
     }
-    for (const r of only ?? all) if (onCycle.has(r[key])) out.push({ key: `cycle|${table}|${f}|${r[key]}`, message: `The ${wordOf(table)} ${label(r, table) || r[key]} would be its own ancestor (a parent cycle); P6 rejects that.`, count: 1 });
+    // (a row naming itself as parent is on a cycle even where its id is shared with another row, which the walk by id reaches instead:
+    // item 76, review — each key once)
+    const said = new Set<string>();
+    for (const r of only ?? all) {
+      if (!(onCycle.has(r[key]) || (r[f] && r[f] === r[key]))) continue;
+      const k = `cycle|${table}|${f}|${r[key]}`;
+      if (said.has(k)) continue;
+      said.add(k);
+      out.push({ key: k, message: `The ${wordOf(table)} ${label(r, table) || r[key]} would be its own ancestor (a parent cycle); P6 rejects that.`, count: 1 });
+    }
   }
   return out;
 }

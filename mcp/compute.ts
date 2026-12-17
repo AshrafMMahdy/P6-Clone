@@ -190,15 +190,16 @@ export function logTmp(log: SharedArrayBuffer, path: string): void {
 export const readTmpLog = (log: SharedArrayBuffer): string[] => Buffer.from(new Uint8Array(log, 4, Atomics.load(new Int32Array(log, 0, 1), 0))).toString('utf8').split('\0').filter(Boolean);
 /** The folders a call may have written into: those of the temporary files logged, and those its arguments name (a path, or a folder). */
 function foldersOf(logged: string[], a: Record<string, any>): string[] {
-  // (every folder the log or the arguments name, and the write folder a default export goes to: the arguments are the call's own, already in memory,
-  // so all of them are walked — a temporary file in a folder left unwalked would stay and be named nowhere)
+  // (the folders the log and the arguments name, and the write folder a default export goes to)
   const base = config.writeRoot ?? config.root ?? safeCwd(), dirs = new Set([...logged.map((t) => dirname(t)), ...(writeBase() ? [writeBase()!] : [])]), seen = new Set<object>();
-  const walk = (v: unknown) => {
+  const walk = (v: unknown, depth: number) => {
+    // AGREED LIMIT (owner, 2026-11-28): 40 folders, 3 levels — the clean-up after a worker ended mid-call looks no further for its temporary files (the cancel says which stayed) — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
+    if (dirs.size > 40 || depth > 3) return;
     if (typeof v === 'string') {
       try { const p = resolve(base, v); dirs.add(dirname(p)); if (existsSync(p) && statSync(p).isDirectory()) dirs.add(p); } catch { /* not a path */ }
-    } else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x); }
+    } else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth + 1); }
   };
-  walk(a);
+  walk(a, 0);
   return [...dirs];
 }
 /** After a worker was ended mid-call: remove the temporary files it left (the ones logged, and any of this job's by name), and say

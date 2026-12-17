@@ -110,7 +110,7 @@ test('15: saving to MPX or Microsoft Project XML says every kind of data the for
   const o = await call('open_file', { path: sampleCopy('Tower-A_edited.xer'), lenient: true });
   const s = await call('save', { handle: o.handle, path: 'tower-a-edited.mpx' });
   const lost = (s.notes ?? []).filter((n: string) => /^Not written to /.test(n));
-  assert.deepEqual(lost, ['Not written to MPX: expenses (2), steps (2), user-defined field values (2), notebook topics (2), activity code assignments (2), role on an assignment (1), resource curve on an assignment (1), cost accounts on assignments (3), responsible managers (OBS) of WBS elements (3); save as XER to keep them.']);
+  assert.deepEqual(lost, ['Not written to MPX: expenses (2), steps (2), user-defined field values (2), notebook topics (2), activity code assignments (2), role on an assignment (1), resource curve on an assignment (1), cost accounts on assignments (3), responsible managers (OBS) of WBS elements (3), saved baseline (an MPX file written here holds none) (1); save as XER to keep them.']);
   const x = await call('save', { handle: o.handle, path: 'tower-a-edited.xml', format: 'mspdi' });
   const lostX = (x.notes ?? []).filter((n: string) => /^Not written to /.test(n));
   assert.deepEqual(lostX, ['Not written to Microsoft Project XML: expenses (2), steps (2), notebook topics (2), activity code assignments (2), role on an assignment (1), resource curve on an assignment (1), cost accounts on assignments (3), responsible managers (OBS) of WBS elements (3); save as XER to keep them.']);

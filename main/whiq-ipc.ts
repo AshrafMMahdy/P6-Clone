@@ -61,19 +61,31 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     watching.clear();
   };
   /** The chat's live events forwarded to the window, once per chat and again after the agent restarted. */
-  const watch = async (chatId: string) => {
-    if (watching.has(chatId)) return;
+  const opening = new Map<string, Promise<void>>();
+  const watch = (chatId: string): Promise<void> => {
+    // the chat's stream is held from the moment it is asked for: a second watch() while it opens waits for the same one (two calls
+    // racing past the check opened two streams, item 76 review)
+    const pending = opening.get(chatId);
+    if (pending) return pending;
+    if (watching.has(chatId)) return Promise.resolve();
+    let off: (() => void) | null = null, stopped = false;
+    const stop = () => { stopped = true; off?.(); };
+    watching.set(chatId, stop);
     // a stream that ends by itself (the agent server closed it, or Node's fetch gave up after 300 s with no data — not reached while the server's 15 s
     // heartbeat runs) is opened again at once, so no event is lost without a word; one that cannot be opened again is said in the chat (item 76)
-    const off = await host.stream(chatId, (e) => { send(chatId, e); if (e.type === 'preview_update' || e.type === 'done') void syncFiles(chatId); },
+    const p = host.stream(chatId, (e) => { send(chatId, e); if (e.type === 'preview_update' || e.type === 'done') void syncFiles(chatId); },
       (heard) => {
-        if (watching.get(chatId) !== off) return;
+        if (watching.get(chatId) !== stop) return;
         watching.delete(chatId);
-        // (a stream that ended without carrying anything is not opened again in a loop: said instead)
+        // (a stream that ended carrying nothing past the ":ok" it opens with is not opened again in a loop: said instead)
         if (!heard) { send(chatId, { type: 'agent_down', message: "The agent's live events stopped: its event stream ended as soon as it opened. Send a message to open it again." }); return; }
-        void watch(chatId).catch((e) => send(chatId, { type: 'agent_down', message: `The agent's live events stopped and could not be opened again: ${(e as Error).message}` }));
-      });
-    watching.set(chatId, off);
+        // (opened again once this opening is settled: an end heard before it settled would otherwise be handed the same opening back)
+        void p.then(() => watch(chatId)).catch((e) => send(chatId, { type: 'agent_down', message: `The agent's live events stopped and could not be opened again: ${(e as Error).message}` }));
+      })
+      .then((o) => { off = o; if (stopped) o(); }, (e: unknown) => { if (watching.get(chatId) === stop) watching.delete(chatId); throw e; })
+      .finally(() => opening.delete(chatId));
+    opening.set(chatId, p);
+    return p;
   };
 
   // ---- the chat's working folder: where its files are copied to and attachments go (asked for when first needed)

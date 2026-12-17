@@ -32,7 +32,7 @@ export function registerLob(getWin: () => BrowserWindow | null): void {
       const t = readTactplan(dirname(p));
       // a Tactplan grid gives no hours a day (8, P6's default) and may give no start (today): both said in the import's notes (item 26, desktop C34, C35)
       const start = t.start ?? new Date().toISOString().slice(0, 10);
-      return { name: basename(dirname(p)), model: t.model, start, hoursPerDay: 8, notes: [...t.notes, ...lobImportNotes({ start, ownStart: !!t.start, vico: false, tactplanHours: 8 })] };
+      return { name: basename(dirname(p)), model: t.model, start, hoursPerDay: t.hoursPerDay, notes: [...t.notes, ...lobImportNotes({ start, ownStart: !!t.start, vico: false, tactplanHours: t.hoursPerDay })] };
     } catch (e) { return { error: (e as Error).message }; }
   });
 }

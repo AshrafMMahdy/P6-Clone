@@ -136,7 +136,7 @@ export const riskPercentHeld = (held: { id: string; pct: number }[]): string => 
  *  written for. The same sentences for the agent's lob_import and the desktop's import. */
 export const lobImportNotes = (o: { start: string; ownStart: boolean; firstSegment?: string | null; vico: boolean; holidayYears?: [number, number] | null; tactplanHours?: number }): string[] => [
   ...(o.ownStart ? [] : [o.vico ? (o.firstSegment ? `The plan has no start date of its own: it starts at its first segment's start, ${o.start}.` : `The plan has no start date and no dated segment: it starts today, ${o.start}.`) : `The grid has no start date: the plan starts today, ${o.start}.`]),
-  ...(o.tactplanHours != null ? [`A Tactplan grid gives no hours a day: ${o.tactplanHours} hours a day are used (${o.tactplanHours === 8 ? "P6's default" : 'the hours a day the file was opened with'}).`] : []),
+  ...(o.tactplanHours != null ? [`A Tactplan grid gives no hours a day: each task works ${o.tactplanHours} hours a day (P6's default), so its durations in days are kept as the grid gives them.`] : []),
   ...(o.holidayYears ? [`The Vico calendar's holidays are written for ${o.holidayYears[0]} to ${o.holidayYears[1]}: a plan running past ${o.holidayYears[1]} has no holidays after it.`] : []),
 ];
 /** A list cut: n of N shown, the file that holds all of them (none: said without a file). */
@@ -256,3 +256,27 @@ export const leveledDatesNote = (preserve: boolean): string => (preserve
   : 'Every date and float was recalculated with the leveling in it: the early dates are the leveled dates, and the late dates are brought forward where the resources do not allow them (Preserve scheduled early and late dates is off).');
 /** A schedule calculation works the dates out again from the logic alone: said with every leveling that moved something. */
 export const scheduleRemovesLeveling = 'schedule calculates the dates again without the resources\' limits, which removes this leveling; schedule with level_resources: true levels again after calculating.';
+
+/** Codes held to `max` characters and kept unique with "-2", "-3"... (`caseless`: "AB" and "ab" clash, as P6's code values
+ *  do): `code(full, label)` gives each its code once, and the lists
+ *  tell a code that was longer and shortened from one that was not but was renamed because a shortened one had taken it (item 76,
+ *  review: both were said as "shortened"). */
+export function shortCodes(max: number, caseless = false) {
+  const known = new Map<string, string>(), used = new Set<string>(), shortened: string[] = [], renamed: string[] = [];
+  const key = (c: string) => (caseless ? c.toLowerCase() : c);
+  const code = (full: string, label = full): string => {
+    const k = known.get(full);
+    if (k) return k;
+    let c = full.slice(0, max);
+    for (let n = 2; used.has(key(c)); n++) c = `${full.slice(0, max - String(n).length - 1)}-${n}`;
+    used.add(key(c)); known.set(full, c);
+    if (c !== full) (full.length > max ? shortened : renamed).push(`${label} → ${c}`);
+    return c;
+  };
+  return { code, shortened, renamed };
+}
+/** The notes for `shortCodes`' lists: what was shortened past `max` and why (`why`, a clause), and what was renamed for a clash. */
+export const codesShortened = (what: string, whats: string, max: number, why: string, s: { shortened: string[]; renamed: string[] }, tag: string): string[] => [
+  ...(s.shortened.length ? [`${s.shortened.length === 1 ? `A ${what} was` : `${s.shortened.length} ${whats} were`} longer than ${max} characters and shortened, ${why}: ${namesText(s.shortened, `${tag}_shortened`)}.`] : []),
+  ...(s.renamed.length ? [`${s.renamed.length === 1 ? `A ${what} was` : `${s.renamed.length} ${whats} were`} renamed, as a shortened one had taken ${s.renamed.length === 1 ? 'it' : 'theirs'}: ${namesText(s.renamed, `${tag}_renamed`)}.`] : []),
+];

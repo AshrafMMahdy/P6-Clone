@@ -5,6 +5,7 @@ import { readXlsx } from '../excel/xlsx.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inWorker } from './jobWorker.ts';
+import { namesText } from '../notes.ts';
 import { read4dWorkerPath } from './runtime.ts';
 
 /** readImport4d in a process of its own (read4dWorker.ts), watched like the other workers: a reader that is stuck ends only itself and
@@ -53,7 +54,7 @@ export async function navisworksToImport(path: string): Promise<Imported4d> {
     return { name: t.name, id: t.name, start: t.plannedStart ?? undefined, finish: t.plannedFinish ?? undefined, actualStart: t.actualStart ?? undefined, actualFinish: t.actualFinish ?? undefined, type: t.type, attached };
   });
   const resolved = n.sets.filter((s): s is { name: string; guids: string[] } => s.guids !== null).map((s) => ({ name: s.name, conditions: [], guids: s.guids }));
-  return { source: /\.nwf$/i.test(path) ? 'nwf' : 'nwd', tasks, links: [], sets: [...resolved, ...made], notes: [...n.notes, ...(summaries.length ? [`Summary tasks left out (their children are the activities): ${summaries.slice(0, 10).join(', ')}.`] : [])] };
+  return { source: /\.nwf$/i.test(path) ? 'nwf' : 'nwd', tasks, links: [], sets: [...resolved, ...made], notes: [...n.notes, ...(summaries.length ? [`Summary tasks left out (their children are the activities): ${namesText(summaries, 'summary tasks')}.`] : [])] };
 }
 
 /** XML text by its byte-order mark, else the encoding its declaration names, else UTF-8 (what Navisworks and the

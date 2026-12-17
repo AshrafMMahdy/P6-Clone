@@ -14,13 +14,13 @@
 //    late units or cost per period, the limit, over-allocation and its severity.
 // Spreading is linear over each activity's working time. Values are hours (units) or the project currency (cost).
 import { maxOf, minOf } from '../arrays.ts';
-import { noDataDateReason, andList, projectsText, baselineChosen, cap, currentPlanUsed, notAssessed, refusal, tidyNotes } from '../notes.ts';
+import { noDataDateReason, andList, projectsText, baselineChosen, cap, currentPlanUsed, DataError, notAssessed, refusal, tidyNotes } from '../notes.ts';
 import { baselineOf, currentPlanNotes, dataDateAssumedNotes, dataDateGaps, namesText } from './common.ts';
 import { groupBy, indexBy, rows, type Db, type Row } from '../db.ts';
 import { formatP6Date, parseP6Date } from '../dates.ts';
 import { activityCosts, assignedBaselineId, earnedValue, percentComplete, plannedShare, sumLines } from '../cost/rollup.ts';
 import { calendarResolver } from '../schedule/cpm.ts';
-import { bucketStart, nextBucket, resourceLimits, spreadUsage, tooManyPeriods, type UsageBucket } from '../resource/usage.ts';
+import { bucketStart, nextBucket, resourceLimits, spreadUsage, tooManyPeriods, type SpanEnds, type UsageBucket } from '../resource/usage.ts';
 import type { WorkCalendar } from '../calendar/calendar.ts';
 
 const n = (s: string | undefined) => Number(s || 0) || 0;
@@ -33,10 +33,10 @@ export interface Grid { starts: number[]; ends: number[] }
 // never cut — why: item 26 rule 5 (classified in item 76) — necessary because every period is a slot of every curve and resource row, and one date
 // centuries out (a mistyped year) would make a chart take memory without end.
 export const CURVE_PERIODS = 5000;
-export function makeGrid(from: number, to: number, period: 'week' | 'month', instead = ''): Grid {
+export function makeGrid(from: number, to: number, period: 'week' | 'month', instead = '', ends?: SpanEnds): Grid {
   const starts: number[] = [];
   for (let t = bucketStart(from, period as UsageBucket); t < to; t = nextBucket(t, period as UsageBucket)) {
-    if (starts.length >= CURVE_PERIODS) throw tooManyPeriods(from, to, period, CURVE_PERIODS, instead);
+    if (starts.length >= CURVE_PERIODS) throw tooManyPeriods(from, to, period, CURVE_PERIODS, instead, ends);
     starts.push(t);
   }
   return { starts, ends: starts.map((s) => nextBucket(s, period as UsageBucket)) };
@@ -73,6 +73,10 @@ export interface ProgressCurves {
 
 /** The call is refused (progressCurves throws this): the message says why, next what to do. The MCP layer turns it into the tool's refusal. */
 export class CurvesRefused extends Error { next: string; constructor(message: string, next: string) { super(message); this.next = next; } }
+/** A refusal of the curves, the periods or the histograms in the words a screen shows (message and what to do), or null for any
+ *  other error (item 76, review: two screens let these through, and one blanked the window). */
+export const refusedText = (e: unknown): string | null =>
+  e instanceof CurvesRefused ? `${e.message} ${e.next}` : e instanceof DataError ? `${e.message} ${e.hint}` : null;
 
 export function progressCurves(db: Db, projIds: string[], o: { period?: 'week' | 'month'; units?: 'cost' | 'hours' | 'duration'; from?: number; to?: number; taskIds?: Set<string> } = {}): ProgressCurves {
   const period = o.period ?? 'month', units = o.units ?? 'cost';
@@ -123,12 +127,14 @@ export function progressCurves(db: Db, projIds: string[], o: { period?: 'week' |
     return [d(b.target_start_date || b.early_start_date), d(b.target_end_date || b.early_end_date)] as const;
   };
   let from = o.from ?? Infinity, to = o.to ?? -Infinity;
+  // which activity set each end (null: the call's own from / to), for a refusal that names it
+  const ends: SpanEnds = { from: o.from != null ? null : '', to: o.to != null ? null : '' };
   if (o.from == null || o.to == null) for (const t of tasks) {
     const [ps, pf] = spanOf(t);
-    for (const x of [ps, d(t.act_start_date), d(t.early_start_date)]) if (x != null && o.from == null) from = Math.min(from, x);
-    for (const x of [pf, d(t.act_end_date), d(t.early_end_date), d(t.late_end_date)]) if (x != null && o.to == null) to = Math.max(to, x);
+    for (const x of [ps, d(t.act_start_date), d(t.early_start_date)]) if (x != null && o.from == null && x < from) { from = x; ends.from = t.task_code; }
+    for (const x of [pf, d(t.act_end_date), d(t.early_end_date), d(t.late_end_date)]) if (x != null && o.to == null && x > to) { to = x; ends.to = t.task_code; }
   }
-  const g = Number.isFinite(from) && Number.isFinite(to) && to > from ? makeGrid(from, to, period, period === 'week' ? 'pass from and to for a shorter span, or period month' : 'pass from and to for a shorter span') : { starts: [], ends: [] };
+  const g = Number.isFinite(from) && Number.isFinite(to) && to > from ? makeGrid(from, to, period, period === 'week' ? 'pass from and to for a shorter span, or period month' : 'pass from and to for a shorter span', ends) : { starts: [], ends: [] };
   const N = g.starts.length;
   let plannedBac = 0, undatedBac = 0, plannedEv = 0, p0 = Infinity, p1 = -Infinity; // the planned value that was spread, the value earned on it, and the span it is spread over (Earned Schedule)
   const pv = new Array(N).fill(0), ev = new Array(N).fill(0), ac = new Array(N).fill(0), early = new Array(N).fill(0), late = new Array(N).fill(0);
@@ -277,9 +283,14 @@ export function resourceHistograms(db: Db, projIds: string[], o: { resources?: s
   const ids = [...new Set(asg.map((a) => a.rsrc_id))].filter((id) => !want || want.has((R.get(id)?.rsrc_short_name ?? '').toLowerCase()));
   const d = (v?: string) => parseP6Date(v);
   let from = Infinity, to = -Infinity;
-  for (const a of asg) { const t = tasks.get(a.task_id); for (const x of [d(a.target_start_date || t?.target_start_date), d(a.act_start_date || t?.act_start_date), d(t?.early_start_date)]) if (x != null) from = Math.min(from, x); for (const x of [d(a.target_end_date || t?.target_end_date), d(t?.early_end_date), d(t?.late_end_date)]) if (x != null) to = Math.max(to, x); }
+  const ends: SpanEnds = { from: '', to: '' };
+  for (const a of asg) {
+    const t = tasks.get(a.task_id);
+    for (const x of [d(a.target_start_date || t?.target_start_date), d(a.act_start_date || t?.act_start_date), d(t?.early_start_date)]) if (x != null && x < from) { from = x; ends.from = t?.task_code ?? ''; }
+    for (const x of [d(a.target_end_date || t?.target_end_date), d(t?.early_end_date), d(t?.late_end_date)]) if (x != null && x > to) { to = x; ends.to = t?.task_code ?? ''; }
+  }
   if (!Number.isFinite(from) || !(to > from)) return { report: 'Resource Histogram', period, resources: [] };
-  const g = makeGrid(from, to, period, period === 'week' ? 'pass period month' : '');
+  const g = makeGrid(from, to, period, period === 'week' ? 'pass period month' : '', ends);
   const cals = calendarResolver(db, []);
   const limits = resourceLimits(db);
   const projOf = (t?: Row) => rows(db, 'PROJECT').find((p) => p.proj_id === t?.proj_id);

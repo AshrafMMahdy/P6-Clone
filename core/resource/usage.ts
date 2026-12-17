@@ -44,15 +44,22 @@ const num = (s: string | undefined) => Number(s || 0) || 0;
 // of every resource's rows, and one date centuries out (a mistyped year) would make the spread take memory without end.
 export const USAGE_PERIODS = 20000;
 /** A chart over more periods than its bound: the refusal, naming the dates and the bound (never a chart cut at the bound). `instead`: the caller's way to a shorter span. */
-export function tooManyPeriods(from: number, to: number, bucket: UsageBucket, bound: number, instead: string): DataError {
+/** Where each end of a span came from: an activity's date (its Activity ID) or the call's own from / to (null). */
+export interface SpanEnds { from: string | null; to: string | null }
+export function tooManyPeriods(from: number, to: number, bucket: UsageBucket, bound: number, instead: string, ends?: SpanEnds): DataError {
   const day = (t: number) => formatP6Date(t).slice(0, 10);
-  return new DataError('dates_out_of_range', `The dates run from ${day(from)} to ${day(to)}: more than ${bound.toLocaleString('en-US')} ${bucket}s to chart.`, `A date that far out is most likely a mistyped year: correct that activity's date (edit)${instead ? `, or ${instead}` : ''}.`);
+  // (item 76, review: the hint said "that activity" without naming it, and blamed an activity when the call's own from / to made the span)
+  const whose = (code: string | null | undefined, t: number, side: string) => (code === null ? `the ${side} you passed (${day(t)})` : code ? `activity ${code}'s (${day(t)})` : day(t));
+  const named = ends ? `The earliest date is ${whose(ends.from, from, 'from')}, the latest ${whose(ends.to, to, 'to')}. ` : '';
+  const yours = ends && ends.from === null && ends.to === null;
+  const fix = yours ? 'pass a from and to closer together' : `a date that far out is most likely a mistyped year: correct that activity's date (edit)${instead ? `, or ${instead}` : ''}`;
+  return new DataError('dates_out_of_range', `The dates run from ${day(from)} to ${day(to)}: more than ${bound.toLocaleString('en-US')} ${bucket}s to chart.`, `${named}${fix[0].toUpperCase()}${fix.slice(1)}.`);
 }
-export function spreadUsage(db: Db, projIds: string[], opts: { start: number; end: number; bucket: UsageBucket; rsrcId?: string }): UsageResult {
+export function spreadUsage(db: Db, projIds: string[], opts: { start: number; end: number; bucket: UsageBucket; rsrcId?: string; ends?: SpanEnds }): UsageResult {
   const buckets: number[] = [];
   if (Number.isFinite(opts.start) && Number.isFinite(opts.end) && opts.end > opts.start) {
     for (let t = bucketStart(opts.start, opts.bucket); t < opts.end; t = nextBucket(t, opts.bucket)) {
-      if (buckets.length >= USAGE_PERIODS) throw tooManyPeriods(opts.start, opts.end, opts.bucket, USAGE_PERIODS, '');
+      if (buckets.length >= USAGE_PERIODS) throw tooManyPeriods(opts.start, opts.end, opts.bucket, USAGE_PERIODS, '', opts.ends);
       buckets.push(t);
     }
   }

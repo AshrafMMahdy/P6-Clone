@@ -303,22 +303,23 @@ export function runTool(name: string, args: Record<string | symbol, any>, db: Db
       // when the logic goes on past them) — why: item 26 rule 4, "Defaults - agreed" (classified in item 76) — arbitrary by agreement.
       const lv = (v: number | undefined) => v ?? 3;
       const relFF = relationshipFloat(db, ctx);
-      const perLevel: number = args.max_per_level ?? Infinity, deeper: string[] = [];
+      const perLevel: number = args.max_per_level ?? Infinity, past = { predecessors: [] as string[], successors: [] as string[] };
       const code = (id: string) => ctx.taskById.get(id)?.task_code ?? id;
       const one = (t: Row) => {
         const tr = traceLogic(ctx as never, t.task_id, { preds: lv(args.predecessors), succs: lv(args.successors), drivingOnly: !!args.driving_only, maxPerLevel: perLevel }, relFF);
-        // (the logic past the levels traced, said with the argument that reaches it)
-        for (const k of ['predecessors', 'successors'] as const) if (tr.beyond[k]) deeper.push(`${many ? `${t.task_code}: ` : ''}${cap(k)} go on past level ${lv(args[k])}${args[k] == null ? ` (the levels traced when ${k} is not given)` : ''}; pass ${k} for more.`);
+        // (the logic past the levels traced: one note a direction, naming the activities, with the argument that reaches it)
+        for (const k of ['predecessors', 'successors'] as const) if (tr.beyond[k]) past[k].push(t.task_code);
         return {
         activity: brief(t),
         levels: [...tr.levels].sort((a, b) => a[0] - b[0]).filter(([l]) => l !== 0).map(([l, ids]) => ({ level: l, direction: l < 0 ? 'predecessors' : 'successors', activities: ids.map((id) => brief(ctx.taskById.get(id)!)), ...(tr.more.get(l) ? { more_not_listed: tr.more.get(l) } : {}) })),
         links: tr.links.map((x) => ({ pred: code(x.from), succ: code(x.to), type: (x.rel.pred_type || 'PR_FS').slice(3), lag_days: days(x.rel.lag_hr_cnt || '0', dh.rel(x.rel)), free_float_days: x.ff == null ? null : days(x.ff / 60, dh.rel(x.rel)), driving: x.ff === 0 })),
         };
       };
-      if (!many) { const r = one(found[0][1]!); return { ...r, ...(deeper.length ? { notes: deeper } : {}) }; }
+      const deeper = () => (['predecessors', 'successors'] as const).filter((k) => past[k].length).map((k) => `${cap(k)} go on past level ${lv(args[k])}${many ? ` for ${namesText(past[k], `${k}_go_on`)}` : ''}${args[k] == null ? ` (the levels traced when ${k} is not given)` : ''}; pass ${k} for more.`);
+      if (!many) { const r = one(found[0][1]!), n = deeper(); return { ...r, ...(n.length ? { notes: n } : {}) }; }
       const missing = found.filter(([, t]) => !t).map(([id]) => id);
-      const traces = found.filter(([, t]) => t).map(([, t]) => one(t!));
-      return { traces, ...(missing.length ? { not_found: missing } : {}), ...(deeper.length ? { notes: deeper } : {}) };
+      const traces = found.filter(([, t]) => t).map(([, t]) => one(t!)), deeperNotes = deeper();
+      return { traces, ...(missing.length ? { not_found: missing } : {}), ...(deeperNotes.length ? { notes: deeperNotes } : {}) };
     }
     case 'earned_value': {
       const costs = activityCosts(db, [...open]);

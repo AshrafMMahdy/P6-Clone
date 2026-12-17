@@ -29,7 +29,7 @@ import type { Finding } from '../findings.ts';
 import type { Shift } from '../calendar/clndr-data.ts';
 import { formatP6Date, minutesToSerial, parseP6Date, serialToMinutes } from '../dates.ts';
 import { p6num } from '../schedule/cpm.ts';
-import { defaultShifts, emptyTask, projectFromDb, projectToDb, type MAssign, type MCal, type MPred, type MProject, type MRes, type MTask, type P6Extra, type RelType } from './shared.ts';
+import { defaultShifts, emptyTask, MSP_FIRST_DAY, MSP_LAST_DAY, MSP_RANGE_WORDS, projectFromDb, projectToDb, type MAssign, type MCal, type MPred, type MProject, type MRes, type MTask, type P6Extra, type RelType } from './shared.ts';
 
 const MARKER = 'P6CLONE: Text1=Activity ID, Text2=Activity Type, Text3=Constraint, Text4=Calendar, Text5=Secondary Constraint, Text6=Duration Type';
 
@@ -167,7 +167,10 @@ function readMpx(text: string, findings: Finding[]): MProject {
     const working = yes(f[3]);
     let ss = working ? shifts(f, 4) : [];
     if (working && !ss.length) ss = defaultShifts();
-    for (let d = minutesToSerial(a); d <= Math.min(minutesToSerial(b), minutesToSerial(a) + 20000); d++) c.exceptions.set(d, ss.map((x) => ({ ...x })));
+    // within Microsoft Project's dates, and said past them, as an MSPDI file's (item 76, review: a cut at 20,000 days without a word)
+    const d0 = minutesToSerial(a), d1 = minutesToSerial(b);
+    if (d0 < MSP_FIRST_DAY || d1 > MSP_LAST_DAY) findings.push({ severity: 'warning', code: 'MSP_CAL_RANGE', table: 'CALENDAR', key: c.uid, message: `Calendar ${c.name}: exception ${date(f[1])}..${date(f[2]) || date(f[1])} reaches ${MSP_RANGE_WORDS}.`, p6: 'P6 stores exceptions day by day.' });
+    for (let d = Math.max(d0, MSP_FIRST_DAY); d <= Math.min(d1, MSP_LAST_DAY); d++) c.exceptions.set(d, ss.map((x) => ({ ...x })));
   };
   const newCal = (name: string, isBase: boolean, days: string[], baseName?: string): MCal => {
     const c: MCal = { uid: String(m.calendars.length + 1), name: name || `Calendar ${m.calendars.length + 1}`, isBase, week: [null, null, null, null, null, null, null], exceptions: new Map() };

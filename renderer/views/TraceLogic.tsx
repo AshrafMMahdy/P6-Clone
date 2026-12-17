@@ -40,6 +40,7 @@ export function TraceLogic() {
         <label>Predecessor levels {levelSel(preds, setPreds)}</label>
         <label>Successor levels {levelSel(succs, setSuccs)}</label>
         <label><input type="checkbox" checked={drivingOnly} onChange={(e) => setDrivingOnly(e.target.checked)} /> Driving relationships only</label>
+        {trace && (trace.beyond.predecessors || trace.beyond.successors) && <span className="muted">{[trace.beyond.predecessors && `predecessors go on past level ${preds}`, trace.beyond.successors && `successors go on past level ${succs}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}: raise the levels to see more.</span>}
         <span className="muted" style={{ marginLeft: 'auto' }}>Solid = driving, dashed = non-driving, red = critical. Click a box to trace from it.</span>
       </div>
       {!t || !trace ? <div className="tabbody muted">Select an activity to trace its logic.</div> : (

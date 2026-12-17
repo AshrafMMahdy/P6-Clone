@@ -6,7 +6,7 @@ import { parseP6Date } from '../../core/dates.ts';
 import type { Db } from '../../core/db.ts';
 import { COLUMN_BY_ID, COLUMNS, extraColumns } from '../model.ts';
 import { FILTERS, userFilters } from '../views/activityRows.ts';
-import { PAGE_DEFAULT, PAPERS } from './layout.ts';
+import { marginsLeaveNoRoom, PAGE_DEFAULT, PAPERS, type Paper } from './layout.ts';
 
 export interface PrintProblem { message: string; hint: string }
 export interface PrintArgs { settings?: unknown; filter?: unknown; group_by?: unknown; sort_by?: unknown; path?: unknown }
@@ -75,14 +75,15 @@ function check(db: Db, a: PrintArgs, kind: 'schedule' | 'report'): void {
     const [range, from, to] = [get('range'), get('from'), get('to')];
     if (range === 'custom' && (from == null || to == null)) refuse('settings.range "custom" needs settings.from and settings.to (the timescale\'s start and finish), so nothing was printed.', 'Send both dates, YYYY-MM-DD, or range "project" for the project\'s span.');
     if (range !== 'custom' && (from != null || to != null)) refuse('settings.from and settings.to set the timescale only with settings.range "custom", so nothing was printed.', 'Add range: "custom", or leave the dates out for the project\'s span.');
-    // the margins leave room on the paper (its size and turn as sent, else the print's defaults, PAGE_DEFAULT)
+    // the margins leave room on the paper (its size and turn as sent, else the print's defaults, PAGE_DEFAULT; a side not sent is the
+    // default's, as the print fills it — item 76, review: it was counted as 0)
     const mg = get('margins') as Record<string, number> | undefined;
     if (mg && typeof mg === 'object') {
-      const pk = Object.keys(PAPERS).find((p) => p.toLowerCase() === String(get('paper') ?? PAGE_DEFAULT.paper).toLowerCase()) ?? PAGE_DEFAULT.paper;
+      const pk = (Object.keys(PAPERS).find((p) => p.toLowerCase() === String(get('paper') ?? PAGE_DEFAULT.paper).toLowerCase()) ?? PAGE_DEFAULT.paper) as Paper;
       const land = typeof get('landscape') === 'boolean' ? get('landscape') === true : PAGE_DEFAULT.landscape;
-      const [pw, ph] = land ? [PAPERS[pk as keyof typeof PAPERS][1], PAPERS[pk as keyof typeof PAPERS][0]] : PAPERS[pk as keyof typeof PAPERS];
-      const across = (mg.left ?? 0) + (mg.right ?? 0), down = (mg.top ?? 0) + (mg.bottom ?? 0);
-      if (across >= pw || down >= ph) refuse(`settings.margins leave no room on ${pk} paper (${pw} x ${ph} mm${land ? ', landscape' : ''}): left and right take ${across} mm, top and bottom ${down} mm, so nothing was printed.`, `Send margins that add up to less than the paper: under ${pw} mm across and ${ph} mm down.`);
+      const d = PAGE_DEFAULT.margins;
+      const why = marginsLeaveNoRoom(pk, land, { top: mg.top ?? d.top, bottom: mg.bottom ?? d.bottom, left: mg.left ?? d.left, right: mg.right ?? d.right });
+      if (why) { const [said, next] = why.split(' Send '); refuse(`settings.${said.slice('The '.length, -1)}, so nothing was printed.`, `Send ${next}`); }
     }
     if (from != null && to != null && parseP6Date(String(from))! > parseP6Date(String(to))!) refuse(`settings.from (${from}) is after settings.to (${to}), so nothing was printed.`, 'Send the earlier date as from.');
   }

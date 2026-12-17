@@ -32,8 +32,15 @@ export const PAGE_DEFAULT: PageSetup = {
   range: 'project', from: '', to: '',
 };
 export const PAGES_KEY = 'p6clone.pageSetup';
+/** Why margins leave no room on the paper (its size and turn), or null when they leave some: one rule for an agent's print settings
+ *  (renderer/print/check.ts) and the desktop's Page Setup (item 76, review: the desktop took margins of any size). */
+export function marginsLeaveNoRoom(paper: Paper, landscape: boolean, m: { top: number; bottom: number; left: number; right: number }): string | null {
+  const [pw, ph] = landscape ? [PAPERS[paper][1], PAPERS[paper][0]] : PAPERS[paper];
+  const across = m.left + m.right, down = m.top + m.bottom;
+  return across >= pw || down >= ph ? `The margins leave no room on ${paper} paper (${pw} x ${ph} mm${landscape ? ', landscape' : ''}): left and right take ${across} mm, top and bottom ${down} mm. Send margins that add up to less than the paper: under ${pw} mm across and ${ph} mm down.` : null;
+}
 /** The settings as an AI model or MCP client needs to know them. */
-export const PRINT_GUIDE = 'Print settings (all optional; snake_case or camelCase): paper (Letter, Legal, Tabloid, A4, A3, A2, A1), landscape (true/false), margins {top,bottom,left,right} in mm, font_pt (5-14), content ("both" = columns and Gantt side by side, "table" = columns only, "gantt" = Gantt only), table_share (% of width for the columns, 10-90), columns (list of column ids such as task_code, task_name, orig_dur, rem_dur, pct, start, finish, total_float; empty = the layout columns), show_links (relationship lines), show_baseline, show_legend, show_grid, range ("project" or "custom" with from/to dates), header and footer {show, left, center, right} with variables [Project ID] [Project Name] [Data Date] [Finish Date] [Print Date] [Layout] [Filter] [Page] [Pages]. PDFs written without the desktop app (CLI/MCP): font_path = a TrueType (.ttf) font for Arabic, Hebrew, Cyrillic, Greek or CJK text (else a system font is looked for: DejaVu Sans, Noto, FreeSans, Arial, Tahoma; env P6CLONE_FONT).';
+export const PRINT_GUIDE = 'Print settings (all optional; snake_case or camelCase): paper (Letter, Legal, Tabloid, A4, A3, A2, A1), landscape (true/false), margins {top,bottom,left,right} in mm (any of 0 or more that leave room on the paper; more is refused), font_pt (any above 0), content ("both" = columns and Gantt side by side, "table" = columns only, "gantt" = Gantt only), table_share (% of width for the columns, above 0 and below 100), columns (list of column ids such as task_code, task_name, orig_dur, rem_dur, pct, start, finish, total_float; empty = the layout columns), show_links (relationship lines), show_baseline, show_legend, show_grid, range ("project" or "custom" with from/to dates), header and footer {show, left, center, right} with variables [Project ID] [Project Name] [Data Date] [Finish Date] [Print Date] [Layout] [Filter] [Page] [Pages]. PDFs written without the desktop app (CLI/MCP): font_path = a TrueType (.ttf) font for Arabic, Hebrew, Cyrillic, Greek or CJK text (else a system font is looked for: DejaVu Sans, Noto, FreeSans, Arial, Tahoma; env P6CLONE_FONT).';
 export const VARIABLES = ['[Project ID]', '[Project Name]', '[Data Date]', '[Finish Date]', '[Print Date]', '[Layout]', '[Filter]', '[Page]', '[Pages]'];
 
 /** Settings from anywhere (saved, older versions, an AI tool call, MCP arguments in snake_case) made whole and valid. */
@@ -54,7 +61,8 @@ export function normalizePageSetup(o: unknown, base: PageSetup = PAGE_DEFAULT): 
     : s.showGantt === false ? 'table' : s.showTable === false ? 'gantt' : base.content;
   return {
     paper: paper ?? base.paper, landscape,
-    // (a saved setup's value that cannot print falls back to the default: the same rule renderer/print/check.ts refuses an agent's by, item 76)
+    // (a saved setup's margin that is not a number of 0 or more falls back to the default, as before; the room the margins leave on the
+    // paper is checked where they are set — renderer/print/check.ts for an agent, the Page Setup dialog for a person — by marginsLeaveNoRoom)
     margins: { top: num(m.top, base.margins.top, 0, Infinity), bottom: num(m.bottom, base.margins.bottom, 0, Infinity), left: num(m.left, base.margins.left, 0, Infinity), right: num(m.right, base.margins.right, 0, Infinity) },
     fontPt: num(s.fontPt, base.fontPt, Number.MIN_VALUE, Number.MAX_VALUE),
     header: band(s.header, base.header), footer: band(s.footer, base.footer),

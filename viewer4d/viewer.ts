@@ -516,6 +516,12 @@ function ui() { const g = over.getContext('2d'); if (g) drawOverlays(g, over.wid
 /** The composite frame (model + overlays) for the platform's client render and the video. */
 function composite(): HTMLCanvasElement {
   const W = canvas.width, H = canvas.height;
+  // a canvas larger than the graphics card draws gets a smaller drawing buffer without a word, and the pixels past it read blank:
+  // refused, naming the most this card holds (item 76; the size asked was once held to 3,840 x 2,160 silently)
+  if (gl.drawingBufferWidth < W || gl.drawingBufferHeight < H) {
+    const most = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+    throw new Error(`The picture asked, ${W} x ${H} pixels, is larger than this graphics card draws: it holds ${gl.drawingBufferWidth} x ${gl.drawingBufferHeight} at this shape (at most ${most[0]} x ${most[1]}). Ask for a smaller width and height; nothing was drawn.`);
+  }
   frameCanvas.width = W; frameCanvas.height = H;
   const g = frameCanvas.getContext('2d')!;
   // the model's pixels read from WebGL (drawImage of a WebGL canvas comes out blank under software rendering)

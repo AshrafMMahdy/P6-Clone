@@ -68,15 +68,19 @@ export function createPeriods(db: Db, start: number, count: number, lengthDays =
   if (!(count >= 1) || !Number.isInteger(count)) throw new Error('Number of periods must be a whole number of 1 or more.');
   if (!(lengthDays >= 1) || !Number.isInteger(lengthDays)) throw new Error('Period length must be a whole number of days.');
   const T = tbl(db, 'TSDATES', TSDATES_FIELDS);
-  const existing = T.rows.map(periodRange);
+  // the new periods follow each other without overlapping, so each is checked against the existing ones only: those starting
+  // before it ends (walked once, in order of start) overlap it when the latest end among them is after it starts. Ids are
+  // counted on from the largest (the check and the id each scanned every period: n², item 76)
+  const existing = T.rows.map(periodRange).sort((a, b) => a.start - b.start);
+  let id = Number(newId(db, 'TSDATES', 'ts_id')), k = 0, latestEnd = -Infinity;
   const out: Row[] = [];
   const s0 = dayStart(start);
   for (let i = 0; i < count; i++) {
     const s = s0 + i * lengthDays * MIN_PER_DAY, e = s + lengthDays * MIN_PER_DAY;
-    if (existing.some((x) => s < x.end && e > x.start)) continue;
-    const r: Row = { ts_id: newId(db, 'TSDATES', 'ts_id'), start_date: formatP6Date(s), end_date: formatP6Date(e - MIN_PER_DAY) };
+    for (; k < existing.length && existing[k].start < e; k++) latestEnd = Math.max(latestEnd, existing[k].end);
+    if (latestEnd > s) continue;
+    const r: Row = { ts_id: String(id++), start_date: formatP6Date(s), end_date: formatP6Date(e - MIN_PER_DAY) };
     T.rows.push(r);
-    existing.push(periodRange(r));
     out.push(r);
   }
   return out;

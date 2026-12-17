@@ -12,7 +12,7 @@ import type { Finding } from '../findings.ts';
 import { droppedOnSave, namesText } from '../notes.ts';
 import { selectRows } from '../xer/write.ts';
 import { hoursPerWeek, inheritExceptions, parseClndrData, scheduledCalendarDef, serializeClndrData, standardCalendar, type CalendarDef, type Shift } from '../calendar/clndr-data.ts';
-import { formatP6Date, parseP6Date } from '../dates.ts';
+import { formatP6Date, minutesToSerial, parseP6Date } from '../dates.ts';
 import { p6num, progressKey } from '../schedule/cpm.ts';
 import type { Ghosts, Kept, ProjectKept } from './keep.ts';
 import { TYPE_OF_KIND, type CfKind, type CfSubject } from './custom-fields.ts';
@@ -708,7 +708,16 @@ export function mspLossNote(db: Db, projIds: string[], format: 'mspdi' | 'mpx'):
     // Microsoft Project holds 11 baselines (Baseline, Baseline1-10): a saved baseline past them is not written (item 76: it was left out with no word)
     [format === 'mspdi' ? [...open].reduce((k, pid) => { const p = rows(db, 'PROJECT').find((r) => r.proj_id === pid); if (!p) return k; const written = new Set(baselineNumbers(db, p).values()); return k + rows(db, 'PROJECT').filter((b) => b._baseline_of === pid && !written.has(b.proj_id)).length; }, 0) : 0,
       'saved baseline past the 11 Microsoft Project holds (Baseline, Baseline1-10)', 'saved baselines past the 11 Microsoft Project holds (Baseline, Baseline1-10)'],
+    // the MPX writer writes no baseline: every saved one is left out, and said (item 76, review: it was said for MSPDI only)
+    [format === 'mpx' ? rows(db, 'PROJECT').filter((b) => !!b._baseline_of && open.has(b._baseline_of)).length : 0, 'saved baseline (an MPX file written here holds none)', 'saved baselines (an MPX file written here holds none)'],
   ];
   const lost = kinds.filter((k) => k[0] > 0).map(([c, one, many]) => `${c === 1 ? one : many} (${c})`);
   return lost.length ? droppedOnSave(format === 'mpx' ? 'MPX' : 'Microsoft Project XML', lost) : null;
 }
+
+// AGREED LIMIT (owner, 2026-11-28): 1984-01-01 to 2149-12-31 — the days a calendar exception of a Microsoft Project file is read for; a range reaching past
+// them is read within them and said (MSP_CAL_RANGE), in an MSPDI (.xml) and an MPX file alike — why: item 26 rule 4, the format's own figure (classified in item 76) — necessary because they are the
+// dates Microsoft Project holds; it was a cut at 20,000 days, which dropped part of a legitimate exception of 1984-2149.
+export const MSP_FIRST_DAY = minutesToSerial(parseP6Date('1984-01-01')!), MSP_LAST_DAY = minutesToSerial(parseP6Date('2149-12-31')!);
+export const MSP_RANGE_WORDS = "outside Microsoft Project's dates (1984-01-01 to 2149-12-31); it was read within them";
+

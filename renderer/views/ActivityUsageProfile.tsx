@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { setUi, useStore } from '../store.ts';
 import { useCtx } from '../hooks.ts';
-import { progressCurves } from '../../core/analysis/curves.ts';
+import { progressCurves, refusedText } from '../../core/analysis/curves.ts';
 import { formatMoney } from '../../core/currency.ts';
 
 const SERIES = [
@@ -21,7 +21,13 @@ export function ActivityUsageProfile({ sheet }: { sheet: boolean }) {
   const [period, setPeriod] = useState<'week' | 'month'>('month');
   const [which, setWhich] = useState<'all' | 'selected'>('all');
   const [on, setOn] = useState<Record<string, boolean>>({ pv: true, ev: true, ac: true, remaining_early: true, remaining_late: false });
-  const c = useMemo(() => progressCurves(ctx.db, ui.openProjects, { units, period, taskIds: which === 'selected' && ui.selTasks.length ? new Set(ui.selTasks) : undefined }), [ctx, ui.openProjects, units, period, which, ui.selTasks]);
+  // (a refusal — dates past the periods drawn, or projects with different data dates — is shown in words; it was thrown while
+  // drawing, which blanked the window: item 76, review)
+  const got = useMemo(() => {
+    try { return { c: progressCurves(ctx.db, ui.openProjects, { units, period, taskIds: which === 'selected' && ui.selTasks.length ? new Set(ui.selTasks) : undefined }) }; }
+    catch (e) { const refused = refusedText(e); if (refused == null) throw e; return { refused }; }
+  }, [ctx, ui.openProjects, units, period, which, ui.selTasks]);
+  const c = 'c' in got ? got.c : null;
   const fmt = (v: number | null) => (v == null ? '' : units === 'cost' ? formatMoney(ctx.db, v) : (Math.round(v * 10) / 10).toLocaleString());   // (costs in the file's base currency)
   return (
     <div className="details">
@@ -32,13 +38,15 @@ export function ActivityUsageProfile({ sheet }: { sheet: boolean }) {
         <label>Timescale <select value={period} onChange={(e) => setPeriod(e.target.value as 'week' | 'month')}><option value="week">Week</option><option value="month">Month</option></select></label>
         {!sheet && SERIES.map((s) => <label key={s.key} style={{ color: s.color }}><input type="checkbox" checked={on[s.key]} onChange={(e) => setOn({ ...on, [s.key]: e.target.checked })} />{s.label}</label>)}
         <span style={{ flex: 1 }} />
-        <span className="muted">BAC {fmt(c.totals.bac)} · PV {fmt(c.totals.pv)} · EV {fmt(c.totals.ev)} · AC {fmt(c.totals.ac)}{c.totals.spi != null ? ` · SPI ${c.totals.spi}` : ''}{c.totals.cpi != null ? ` · CPI ${c.totals.cpi}` : ''}</span>
+        {c && <span className="muted">BAC {fmt(c.totals.bac)} · PV {fmt(c.totals.pv)} · EV {fmt(c.totals.ev)} · AC {fmt(c.totals.ac)}{c.totals.spi != null ? ` · SPI ${c.totals.spi}` : ''}{c.totals.cpi != null ? ` · CPI ${c.totals.cpi}` : ''}</span>}
         <button className={`tbtn ${!sheet ? 'on' : ''}`} onClick={() => setUi({ bottom: 'actProfile' })}><span className="lbl">Profile</span></button>
         <button className={`tbtn ${sheet ? 'on' : ''}`} onClick={() => setUi({ bottom: 'actSheet' })}><span className="lbl">Spreadsheet</span></button>
         <button className="tbtn" onClick={() => setUi({ bottom: 'details' })}><span className="lbl">Activity Details</span></button>
       </div>
-      {c.notes.length > 0 && <div className="muted" style={{ padding: "2px 8px", fontSize: 11 }}>{c.notes.join(" ")}</div>}
-      {!c.periods.length ? <div className="empty">No dates to show.</div> : sheet ? <Sheet c={c} fmt={fmt} /> : <Chart c={c} on={on} fmt={fmt} />}
+      {!c ? <div className="empty">{'refused' in got ? got.refused : ''}</div> : <>
+        {c.notes.length > 0 && <div className="muted" style={{ padding: "2px 8px", fontSize: 11 }}>{c.notes.join(" ")}</div>}
+        {!c.periods.length ? <div className="empty">No dates to show.</div> : sheet ? <Sheet c={c} fmt={fmt} /> : <Chart c={c} on={on} fmt={fmt} />}
+      </>}
     </div>
   );
 }

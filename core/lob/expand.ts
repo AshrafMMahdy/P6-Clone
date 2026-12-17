@@ -7,14 +7,25 @@ import { applyOps } from '../project/ops.ts';
 import { p6num } from '../schedule/cpm.ts';
 import { locationDurations } from './edit.ts';
 import { pathOf, type LobLink, type LobModel, type LobTask } from './model.ts';
-import { namesText } from '../notes.ts';
+import { codesShortened, namesText, shortCodes } from '../notes.ts';
+import { CODE_MAX } from '../project/ops-extra.ts';
+import { MAX_LEN } from '../xer/validate.ts';
 
 export const LOB_UDF = { task: 'LOB Task', quantity: 'LOB Quantity', consumption: 'LOB Consumption', crew: 'LOB Crew' } as const;
 export const LOB_CODES = { location: 'Location', trade: 'Trade' } as const;
 export const activityId = (task: string, location: string) => `${task}-${location}`;
 
 interface Rel { pred: string; succ: string; type: string; lag: number; predProject?: string; succProject?: string }
-export interface ExpandResult { ok: boolean; error?: string; added: number; updated: number; deleted: number; keptWithProgress: string[]; relationships: { added: number; updated: number; deleted: number } }
+export interface ExpandResult { ok: boolean; error?: string; added: number; updated: number; deleted: number; keptWithProgress: string[]; relationships: { added: number; updated: number; deleted: number }; notes: string[] }
+
+/** Each trade's Trade code value: P6 holds 60 characters in a code value, so a longer trade name is shortened (kept whole as
+ *  the value's description), and two trades that would then clash are told apart with "-2"; sorted, so the codes do not
+ *  move when tasks are reordered. */
+export function tradeCodes(m: LobModel) {
+  const s = shortCodes(CODE_MAX, true);
+  for (const tr of [...new Set(m.tasks.map((t) => t.trade))].sort()) s.code(tr);
+  return s;
+}
 
 /** The relationships the model implies (layers 1-5, buffers, links to other projects). */
 export function lobRelationships(m: LobModel, durations: Map<string, Map<string, number>>, projectCode: string): Rel[] {
@@ -96,24 +107,26 @@ function minuteDurations(d: Map<string, number>, hpd: number): Map<string, numbe
 export function expandPlan(db: Db, projId: string, m: LobModel, o: { hoursPerDay: number; previous?: LobModel | null }): { res: ExpandResult; ops: unknown[]; after: () => void } {
   const proj = rows(db, 'PROJECT').find((p) => p.proj_id === projId)!;
   const P = proj.proj_short_name;
-  const res: ExpandResult = { ok: true, added: 0, updated: 0, deleted: 0, keptWithProgress: [], relationships: { added: 0, updated: 0, deleted: 0 } };
+  const res: ExpandResult = { ok: true, added: 0, updated: 0, deleted: 0, keptWithProgress: [], relationships: { added: 0, updated: 0, deleted: 0 }, notes: [] };
   const ops: unknown[] = [];
   // P6 holds an Activity ID of 40 characters: a longer <task>-<location> is refused before anything is made (L-7)
   const long = m.tasks.flatMap((t) => t.order.map((c) => activityId(t.code, c))).filter((id) => id.length > 40);
   if (long.length) return { ops: [], after: () => {}, res: { ...res, ok: false, error: `${long.length} Activity ID${long.length === 1 ? '' : 's'} would pass P6's 40 characters (${namesText(long, 'activity_ids_too_long')}): shorten the task or location codes.` } };
   // codes and UDFs (made once, reused after)
   const codeType = (name: string) => rows(db, 'ACTVTYPE').find((t) => t.actv_code_type === name);
-  if (!codeType(LOB_CODES.location)) ops.push({ op: 'add_code_type', name: LOB_CODES.location, max_length: 60 });
-  if (!codeType(LOB_CODES.trade)) ops.push({ op: 'add_code_type', name: LOB_CODES.trade, max_length: 60 });
+  if (!codeType(LOB_CODES.location)) ops.push({ op: 'add_code_type', name: LOB_CODES.location, max_length: CODE_MAX });
+  if (!codeType(LOB_CODES.trade)) ops.push({ op: 'add_code_type', name: LOB_CODES.trade, max_length: CODE_MAX });
   const valueRows = (type: string) => { const t = codeType(type); return t ? rows(db, 'ACTVCODE').filter((v) => v.actv_code_type_id === t.actv_code_type_id) : []; };
   const values = (type: string) => new Set(valueRows(type).map((v) => v.short_name));
-  const haveLoc = new Map(valueRows(LOB_CODES.location).map((v) => [v.short_name, v.actv_code_name])), haveTrade = values(LOB_CODES.trade);
+  const haveLoc = new Map(valueRows(LOB_CODES.location).map((v) => [v.short_name, v.actv_code_name])), haveTrade = new Set([...values(LOB_CODES.trade)].map((v) => v.toLowerCase()));
+  const trades = tradeCodes(m), trade = (t: LobTask) => trades.code(t.trade);
   const byLevel = [...m.locations].sort((a, b) => a.level - b.level);
   for (const l of byLevel) {
     if (!haveLoc.has(l.code)) ops.push({ op: 'add_code_value', type: LOB_CODES.location, code: l.code, name: l.name, ...(l.parent ? { parent: l.parent } : {}) });
     else if (haveLoc.get(l.code) !== l.name) ops.push({ op: 'update_code_value', type: LOB_CODES.location, code: l.code, name: l.name }); // renamed in the plan
   }
-  for (const tr of new Set(m.tasks.map((t) => t.trade))) if (!haveTrade.has(tr)) ops.push({ op: 'add_code_value', type: LOB_CODES.trade, code: tr.slice(0, 60), name: tr });
+  for (const tr of new Set(m.tasks.map((t) => t.trade))) if (!haveTrade.has(trades.code(tr).toLowerCase())) ops.push({ op: 'add_code_value', type: LOB_CODES.trade, code: trades.code(tr), name: tr });
+  res.notes.push(...codesShortened('trade\u2019s Trade code', 'trades\u2019 Trade codes', CODE_MAX, 'as P6 holds that many in a code value (the whole name is the value\u2019s description)', trades, 'trade_codes'));
   const udfs = new Set(rows(db, 'UDFTYPE').filter((u) => u.table_name === 'TASK').map((u) => u.udf_type_label));
   for (const [k, name] of Object.entries(LOB_UDF)) if (!udfs.has(name)) ops.push({ op: 'add_udf', name, subject: 'activity', data_type: k === 'quantity' || k === 'consumption' ? 'number' : 'text' });
 
@@ -136,22 +149,24 @@ export function expandPlan(db: Db, projId: string, m: LobModel, o: { hoursPerDay
   for (const v of rows(db, 'UDFVALUE')) if (mineIds.has(v.fk_id) && udfName.has(v.udf_type_id)) udfNow.set(`${v.fk_id}|${udfName.get(v.udf_type_id)}`, v.udf_text || (v.udf_number !== '' && v.udf_number != null ? String(Number(v.udf_number)) : ''));
   const code = (row: Row | undefined, id: string, type: string, value: string) => { if (!row || codeNow.get(`${row.task_id}|${type}`) !== value) ops.push({ op: 'assign_code', type, value, activity: id, project: P }); };
   const udf = (row: Row | undefined, id: string, name: string, value: string | number) => { if (!row || udfNow.get(`${row.task_id}|${name}`) !== String(typeof value === 'number' ? Number(p6num(value)) : value)) ops.push({ op: 'set_udf', udf: name, value, activity: id, project: P }); };
-  const want = new Set<string>();
+  const want = new Set<string>(), nameMax = MAX_LEN['TASK.task_name'], longNames: string[] = [];
   for (const t of m.tasks) {
     const seg = (c: string) => t.segments.find((s) => t.order.indexOf(c) >= t.order.indexOf(s.from) && t.order.indexOf(c) <= t.order.indexOf(s.to));
     for (const [c, days] of durations.get(t.code)!) {
-      const id = activityId(t.code, c), name = `${t.name}, ${pathOf(m, c).map((x) => locName.get(x)).join(', ')}`.slice(0, 120);
+      const id = activityId(t.code, c), full = `${t.name}, ${pathOf(m, c).map((x) => locName.get(x)).join(', ')}`, name = full.slice(0, nameMax);
+      if (full.length > nameMax) longNames.push(id);
       want.add(id);
       const d = days, row = existing.get(id);
       if (!row) { ops.push({ op: 'add_activity', id, name, duration_days: d, project: P, ...(t.calendar ? { calendar: t.calendar } : {}) }); res.added++; }
       else if (Math.abs(Number(row.target_drtn_hr_cnt || 0) - d * o.hoursPerDay) > 0.005 || row.task_name !== name) { ops.push({ op: 'update_activity', id, project: P, name, duration_days: d }); res.updated++; }
       udf(row, id, LOB_UDF.task, t.code);
-      code(row, id, LOB_CODES.location, c); code(row, id, LOB_CODES.trade, t.trade.slice(0, 60));
+      code(row, id, LOB_CODES.location, c); code(row, id, LOB_CODES.trade, trade(t));
       const q = t.items.reduce((n, it) => n + (it.quantities.find((x) => x.location === c)?.quantity ?? 0), 0), s = seg(c);
       udf(row, id, LOB_UDF.quantity, q); udf(row, id, LOB_UDF.consumption, t.items[0]?.consumption ?? 0);
       if (s) udf(row, id, LOB_UDF.crew, `${s.crews} × ${s.crewSize}`);
     }
   }
+  if (longNames.length) res.notes.push(`${longNames.length === 1 ? 'An activity name' : `${longNames.length} activity names`} (the task's name and its location path) passed P6's ${nameMax} characters and ${longNames.length === 1 ? 'was' : 'were'} cut there: ${namesText(longNames, 'activity_names_cut')}; shorter task or location names keep the whole path.`);
   for (const [code, row] of existing) {
     if (!owned.has(row.task_id) || want.has(code)) continue;
     if (row.act_start_date) { res.keptWithProgress.push(code); continue; }
@@ -185,9 +200,11 @@ export function expandPlan(db: Db, projId: string, m: LobModel, o: { hoursPerDay
   }
   const after = () => {
     // a trade renamed or gone: its old code value goes once no activity in the file carries it (the old name stays nowhere)
-    const now = new Set(m.tasks.map((t) => t.trade.slice(0, 60)));
+    const lower = (xs: Iterable<string>) => new Set([...xs].map((x) => x.toLowerCase()));
+    const prev = o.previous ? tradeCodes(o.previous) : null;
+    const now = lower(m.tasks.map(trade)), before = lower(o.previous && prev ? o.previous.tasks.map((t) => prev.code(t.trade)) : []);
     const used = new Set(rows(db, 'TASKACTV').map((a) => a.actv_code_id));
-    const stale = valueRows(LOB_CODES.trade).filter((v) => !now.has(v.short_name) && !used.has(v.actv_code_id) && o.previous?.tasks.some((t) => t.trade.slice(0, 60) === v.short_name));
+    const stale = valueRows(LOB_CODES.trade).filter((v) => !now.has(v.short_name.toLowerCase()) && !used.has(v.actv_code_id) && before.has(v.short_name.toLowerCase()));
     if (stale.length) applyOps(db, stale.map((v) => ({ op: 'delete_code_value', type: LOB_CODES.trade, code: v.short_name })), { hoursPerDay: o.hoursPerDay });
   };
   return { res, ops, after };

@@ -141,7 +141,10 @@ export interface SnapMeta {
 
 // AGREED LIMIT (owner, 2026-11-28): 12 — the names a saved-state message gives ("and N more") — why: item 26 rule 3, a message's list (classified in item 76) —
 // arbitrary by agreement.
-const list = (a: string[]): string => (a.length > 12 ? `${a.slice(0, 12).join(', ')} and ${a.length - 12} more` : a.join(', '));
+const LISTED = 12;
+/** Where a restore's every name is written when one of its lists is longer than LISTED (the message names the file). */
+export const RESTORED_LISTS = '/tmp/whiq_restored.json';
+const list = (a: string[]): string => (a.length > LISTED ? `${a.slice(0, LISTED).join(', ')} and ${a.length - LISTED} more (all ${a.length} in ${RESTORED_LISTS})` : a.join(', '));
 const dur = (ms: number): string => (ms >= 7200_000 ? `${Math.round(ms / 3600_000)} h` : ms >= 120_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
 const mbText = (n: number): string => `${Math.max(1, Math.round(n / 1048576))} MB`;
 
@@ -313,6 +316,8 @@ export async function restoreSession(s: SandboxSession, store: SnapshotStore, o:
       v = JSON.parse(vm[1]) as typeof v;
     }
     store.remove(s.id);
+    // a list longer than the message gives: every name in a file the session's code can read
+    if ([v.vars, v.vars_lost, v.defs, r.files_lost].some((a) => a.length > LISTED)) await s.writeRaw([{ path: RESTORED_LISTS, data: Buffer.from(JSON.stringify({ variables: v.vars, not_restored: v.vars_lost, functions_and_classes: v.defs, files_lost: r.files_lost }, null, 1)) }]);
     const varsNote = v.vars.length ? ` and the variables ${list(v.vars)}` : m.hasVars ? ', no variables' : `, no variables (they could not be saved: ${m.varsLost ?? 'unknown'})`;
     s.lostNote = `${head} It was moved out of memory and put back from its snapshot of ${when}: ${r.files} file(s)${varsNote}. Work done after that snapshot is not in it.`
       + (v.vars_lost.length ? ` Not restored (pickle cannot carry them): ${list(v.vars_lost)} - re-create them.` : '')

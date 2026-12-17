@@ -221,7 +221,9 @@ export async function crashSchedule(db: Db, projIds: string[], o: CrashOptions) 
         for (const [a, rd, td, q] of beforeAsg) { a.remain_drtn_hr_cnt = rd; a.target_drtn_hr_cnt = td; a.remain_qty_per_hr = q; }
         if (again) { minStep = Math.min(room, Math.max(1, step * 2)); grown++; } else { minStep = 0; grown = 0; }
         sched();
-        if (++stalls >= 5) { stop = 'PLATEAU'; why = 'the 5 cheapest cut sets in a row did not move the finish by 0.005 days or more (each step that gained nothing retried up to 4 times at double its size)'; break; }
+        // (a cut set counts once it is given up, its retries with it: item 76, review — each retry counted, so one cut set tried five times stopped
+        // the search while the sentence spoke of five)
+        if (!again && ++stalls >= 5) { stop = 'PLATEAU'; why = 'the 5 cheapest cut sets in a row did not move the finish by more than 0.005 days (each tried again at double its step, up to 4 times)'; break; }
         n--; continue;
       }
       stalls = 0; minStep = 0; grown = 0; ineffective.clear();
