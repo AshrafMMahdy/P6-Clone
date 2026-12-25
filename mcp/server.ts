@@ -499,7 +499,8 @@ function monteCarloInputs(s: Session, ids: string[], a: Record<string, any>): Pi
 }
 const NO_HANDLE = new Set(['open_file', 'new_project', 'server_status', 'job_status', 'cancel_job']);
 /** Tools that can change a project (their answers carry unsaved_changes). */
-const MUTATES = new Set(ENGINE_TOOLS.filter((t) => !t.annotations.readOnlyHint && !['server_status', 'job_status', 'cancel_job'].includes(t.name)).map((t) => t.name));
+// (open_file too: a reader of files (point 144), but a lenient open repairs the project it makes, which is then unsaved — its answer says so)
+const MUTATES = new Set([...ENGINE_TOOLS.filter((t) => !t.annotations.readOnlyHint && !['server_status', 'job_status', 'cancel_job'].includes(t.name)).map((t) => t.name), 'open_file']);
 
 /** A levelled Monte Carlo that holds its turn already (run: the gate is passed once). */
 const HAS_TURN = Symbol('has its turn');
