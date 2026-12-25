@@ -31,7 +31,8 @@ const names = (list.result?.tools ?? []).map((t: any) => t.name);
 // item 29.5: the lookups, ui, edit, report and save (the engine's vocabulary), the bespoke ones gone
 ok(JSON.stringify([...names].sort()) === JSON.stringify(['activity_table', 'edit', 'get_activity', 'project_summary', 'report', 'save', 'ui', 'usage']), `live tools offered (${names.length}): ${names.join(', ')}`);
 const call = await rpc('tools/call', { name: 'project_summary', arguments: { all_projects: true, colour: 'red' } });
-ok(/colour was not used: project_summary does not take it/.test(call.result?.content?.[0]?.text ?? ''), 'an argument nothing used is said (29.5.1)');
+// (item 64.1: an argument a tool does not take is refused in words, nothing run — it was "was not used" before; ledger point 145)
+ok(/does not take colour/.test(call.result?.content?.[0]?.text ?? '') && /Nothing was run/.test(call.result?.content?.[0]?.text ?? ''), 'an argument the tool does not take is refused in words (64.1)');
 ok(/CFC/.test(call.result?.content?.[0]?.text ?? ''), `a live tool reads the open schedule: ${(call.result?.content?.[0]?.text ?? JSON.stringify(call)).slice(0, 120)}`);
 const bad = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 ok(bad.status === 401, 'the live endpoint refuses a caller without its token');
