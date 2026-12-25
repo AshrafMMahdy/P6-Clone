@@ -385,10 +385,18 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
   // without crash data) is made too, both are measured in real dates below, and the earlier finish is kept (on the same finish, the one
   // without crash costs): a run with crash data never answers a later finish than the run without it.
   let plain: typeof crashed | undefined;
+  /** the second search did not finish: cancelled before its final pass, or the reasoner's answer for it was unusable (said, never lost) */
+  let plainStopped: string | undefined;
   // (a cancel in the crashed search's final pass keeps the best it found, as before: the second search is not started)
   if (crashable && !crashed.cancelled) {
     const normalOnly: HrmInstance = { ...inst, acts: inst.acts.map((a) => ({ ...a, modes: a.modes.slice(0, 1) })) };
-    plain = await decode(normalOnly, await reasonerOutput(normalOnly, infer, o.tick), o);
+    // (a stop here keeps the search with crash data: its result is never lost to the second one)
+    try { plain = await decode(normalOnly, await reasonerOutput(normalOnly, infer, o.tick), o); }
+    catch (e) {
+      if ((e as { code?: unknown })?.code === 'cancelled') plainStopped = 'Cancelled during the search without crash data: the result is the search with crash data alone, not compared with it.';
+      else if (e instanceof ReasonerBadAnswer) plainStopped = `The search without crash data could not be made (${e.message}): the result is the search with crash data alone, not compared with it.`;
+      else throw e;
+    }
   }
   const projCode = new Map(rows(db, 'PROJECT').map((p) => [p.proj_id, p.proj_short_name]));
   const multi = projIds.length > 1;
@@ -419,7 +427,9 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
   if (plain && !mine && !(crashed.makespan < plain.makespan)) best = plain;
   // a cancel in the final pass over the modes keeps the best found so far. The checks in real dates are ticked: a cancel at either one
   // (and one that came in the pass stays, the tick throws again) keeps the proposal found and says which checks were not run
-  const cancelled = crashed.cancelled || !!plain?.cancelled;
+  const cancelled = crashed.cancelled || !!plain?.cancelled || /^Cancelled/.test(plainStopped ?? '');
+  // (the search whose final pass was stopped: its counts are the ones said)
+  const stoppedIn = crashed.cancelled ? crashed : plain?.cancelled ? plain : undefined;
   const crashedKept = best.modes.some((m) => m > 0);
   // a crew larger than its resource's limit fits on no day, whatever the order: said, because no placement of it means anything
   // (counted as serialSgs places it: the crew of the mode chosen, a crashed mode's crew being larger)
@@ -459,7 +469,8 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
       ...(!crashable ? [o.activities?.length ? 'The crash data given cannot shorten any activity: nothing was shortened.' : 'No crash data given: nothing was shortened.'] : []),
       // (point 147: a run with crash data that keeps none says why, as one that is given none does)
       ...(crashable && !crashedKept ? [`Crash data was given for ${crashable} ${crashable === 1 ? 'activity' : 'activities'}, and crashing finishes no earlier than the plan without it${p6 && mine ? ' (both measured with the P6 leveler)' : ''}: nothing was shortened.`] : []),
-      ...(cancelled ? [`Cancelled in the final pass over the modes (${crashed.mode_trials} ${crashed.mode_trials === 1 ? 'trial' : 'trials'} of pass ${crashed.mode_passes} done): the result is the best found before the stop; nothing was applied.`] : []),
+      ...(stoppedIn ? [`Cancelled in the final pass over the modes${stoppedIn === plain ? ' of the search without crash data' : ''} (${stoppedIn.mode_trials} ${stoppedIn.mode_trials === 1 ? 'trial' : 'trials'} of pass ${stoppedIn.mode_passes} done): the result is the best found before the stop; nothing was applied.`] : []),
+      ...(plainStopped ? [`${plainStopped} Nothing was applied.`] : []),
       ...(skipped ? [`${skipped} Nothing was applied.`] : []),
       ...(overLimit ? [`${overLimit} ${overLimit === 1 ? 'activity needs' : 'activities need'} more of a resource than its Max Units/Time on any day: no order can level ${overLimit === 1 ? 'it' : 'them'}.`] : []),
       ...(inst.rounded && (inst.rounded.durations || inst.rounded.lags) ? [reasonerRounded(inst.rounded.durations, inst.rounded.lags)] : []),

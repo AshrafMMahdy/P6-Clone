@@ -65,13 +65,16 @@ test('import_4d reads each format the clone exports: search sets, TimeLiner CSV,
   assert.equal(made.err, false, JSON.stringify(made.d).slice(0, 400));
   assert.equal(made.d.source, 'ifc4d');
   assert.equal(made.d.created_activities?.length, made.d.tasks, JSON.stringify(made.d).slice(0, 600));
+  // the summary tasks (IfcRelNests parents: Ground Level, assigned only its storey; Slab and Wall (Standard)) are not activities: their span is their children's
+  assert.equal(made.d.created_activities.some((x: { name: string }) => /^(Ground Level|Slab \(Standard\)|Wall \(Standard\))$/.test(x.name)), false, JSON.stringify(made.d.created_activities));
+  assert.match(made.d.notes.join(' '), /Summary tasks left out \(their children are the activities\): .*Ground Level/);
   assert.ok(made.d.added > 0, 'the made activities are linked to the elements the file assigns them');
   assert.ok(made.d.created_activities.some((x: { id: string }) => x.id === 'Slab1') && made.d.created_activities.some((x: { id: string }) => x.id === 'Wall1'), 'an IFC task\'s Identification is its Activity ID');
   const sum = await call('project_summary', { handle: fresh.handle });
   assert.equal(sum.d.activities, made.d.tasks, JSON.stringify(sum.d).slice(0, 300));
   // with link: false it says what it would make: the file's tasks that match no activity of that project
   const dry = await call('import_4d', { handle: np.handle, owner_key: np.owner_key, path: ex.d.written[0], link: false, create_activities: true });
-  assert.deepEqual(dry.d.would_create, ['Ground Level', 'Slab (Standard)', 'Wall (Standard)', 'Wall #2', 'Wall #3', 'Wall #4'], 'the tasks that match no activity here (Slab #1 and Wall #1 do)');
+  assert.deepEqual(dry.d.would_create, ['Wall #2', 'Wall #3', 'Wall #4'], 'the tasks that match no activity here (Slab #1 and Wall #1 do); the summary tasks are not activities');
 });
 
 test('a model-only workspace as opened is not unsaved: it closes without discard and without a save (point 150, E1)', async () => {

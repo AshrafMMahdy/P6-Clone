@@ -479,6 +479,23 @@ test('an activity whose crew exceeds its limit is placed past a horizon of the i
   assert.notEqual(serialSgs(withA.acts, [10, 10, 30], withA.caps).makespan, serialSgs(withA.acts, [10, 5, 30], withA.caps).makespan);
 });
 
+test('point 147 review: a cancel during the search without crash data keeps the search with crash data, partial, nothing applied', async () => {
+  const { db, pid } = project(4);
+  const crash = [{ id: 'A5', crash_days: 4, crash_cost: 900 }, { id: 'A2', crash_days: 4, crash_cost: 500 }];
+  const infer = async (x: ReasonerInputs) => stand(Array.from({ length: x.n }, (_, k) => k));
+  // samples: 2 — trajectories 1 and 2 are the search with crash data, the 3rd is the search without it
+  let k = 0;
+  const tick = async (_d: number, _t: number, m: string) => { if (/^trajectory /.test(m) && ++k === 3) throw cancelledError(); };
+  const before = JSON.stringify(db);
+  const r = await optimizeSchedule(db, [pid], { samples: 2, seed: 1, activities: crash, tick }, infer, () => undefined);
+  assert.equal(k >= 3, true, 'the cancel came in the second search');
+  assert.ok(r.ok && r.partial && r.stopped === 'cancelled');
+  assert.match(r.notes.join(' '), /Cancelled during the search without crash data: the result is the search with crash data alone, not compared with it\. Nothing was applied\./);
+  assert.doesNotMatch(String(r.best_from), /without crash data/);
+  assert.ok(Array.isArray(r.ops) && r.reasoner_finish, 'the proposal of the first search, measured');
+  assert.equal(JSON.stringify(db), before, 'nothing was changed');
+});
+
 test('optimize_schedule: a cancel at either check in real dates keeps the proposal and names what was not run; the starting placements are ticked', async () => {
   const { db, pid } = project(4);
   const crash = [{ id: 'A5', crash_days: 4, crash_cost: 900 }, { id: 'A2', crash_days: 4, crash_cost: 500 }];

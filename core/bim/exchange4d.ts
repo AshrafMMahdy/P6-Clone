@@ -10,6 +10,7 @@ import { activityValue, linkMaps, type Role } from './link4d.ts';
 import type { IfcIndex } from './parse.ts';
 import { elementsByGuid } from './lookup.ts';
 import { parseArgs, decodeStepString } from './stepIndex.ts';
+import { namesText } from '../notes.ts';
 
 export const PSET_4D = 'WHIQ_4D';
 
@@ -287,8 +288,12 @@ export function parseIfc4d(ifcText: string): Imported4d {
   let renamed = 0;
   const linkOf = new Map<number, Imported4d['links'][number]>();
   const linkFor = (task: number) => { let l = linkOf.get(task); if (!l) { l = { task: tasks.get(task)!.id, guids: [], expressIds: [], names: [] }; linkOf.set(task, l); links.push(l); } return l; };
+  /** the tasks a building element (not a spatial container: site, building, storey, space) is assigned to */
+  const ownWork = new Set<number>();
+  const SPATIAL = /^IFC(PROJECT|SITE|BUILDING|BUILDINGSTOREY|SPACE|SPATIALZONE|EXTERNALSPATIALELEMENT|FACILITY|FACILITYPART|BRIDGE|BRIDGEPART|ROAD|ROADPART|RAILWAY|RAILWAYPART|MARINEFACILITY|MARINEPART)$/;
   const addProduct = (task: number, product: number) => {
     const p = productGuid(product); if (!p || !tasks.has(task)) return;
+    if (!SPATIAL.test(ent.get(product)?.type ?? '')) ownWork.add(task);
     const m = /_\(#(\d+)\)$/.exec(p.name);
     const l = linkFor(task);
     if (m) { l.expressIds!.push(Number(m[1])); renamed++; } else l.guids!.push(p.guid);
@@ -298,7 +303,19 @@ export function parseIfc4d(ifcText: string): Imported4d {
     if (e.type === 'IFCRELASSIGNSTOPROCESS') { const a = parseArgs(e.args); const task = ref(a[6]); if (task == null || !tasks.has(task)) continue; for (const r of (Array.isArray(a[4]) ? a[4] : [])) { const p = ref(r); if (p != null && !tasks.has(p)) addProduct(task, p); } }
   }
   if (renamed) notes.push(`${renamed} elements were renamed by SYNCHRO ("name_(#id)"): they are matched to the design model by that id, which holds only for the exact source IFC SYNCHRO was given.`);
-  return { source: 'ifc4d', tasks: [...tasks.values()], links, notes };
+  // a summary task (IfcRelNests: it nests other tasks, a parent) is its children's span: not an activity of its own, unless building
+  // elements are assigned to it — the same rule as TimeLiner's summary tasks (read4d.ts); made an activity, its span would be counted twice
+  const parents = new Set<number>();
+  for (const e of ent.values()) {
+    if (e.type !== 'IFCRELNESTS') continue;
+    const a = parseArgs(e.args); const parent = ref(a[4]);
+    if (parent != null && tasks.has(parent) && (Array.isArray(a[5]) ? a[5] : []).some((r) => tasks.has(ref(r) ?? -1))) parents.add(parent);
+  }
+  // (a spatial container assigned to it — the storey a Bonsai level task builds — is its children's place, not work of its own)
+  const summaries = [...parents].filter((p) => !ownWork.has(p));
+  if (summaries.length) notes.push(`Summary tasks left out (their children are the activities): ${namesText(summaries.map((p) => tasks.get(p)!.name), 'summary tasks')}.`);
+  const left = new Set(summaries.map((p) => tasks.get(p)!.id));
+  return { source: 'ifc4d', tasks: [...tasks].filter(([id]) => !summaries.includes(id)).map(([, t]) => t), links: links.filter((l) => !left.has(l.task)), notes };
 }
 
 /** Navisworks search-set XML: each set's conditions (category, property, value; bit 64 of flags starts an OR group). */
