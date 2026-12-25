@@ -57,6 +57,35 @@ test('import_4d reads each format the clone exports: search sets, TimeLiner CSV,
   const back = await call('import_4d', { handle: np.handle, owner_key: np.owner_key, path: ex.d.written[0], link: false });
   assert.equal(back.d.source, 'ifc4d');
   assert.equal(back.d.matched_activities, 2);
+  // WHIQ (point 150, E4): an IFC 4D file's tasks that match no activity are made into activities with create_activities, as a SYNCHRO
+  // project's are — with their planned dates and their elements linked; before, none was made and nothing said why
+  const fresh = (await call('new_project', { currency: 'USD', id: 'IMP5', start: '2026-03-02' })).d;
+  await call('open_model', { handle: fresh.handle, owner_key: fresh.owner_key, path: ex.d.written[0], geometry: false });
+  const made = await call('import_4d', { handle: fresh.handle, owner_key: fresh.owner_key, path: ex.d.written[0], create_activities: true });
+  assert.equal(made.err, false, JSON.stringify(made.d).slice(0, 400));
+  assert.equal(made.d.source, 'ifc4d');
+  assert.equal(made.d.created_activities?.length, made.d.tasks, JSON.stringify(made.d).slice(0, 600));
+  assert.ok(made.d.added > 0, 'the made activities are linked to the elements the file assigns them');
+  assert.ok(made.d.created_activities.some((x: { id: string }) => x.id === 'Slab1') && made.d.created_activities.some((x: { id: string }) => x.id === 'Wall1'), 'an IFC task\'s Identification is its Activity ID');
+  const sum = await call('project_summary', { handle: fresh.handle });
+  assert.equal(sum.d.activities, made.d.tasks, JSON.stringify(sum.d).slice(0, 300));
+  // with link: false it says what it would make: the file's tasks that match no activity of that project
+  const dry = await call('import_4d', { handle: np.handle, owner_key: np.owner_key, path: ex.d.written[0], link: false, create_activities: true });
+  assert.deepEqual(dry.d.would_create, ['Ground Level', 'Slab (Standard)', 'Wall (Standard)', 'Wall #2', 'Wall #3', 'Wall #4'], 'the tasks that match no activity here (Slab #1 and Wall #1 do)');
+});
+
+test('a model-only workspace as opened is not unsaved: it closes without discard and without a save (point 150, E1)', async () => {
+  const o = await call('open_model', { path: join(FX, 'construction-scheduling-task.ifc'), geometry: false });
+  assert.equal(o.err, false, JSON.stringify(o.d).slice(0, 300));
+  assert.equal(o.d.unsaved_changes, false);
+  const st = await call('server_status', {});
+  const row = st.d.open.find((x: { handle: string }) => x.handle === o.d.handle);
+  assert.deepEqual([row.unsaved_changes, row.changes], [false, 0], JSON.stringify(row));
+  // reading it changes nothing; a close needs no save and no discard
+  assert.equal((await call('list_elements', { handle: o.d.handle })).err, false);
+  const c = await call('close', { handle: o.d.handle, owner_key: o.d.owner_key });
+  assert.equal(c.err, false, JSON.stringify(c.d).slice(0, 300));
+  assert.equal(c.d.had_unsaved_changes, false);
 });
 
 test('TimeLiner with a baseline as Planned: Actual holds only actual dates', async () => {

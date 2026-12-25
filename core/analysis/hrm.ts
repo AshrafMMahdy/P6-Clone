@@ -379,17 +379,20 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
   let out: ReasonerOutput;
   try { out = await reasonerOutput(inst, infer, o.tick); }
   catch (e) { if (e instanceof ReasonerBadAnswer) return { ok: false as const, error: { code: 'reasoner_failed', message: e.message } }; throw e; }
-  const best = await decode(inst, out, o);
-  // a cancel in the final pass over the modes keeps the best found so far. The checks in real dates are ticked: a cancel at either one
-  // (and one that came in the pass stays, the tick throws again) keeps the proposal found and says which checks were not run
-  const cancelled = best.cancelled;
-  // a crew larger than its resource's limit fits on no day, whatever the order: said, because no placement of it means anything
-  // (counted as serialSgs places it: the crew of the mode chosen, a crashed mode's crew being larger)
-  const overLimit = inst.acts.filter((a, i) => { const d = a.modes[best.modes[i]]?.duration ?? a.duration, crew = a.crewSize * (a.duration && d ? a.duration / d : 1); return d > 0 && crew > (inst.caps.get(a.group) ?? Infinity) + 1e-9; }).length;
-  const order = inst.acts.map((a, i) => [a.task.task_id, best.prio[i]] as const).sort((x, y) => y[1] - x[1]).map(([id]) => id);
+  const crashed = await decode(inst, out, o);
+  // WHIQ (point 147): crash data is an option that can only help. The search with it is scored by the reasoner's own placement, which P6's
+  // leveler does not reproduce exactly, so with crash data the search without it (every activity in its normal mode: the run the agent gets
+  // without crash data) is made too, both are measured in real dates below, and the earlier finish is kept (on the same finish, the one
+  // without crash costs): a run with crash data never answers a later finish than the run without it.
+  let plain: typeof crashed | undefined;
+  // (a cancel in the crashed search's final pass keeps the best it found, as before: the second search is not started)
+  if (crashable && !crashed.cancelled) {
+    const normalOnly: HrmInstance = { ...inst, acts: inst.acts.map((a) => ({ ...a, modes: a.modes.slice(0, 1) })) };
+    plain = await decode(normalOnly, await reasonerOutput(normalOnly, infer, o.tick), o);
+  }
   const projCode = new Map(rows(db, 'PROJECT').map((p) => [p.proj_id, p.proj_short_name]));
   const multi = projIds.length > 1;
-  const ops = proposalOps(inst, best.modes, multi, projCode, o.hoursPerDay);
+  const orderOf = (b: typeof crashed) => inst.acts.map((a, i) => [a.task.task_id, b.prio[i]] as const).sort((x, y) => y[1] - x[1]).map(([id]) => id);
   // real dates: CPM, P6's leveling with the project's own leveling settings, and the reasoner's modes and order through the same leveler
   // (and every activity's dates at each stage: an export lists them side by side)
   const open = new Set(projIds);
@@ -398,12 +401,31 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
   const cancelledAt = async (k: number, say: string) => { try { await o.tick?.(k, 3, say); return false; } catch (e) { if ((e as { code?: unknown })?.code !== 'cancelled') throw e; return true; } };
   type Measured = ReturnType<typeof measureLeveled>;
   let p6: Measured | undefined, mine: Measured | undefined, skipped: string | undefined;
+  let best = crashed;
   if (await cancelledAt(1, 'P6 leveling for comparison')) skipped = "Cancelled before the comparison with P6's leveling: neither it nor the leveling in the proposed order was run, so cpm_finish, p6_leveled_finish, reasoner_finish, better_than_p6_leveler, biggest_changes and the activities' dates are not given.";
   else {
     p6 = onScratch(db, (d) => measureLeveled(d));
     if (await cancelledAt(2, 'leveling in the proposed order')) skipped = "Cancelled before the leveling in the proposed order: it was not run, so reasoner_finish, better_than_p6_leveler, biggest_changes and the activities' dates are not given (cpm_finish and p6_leveled_finish are).";
-    else mine = onScratch(db, (d) => { applyOps(d, ops); return measureLeveled(d, order); });
+    else {
+      const measure = (b: typeof crashed) => onScratch(db, (d) => { applyOps(d, proposalOps(inst, b.modes, multi, projCode, o.hoursPerDay)); return measureLeveled(d, orderOf(b)); });
+      mine = measure(crashed);
+      if (plain) {
+        const other = measure(plain);
+        if (mine.leveled == null || (other.leveled != null && other.leveled <= mine.leveled)) { mine = other; best = plain; }
+      }
+    }
   }
+  // (cancelled before the real dates: the two searches are compared by their own placement, the crashed one kept only when it is shorter)
+  if (plain && !mine && !(crashed.makespan < plain.makespan)) best = plain;
+  // a cancel in the final pass over the modes keeps the best found so far. The checks in real dates are ticked: a cancel at either one
+  // (and one that came in the pass stays, the tick throws again) keeps the proposal found and says which checks were not run
+  const cancelled = crashed.cancelled || !!plain?.cancelled;
+  const crashedKept = best.modes.some((m) => m > 0);
+  // a crew larger than its resource's limit fits on no day, whatever the order: said, because no placement of it means anything
+  // (counted as serialSgs places it: the crew of the mode chosen, a crashed mode's crew being larger)
+  const overLimit = inst.acts.filter((a, i) => { const d = a.modes[best.modes[i]]?.duration ?? a.duration, crew = a.crewSize * (a.duration && d ? a.duration / d : 1); return d > 0 && crew > (inst.caps.get(a.group) ?? Infinity) + 1e-9; }).length;
+  const order = orderOf(best);
+  const ops = proposalOps(inst, best.modes, multi, projCode, o.hoursPerDay);
   const fmt = (v: number | null) => (v != null ? formatP6Date(v) : null);
   // (a day: the hours per day of the activity's calendar, as evaluate's shifts take it)
   const cals = calendarResolver(db, []), projCal = new Map(rows(db, 'PROJECT').map((p) => [p.proj_id, p.clndr_id])), dh = dayHours(db, o.hoursPerDay ?? 8, true);
@@ -424,10 +446,10 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
     .map((x) => ({ id: x.code, name: x.name, cpm_start: fmt(x.cpm[0]), cpm_finish: fmt(x.cpm[1]), reasoner_start: fmt(x.reasoner[0]), reasoner_finish: fmt(x.reasoner[1]), start_delta_days: x.startDeltaDays, finish_delta_days: x.finishDeltaDays }));
   return {
     ok: true as const,
-    activities: n, leveled_activities: leveled, crashable_activities: crashable, trajectories: best.trajectories,
+    activities: n, leveled_activities: leveled, crashable_activities: crashable, trajectories: crashed.trajectories + (plain?.trajectories ?? 0),
     /** what won: 'model', 'sampled', a classic rule with its modes, 'earliest start (no resource limit)', or 'mode pass' */
-    best_from: best.best_from,
-    ...(best.improvable ? { mode_trials: best.mode_trials, mode_passes: best.mode_passes } : {}),
+    best_from: best === plain ? `${plain.best_from} (the search without crash data)` : best.best_from,
+    ...(crashed.improvable ? { mode_trials: crashed.mode_trials, mode_passes: crashed.mode_passes } : {}),
     ...(cancelled || skipped ? { partial: true as const, stopped: 'cancelled' as const } : {}),
     /** how the model read the network: at once (1), or this many windows of REASONER_WINDOW activities */
     model_windows: out.windows,
@@ -435,7 +457,9 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
     // what was left out or could not be done, once
     notes: [
       ...(!crashable ? [o.activities?.length ? 'The crash data given cannot shorten any activity: nothing was shortened.' : 'No crash data given: nothing was shortened.'] : []),
-      ...(cancelled ? [`Cancelled in the final pass over the modes (${best.mode_trials} ${best.mode_trials === 1 ? 'trial' : 'trials'} of pass ${best.mode_passes} done): the result is the best found before the stop; nothing was applied.`] : []),
+      // (point 147: a run with crash data that keeps none says why, as one that is given none does)
+      ...(crashable && !crashedKept ? [`Crash data was given for ${crashable} ${crashable === 1 ? 'activity' : 'activities'}, and crashing finishes no earlier than the plan without it${p6 && mine ? ' (both measured with the P6 leveler)' : ''}: nothing was shortened.`] : []),
+      ...(cancelled ? [`Cancelled in the final pass over the modes (${crashed.mode_trials} ${crashed.mode_trials === 1 ? 'trial' : 'trials'} of pass ${crashed.mode_passes} done): the result is the best found before the stop; nothing was applied.`] : []),
       ...(skipped ? [`${skipped} Nothing was applied.`] : []),
       ...(overLimit ? [`${overLimit} ${overLimit === 1 ? 'activity needs' : 'activities need'} more of a resource than its Max Units/Time on any day: no order can level ${overLimit === 1 ? 'it' : 'them'}.`] : []),
       ...(inst.rounded && (inst.rounded.durations || inst.rounded.lags) ? [reasonerRounded(inst.rounded.durations, inst.rounded.lags)] : []),
@@ -444,7 +468,9 @@ export async function optimizeSchedule(db: Db, projIds: string[], o: OptimizeOpt
     ...(p6 ? { cpm_finish: fmt(p6.cpm), p6_leveled_finish: fmt(p6.leveled) } : {}),
     ...(mine ? { reasoner_finish: fmt(mine.leveled) } : {}),
     ...(p6 && mine ? { better_than_p6_leveler: p6.leveled != null && mine.leveled != null ? mine.leveled < p6.leveled : null } : {}),
-    sgs_makespan_days: best.makespan, crash_cost: Math.round(best.cost * 100) / 100,
+    // (point 147: one finish — reasoner_finish, the proposal through P6's leveler; the reasoner's own placement in whole days is how the
+    // search scores, and is not given beside it: it is not the finish the proposal has)
+    crash_cost: Math.round(best.cost * 100) / 100,
     changes: inst.acts.flatMap((a, i) => (best.modes[i] ? [{ id: a.task.task_code, from_days: a.duration, to_days: a.modes[best.modes[i]].duration, cost: a.modes[best.modes[i]].cost }] : [])),
     // more than one project in the run: an Activity ID can be in several, so each entry names its project (priority: {id, project}; priority_rows: {id, project, name})
     priority: (o.maxPriority ? order.slice(0, o.maxPriority) : o.maxPriority === 0 ? order : order.slice(0, LISTED)).map((id) => { const t = byTask.get(id)!.task; return multi ? { id: t.task_code as string, project: projCode.get(t.proj_id) as string } : (t.task_code as string); }), priority_total: order.length,

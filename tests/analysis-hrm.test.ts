@@ -199,7 +199,7 @@ test('optimize_schedule runs the embedded model and checks its answer with the P
   assert.ok(r.best_from && r.notes.includes('No crash data given: nothing was shortened.'), JSON.stringify(r.notes));
   assert.equal(r.better_than_p6_leveler, true, 'beats P6 default leveling on this network (2026-07-15 against 2026-07-21)');
   assert.ok(r.reasoner_finish && r.p6_leveled_finish && r.cpm_finish);
-  assert.ok(r.sgs_makespan_days >= 31);
+  assert.equal((r as Record<string, unknown>).sgs_makespan_days, undefined, "one finish: reasoner_finish (point 147)");
   assert.equal(r.order.length, 12);
   // biggest_changes: the activities whose dates differ between cpm and the reasoner, the largest finish shift first, then the start shift
   assert.equal(r.biggest_changes_total, r.dates.filter((x) => x.cpm[0] !== x.reasoner[0] || x.cpm[1] !== x.reasoner[1]).length);
@@ -216,6 +216,13 @@ test('optimize_schedule runs the embedded model and checks its answer with the P
   const c = await optimizeSchedule(db, [pid], { activities: [{ id: 'A5', crash_days: 4, crash_cost: 900 }] }, nodeInfer, apply);
   assert.ok(c.ok);
   assert.equal(c.crashable_activities, 1);
+  // (point 147) crash data never answers a later finish than the run without it; a run that crashes nothing says why
+  const without = await optimizeSchedule(db, [pid], {}, nodeInfer, apply);
+  assert.ok(without.ok && c.reasoner_finish && without.reasoner_finish);
+  assert.ok(c.reasoner_finish! <= without.reasoner_finish!, `${c.reasoner_finish} against ${without.reasoner_finish}`);
+  if (!c.changes.length) assert.ok(c.notes.some((x) => /crashing finishes no earlier than the plan without it/.test(x)) && c.crash_cost === 0, JSON.stringify(c.notes));
+  else assert.ok(c.crash_cost > 0 && c.changes.every((x) => x.cost > 0), JSON.stringify(c.changes));
+  assert.equal(c.trajectories, 2 * without.trajectories, 'both searches are counted');
   // a plain project has nothing for the model to choose
   const empty: Db = { tables: {} };
   applyOps(empty, [{ op: 'add_project', currency: 'USD', id: 'E', start: '2026-06-01' }, { op: 'add_activity', id: 'X', name: 'X', duration_days: 3 }]);
@@ -357,10 +364,12 @@ test('the answer says what won, and with no crash data why there was no mode to 
   // crash data on an id that is not there: said, not the same note
   const ghost = await optimizeSchedule(db, [pid], { samples: 1, activities: [{ id: 'NOPE', crash_days: 1, crash_cost: 1 }] }, infer, () => undefined);
   assert.ok(ghost.ok && ghost.notes.includes('The crash data given cannot shorten any activity: nothing was shortened.'), JSON.stringify(ghost.ok && ghost.notes));
-  // with crash data: no note, the pass ran
-  const crash = await optimizeSchedule(db, [pid], { samples: 1, activities: [{ id: 'A5', crash_days: 4, crash_cost: 900 }] }, infer, () => undefined);
+  // with crash data the pass ran; (point 147) it is measured against the search without crash data with the P6 leveler, and a run
+  // that crashes nothing says why
+  const real = (d: Db, ops: unknown[]) => { assert.ok(applyOps(d, ops, { calendarDays: true }).ok); };
+  const crash = await optimizeSchedule(db, [pid], { samples: 1, activities: [{ id: 'A5', crash_days: 4, crash_cost: 900 }] }, infer, real);
   assert.ok(crash.ok);
-  assert.deepEqual(crash.notes, []);
+  assert.deepEqual(crash.notes, crash.changes.length ? [] : ['Crash data was given for 1 activity, and crashing finishes no earlier than the plan without it (both measured with the P6 leveler): nothing was shortened.']);
   assert.ok(crash.mode_passes! >= 1 && crash.mode_trials! >= 1);
 });
 
@@ -527,7 +536,7 @@ test('the fields of a change are the hours actually written: 20 h on an 8 h day 
   assert.ok(applyOps(db, [{ op: 'add_project', currency: 'USD', id: 'F', start: '2026-06-01' }, { op: 'add_activity', id: 'X', name: 'X', duration_days: 2.5 }], { calendarDays: true }).ok);
   const pid = rows(db, 'PROJECT')[0].proj_id;
   assert.ok(scheduleProjects(db, [pid]).ok);
-  const r = await optimizeSchedule(db, [pid], { samples: 1, seed: 1, activities: [{ id: 'X', crash_days: 2, crash_cost: 10 }] }, async (x) => stand(Array.from({ length: x.n }, () => 0)), () => undefined);
+  const r = await optimizeSchedule(db, [pid], { samples: 1, seed: 1, activities: [{ id: 'X', crash_days: 2, crash_cost: 10 }] }, async (x) => stand(Array.from({ length: x.n }, () => 0)), (d, ops) => { assert.ok(applyOps(d, ops, { calendarDays: true }).ok); });
   assert.ok(r.ok);
   assert.deepEqual(r.field_changes.map(({ task_id: _t, ...c }) => c), [{ id: 'X', project: 'F', from_days: 2.5, to_days: 1.67, cost: 10 }]);
   const op = r.ops[0] as { duration_hours: number };

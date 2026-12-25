@@ -169,6 +169,8 @@ test('edit and lob_edit run an operation that is its own implementation alone, a
   const listed = await agent('report', { handle: h, report: 'Mine' });
   assert.ok(listed.d.error?.reason.startsWith('report {action: list} does not take report (report {action: run} takes it); it takes '), JSON.stringify(listed.d));
   assert.equal(toolsList().find((t) => t.name === 'report')!.annotations.readOnlyHint, true);
+  // (point 144) opening a file to read it changes no file: open_file is a reader, as every engine's open
+  assert.equal(toolsList().find((t) => t.name === 'open_file')!.annotations.readOnlyHint, true);
   assert.equal((await agent('report', { handle: h, action: 'create', name: 'X' })).d.error.code, 'bad_input');
   const unknownArg = await agent('usage', { handle: h, colour: 'red' });
   assert.match(unknownArg.d.error.reason, /does not take colour; it takes /, 'an argument the tool does not have is refused in words');

@@ -421,6 +421,15 @@ test('a series on a file with several projects is refused, naming the Project ID
   // Tower-A holds a baseline as a project of its own in the file (_baseline_of): that is not a second project, so a series with the baseline still runs without project
   assert.equal(rows(readXerFile(sampleCopy('Tower-A.xer')).db, 'PROJECT').length > 1, true, 'the baseline copy is a row of PROJECT');
   for (const tool of ['change_tracking', 'windows_analysis', 'decm']) assert.equal((await call(tool, { handle: tw, updates: [{ baseline: 'TOWER-A-BL1' }] })).err, false, tool);
+  // WHIQ (point 145): an update file's project kept as a baseline (an earlier update P6 wrote with orig_proj_id) is taken when its entry
+  // names it — a whole schedule, named on purpose; a name the file does not hold is refused naming its projects and its baselines
+  for (const tool of ['change_tracking', 'windows_analysis', 'decm']) {
+    const r = await call(tool, { handle: tw, updates: [{ path: sampleCopy('Tower-A.xer'), project: 'TOWER-A-BL1' }] });
+    assert.equal(r.err, false, `${tool}: ${JSON.stringify(r.d).slice(0, 400)}`);
+  }
+  const miss = await call('change_tracking', { handle: tw, updates: [{ path: sampleCopy('Tower-A.xer'), project: 'TOWER-A-BL9' }] });
+  assert.equal(miss.err, true);
+  assert.match(JSON.stringify(miss.d.error), /the projects it holds as baselines: TOWER-A-BL1 \(a baseline of TOWER-A\)/);
   // baseline_variance's as_planned file with several projects: refused, with its own next step
   const bv = await call('baseline_variance', { handle: tw, as_planned: { path: sampleCopy('Enppi.xer') } });
   assert.equal(bv.err, true);
