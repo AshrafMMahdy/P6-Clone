@@ -1742,7 +1742,9 @@ const FILES: Record<string, { read: string[]; opens: boolean }> = {
  *  copy only with keep. Not listed, because the annotation already says it: the read-only analysis tools (check_schedule, dcma_14, lint,
  *  progress_curves, resource_histogram, evaluate_batch, windows_analysis, compare, evaluate, earned_value, monte_carlo: they change nothing in the
  *  project, whatever the arguments; evaluate has no keep) and schedule (F9 always changes the project). */
-export const WRITES_WHEN: Record<string, string[]> = { float_paths: ['write'], crash_schedule: ['apply'], optimize_schedule: ['apply'], tia: ['keep'] };
+// (point 162) close: a close without `discard` loses nothing (a project with unsaved changes is refused), as closing one in P6 that was only
+// read; `discard: true` drops the unsaved changes.
+export const WRITES_WHEN: Record<string, string[]> = { float_paths: ['write'], crash_schedule: ['apply'], optimize_schedule: ['apply'], tia: ['keep'], close: ['discard'] };
 /** P6CLONE_TOOLSETS (e.g. "core,analysis,4d,lob"): a host that wants fewer tools lists only some groups; default all. */
 const toolsetOf = (name: string) => (FOURD_NAMES.has(name) ? '4d' : LOB_NAMES.has(name) ? 'lob' : ANALYSIS_NAMES.has(name) ? 'analysis' : 'core');
 const ANALYSIS_NAMES = new Set([...ANALYSIS_TOOLS((x) => x).map((t) => t.name), ...forensicNames()]);

@@ -148,6 +148,8 @@ test('R5: tools annotated as changing the project only with an option say which 
   assert.deepEqual(meta('crash_schedule'), ['apply']);
   assert.deepEqual(meta('optimize_schedule'), ['apply']);
   assert.deepEqual(meta('tia'), ['keep']);
+  // point 162: a close reads unless it discards
+  assert.deepEqual(meta('close'), ['discard']);
   // every other analysis tool is annotated read-only; schedule changes the project whatever the arguments
   for (const n of ['check_schedule', 'dcma_14', 'lint', 'progress_curves', 'resource_histogram', 'evaluate_batch', 'windows_analysis', 'compare', 'evaluate', 'earned_value', 'monte_carlo']) assert.equal(list.find((t) => t.name === n)!.annotations.readOnlyHint, true, n);
   assert.equal(meta('schedule'), undefined);
