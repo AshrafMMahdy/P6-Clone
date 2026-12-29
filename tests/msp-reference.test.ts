@@ -43,8 +43,8 @@ test('READ: ScheduleCraft reads the sample .mpp files with the values MPXJ reads
     const path = join(SAMPLE_MPPS, f);
     const xml = await mppToMspdi(path), { db, findings } = parseMspdi(xml, { converted: true });
     // an .mpp is never one of ScheduleCraft's old files, with the conversion's flag or by its own bytes (MPXJ's writer adds what the old writer never wrote)
-    assert.equal(findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE').length, 0, f);
-    assert.equal(parseMspdi(xml).findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE').length, 0, `${f}: also without the flag`);
+    assert.equal(findings.filter((x) => x.code === 'MSP_OLD_SCHEDULECRAFT_FILE').length, 0, f);
+    assert.equal(parseMspdi(xml).findings.filter((x) => x.code === 'MSP_OLD_SCHEDULECRAFT_FILE').length, 0, `${f}: also without the flag`);
     const r = compare(mpxjRead(path), viewOf(db, 'read'));
     for (const [k, n] of Object.entries(r.compared)) total[k] = (total[k] ?? 0) + n;
     assert.equal(r.diffs.length, 0, report(f, r));
@@ -78,7 +78,7 @@ test('READ: a rate is per hour whatever its StandardRateFormat (minute, hour, da
 });
 
 /** The project MPXJ reads from what ScheduleCraft wrote. */
-function viaClone(db: Db): { ref: MpxjProject; xml: string } {
+function viaScheduleCraft(db: Db): { ref: MpxjProject; xml: string } {
   const dir = mkdtempSync(join(tmpdir(), 'p6write-'));
   try {
     const xml = writeMspdi(db), file = join(dir, 'written.xml');
@@ -91,7 +91,7 @@ const sample = (name: string) => parseXer(samples().find((s) => s.name === name)
 test('WRITE: a P6 project with costs, work, material, progress, lags and slack is written, and MPXJ reads the P6 values from the file', { timeout: 300_000 }, (t) => {
   if (skipWithoutReference(t)) return;
   const db = sample('130 TRIAL.xer');
-  const { ref } = viaClone(db);
+  const { ref } = viaScheduleCraft(db);
   const r = compare(ref, viewOf(db, 'write'));
   assert.equal(r.diffs.length, 0, report('130 TRIAL.xer', r));
   compared(r, 'assignment cost', 'assignment actual cost', 'assignment remaining cost', 'assignment work (h)', 'assignment units', 'material assignment quantity', 'resource rate (per hour)', 'task total slack (h)', 'task percent complete', 'task actual start', 'link lag (h)');
@@ -104,7 +104,7 @@ test('WRITE: money of one assignment, known by hand: 1234.50 with 200 spent is 1
   assert.equal(applyOps(db, [{ op: 'add_resource', id: 'CARP', name: 'Carpenter' }, { op: 'assign_resource', activity: code, resource: 'CARP', units_per_day: 8 }], { calendarDays: true }).ok, true);
   const a = rows(db, 'TASKRSRC').find((x) => x.rsrc_id === rows(db, 'RSRC').find((q) => q.rsrc_short_name === 'CARP')!.rsrc_id)!;
   Object.assign(a, { target_cost: '1234.5', act_reg_cost: '200', act_ot_cost: '0', remain_cost: '1034.5' });
-  const { ref } = viaClone(db);
+  const { ref } = viaScheduleCraft(db);
   const m = ref.assignments.find((x) => x.cost != null)!;
   assert.deepEqual([m.cost, m.actual_cost, m.remaining_cost], [1234.5, 200, 1034.5]);
 });
@@ -116,8 +116,8 @@ test('an old file of ScheduleCraft (plain units, no stamp), saved again, is read
   // (the old writer wrote no currency elements: a file with them is not one of its)
   const old = writeMspdi(db).replace(', format 2</Alias>', '</Alias>').replace(/<(Currency(?:Digits|Symbol|Code|SymbolPosition))>[^<]*<\/\1>/g, '').replace(/<(Cost|ActualCost|RemainingCost)>([^<]*)<\/\1>/g, (_x, tag, v) => `<${tag}>${Number(v) / 100}</${tag}>`);
   const opened = parseMspdi(old);
-  assert.equal(opened.findings.filter((f) => f.code === 'MSP_OLD_CLONE_FILE').length, 1);
-  const { ref } = viaClone(opened.db);
+  assert.equal(opened.findings.filter((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE').length, 1);
+  const { ref } = viaScheduleCraft(opened.db);
   const r = compare(ref, viewOf(db, 'write'));
   assert.equal(r.diffs.length, 0, report('old file saved again', r));
   compared(r, 'assignment cost');
@@ -179,9 +179,9 @@ test('WRITE: money text is the reference\'s: an assignment\'s costs and a custom
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber, ScheduleCraft aliases kept) is Microsoft Project\'s representation: format rule, no finding, the reference\'s values', { timeout: 120_000 }, (t) => {
+test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber, the ScheduleCraft aliases kept) is Microsoft Project\'s representation: format rule, no finding, the reference\'s values', { timeout: 120_000 }, (t) => {
   if (skipWithoutReference(t)) return;
-  const old = readFileSync(join(import.meta.dirname, 'fixtures', 'old-clone-writer.xml'), 'utf8');
+  const old = readFileSync(join(import.meta.dirname, 'fixtures', 'old-schedulecraft-writer.xml'), 'utf8');
   const dir = mkdtempSync(join(tmpdir(), 'p6old-'));
   try {
     const file = join(dir, 'old.xml'), again = join(dir, 'resaved.xml');
@@ -191,7 +191,7 @@ test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber,
     // the premise: MPXJ's writer never writes BuildNumber and keeps the aliases of ScheduleCraft's custom fields
     assert.ok(!/<BuildNumber>/.test(via) && /P6 Activity ID/.test(via) && /P6 Schedule Rules/.test(via));
     const opened = parseMspdi(via);
-    assert.equal(opened.findings.filter((f) => f.code === 'MSP_OLD_CLONE_FILE').length, 0, 'not read as the old writer\'s');
+    assert.equal(opened.findings.filter((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE').length, 0, 'not read as the old writer\'s');
     // read by the format's rule: the same amounts as MPXJ reads from that file
     const r = compare(mpxjRead(again), viewOf(opened.db, 'read'), { exactDurations: true });
     // (the old writer's material Units are per hour, which Microsoft Project / MPXJ read as a percentage: the material's quantity is the one value the format rule reads differently from

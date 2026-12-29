@@ -52,7 +52,7 @@ test('a file not written by ScheduleCraft (Microsoft Project, MPXJ): currency is
   const { db, findings } = parseMspdi(readFileSync(FILE, 'utf8'));
   assert.deepEqual(costs(db, '51'), { target: 4800, actual: 1200, remaining: 3600 });
   assert.deepEqual(costs(db, '59'), { target: 3000, actual: 0, remaining: 3000 });
-  assert.ok(!findings.some((f) => f.code === 'MSP_OLD_CLONE_FILE'));
+  assert.ok(!findings.some((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE'));
 });
 
 test('written by ScheduleCraft now: currency in hundredths, a format stamp; read back, the same money and no finding', () => {
@@ -60,24 +60,24 @@ test('written by ScheduleCraft now: currency in hundredths, a format stamp; read
   assert.ok(xml.includes(', format 2</Alias>'), 'the format revision is stamped in the rules definition');
   assert.deepEqual(asgCosts(xml), ['123450', '20000', '103450']);
   const { db, findings } = parseMspdi(xml);
-  assert.ok(!findings.some((f) => f.code === 'MSP_OLD_CLONE_FILE'));
+  assert.ok(!findings.some((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE'));
   const a = rows(db, 'TASKRSRC').find((x) => x._msp_uid && Number(x.target_cost) > 0)!;
   assert.deepEqual([Number(a.target_cost), Number(a.act_reg_cost), Number(a.remain_cost)], [1234.5, 200, 1034.5]);
 });
 
-// ---- files of ScheduleCraft's OLD writer: tests/fixtures/old-clone-writer.xml is the real output of writeMspdi of the commit before the value types (eee04b2^, a git worktree
+// ---- files of ScheduleCraft's OLD writer: tests/fixtures/old-schedulecraft-writer.xml is the real output of writeMspdi of the commit before the value types (eee04b2^, a git worktree
 //      of it), from the sample "small_villa_g_1_schedule.xer" with a labor resource Carpenter (rate 12.5 an hour; 1234.50 in all, 200 spent), a material resource Concrete
 //      (price 80.25; 401.25) and two assignments. It is ScheduleCraft's own output, committed as it was written: costs in plain units (1234.5), a material's Units per hour
 //      (0.625 for 70 units of the material over its duration), no format stamp.
-const OLD = readFileSync(join(import.meta.dirname, 'fixtures', 'old-clone-writer.xml'), 'utf8');
+const OLD = readFileSync(join(import.meta.dirname, 'fixtures', 'old-schedulecraft-writer.xml'), 'utf8');
 const money = (db: Db) => rows(db, 'TASKRSRC').filter((x) => Number(x.target_cost) > 0).map((x) => [Number(x.target_cost), Number(x.act_reg_cost), Number(x.remain_cost)]);
-const oldFindings = (x: string, opts: { converted?: boolean } = {}) => parseMspdi(x, opts).findings.filter((f) => f.code === 'MSP_OLD_CLONE_FILE');
+const oldFindings = (x: string, opts: { converted?: boolean } = {}) => parseMspdi(x, opts).findings.filter((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE');
 
 test('the real old writer\'s file (fixture): plain units, one info line; saved again it is Microsoft Project\'s representation, the material\'s units are its quantity, and it is stamped', () => {
   assert.deepEqual(asgCosts(OLD), ['1234.5', '200', '1034.5']);
   assert.ok(!/format \d/.test(OLD) && /<Units>0\.625<\/Units>/.test(OLD), 'no stamp, and the old writer\'s per-hour material Units');
   const { db, findings } = parseMspdi(OLD);
-  const f = findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE');
+  const f = findings.filter((x) => x.code === 'MSP_OLD_SCHEDULECRAFT_FILE');
   assert.equal(f.length, 1);
   assert.equal(f[0].severity, 'info');
   assert.match(f[0].message, /earlier version of ScheduleCraft.*plain units.*Saving it again writes Microsoft Project's representation/);
@@ -87,7 +87,7 @@ test('the real old writer\'s file (fixture): plain units, one info line; saved a
   assert.deepEqual([...saved.matchAll(/<Assignment>(?:(?!<\/Assignment>)[\s\S])*?<Units>([^<]*)<\/Units>/g)].map((m) => m[1]), ['1', '70'], 'the old writer\'s 0.625 an hour becomes the 70 units of the material');
   assert.ok(saved.includes(', format 2</Alias>'));
   const again = parseMspdi(saved);
-  assert.ok(!again.findings.some((x) => x.code === 'MSP_OLD_CLONE_FILE'));
+  assert.ok(!again.findings.some((x) => x.code === 'MSP_OLD_SCHEDULECRAFT_FILE'));
   assert.deepEqual(money(again.db), [[1234.5, 200, 1034.5], [401.25, 0, 401.25]]);
   assert.deepEqual(asgCosts(writeMspdi(again.db)), ['123450', '20000', '103450']);
 });
@@ -151,7 +151,7 @@ test('A4: the stamp stays on ScheduleCraft\'s own slot when it has one; with eve
     assert.deepEqual(asgCosts(saved), ['123450', '20000', '103450']);
     // read back there by its alias (whatever the kind of the field), then saved again: nothing moves, nothing is added
     const back = parseMspdi(saved);
-    assert.equal(back.findings.filter((f) => f.code === 'MSP_OLD_CLONE_FILE').length, 0);
+    assert.equal(back.findings.filter((f) => f.code === 'MSP_OLD_SCHEDULECRAFT_FILE').length, 0);
     assert.deepEqual(money(back.db)[0], [1234.5, 200, 1034.5]);
     assert.equal(stampOf(writeMspdi(back.db)!)?.join(), want.join());
     assert.equal((writeMspdi(back.db).match(/P6 Schedule Rules/g) ?? []).length, 1);

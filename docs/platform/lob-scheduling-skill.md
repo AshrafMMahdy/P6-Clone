@@ -1,6 +1,6 @@
 <!--
 DRAFT for the White Hat IQ platform agent. Replaces the LOB parts of skills/01-scheduler (the takt_planning skill and
-the LOB chain build_lob_wbs ... place_lob_geometry) once the platform's LOB tools are retired. Every tool below is the
+the LOB chain build_lob_wbs ... place_lob_geometry) once the platform's LOB tools are retired. Every tool below is
 ScheduleCraft's, registered on the platform as mcp__schedulecraft__<name>. Mapping and known gaps: docs/lob-switch-over.md.
 Not yet tested inside the platform.
 -->

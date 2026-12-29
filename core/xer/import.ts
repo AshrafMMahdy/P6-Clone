@@ -1,4 +1,4 @@
-// Merge a parsed XER into ScheduleCraft database the way P6's Import wizard does.
+// Merge a parsed XER into the ScheduleCraft database the way P6's Import wizard does.
 import { rawOf, removeWhere } from '../journal.ts';
 import { KEYS, refTarget, rows, table, type Db, type Row } from '../db.ts';
 import type { Finding } from '../findings.ts';

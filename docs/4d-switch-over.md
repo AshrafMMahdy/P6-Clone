@@ -92,7 +92,7 @@ Scripts and outputs are kept in the session scratchpad
 `edge-cases.ts`, `missed-products.ts`, `missed-walls.ts`, `mm-scale.ts`. The platform side is its own code run with
 Node 24: `shared/ifc` (index, geometry worker with web-ifc 0.0.77, class names) and `shared/schedule-core/cpm.ts`, copied
 into the scratchpad with only the relative import extensions changed. `bim_takeoff`'s grouping was copied into the
-script. ScheduleCraft side is its MCP tools called in-process (`callTool`).
+script. The ScheduleCraft side is its MCP tools called in-process (`callTool`).
 
 ### Models
 

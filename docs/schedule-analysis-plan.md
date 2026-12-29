@@ -337,7 +337,7 @@ come later, never as the only path.
 - **The bid reasoner** (`bidbrain`, Python + PyTorch) stays on the platform. It is tender strategy, not scheduling;
   converting it to ONNX would be a separate project.
 
-## Weaknesses found in the platform's tools, fixed in ScheduleCraft versions
+## Weaknesses found in the platform's tools, fixed in the ScheduleCraft versions
 
 | Platform tool | Weakness | Fix |
 |---|---|---|

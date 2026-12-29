@@ -183,7 +183,7 @@ function tryParseCal(s: string | undefined): CalendarDef | string {
   try { return parseClndrData(s ?? ''); } catch (e) { return (e as Error).message; }
 }
 
-const cloneCal = (c: CalendarDef): CalendarDef => ({ week: c.week.map((ss) => ss.map((x) => ({ ...x }))), exceptions: new Map([...c.exceptions].map(([k, v]) => [k, v.map((x) => ({ ...x }))])) });
+const scheduleCraftCal = (c: CalendarDef): CalendarDef => ({ week: c.week.map((ss) => ss.map((x) => ({ ...x }))), exceptions: new Map([...c.exceptions].map(([k, v]) => [k, v.map((x) => ({ ...x }))])) });
 
 function writeCal(label: string, clndrId: string, def: CalendarDef): void {
   mutate(label, (d) => {
@@ -349,7 +349,7 @@ function CalendarEditor(p: { cal: Row; cals: Row[]; db: Db; month: { y: number; 
   const workTemplate = (wd: number) => (def.week[wd].length ? def.week[wd] : def.week.find((s) => s.length) ?? DEFAULT_DAY).map((x) => ({ ...x }));
   const wdOf = (serial: number) => new Date(serialToMinutes(serial) * 60000).getUTCDay();
   const setDay = (serial: number, shifts: Shift[] | null, label: string) => {
-    const nd = cloneCal(def);
+    const nd = scheduleCraftCal(def);
     if (shifts == null) nd.exceptions.delete(serial); else nd.exceptions.set(serial, shifts);
     write(label, nd);
   };
@@ -401,7 +401,7 @@ function CalendarEditor(p: { cal: Row; cals: Row[]; db: Db; month: { y: number; 
                         const v = parseShifts(e.target.value);
                         if (typeof v === 'string') { toast(`${DAY_NAMES[i]}: ${v}`); e.target.value = shiftsText(ss); return; }
                         if (shiftsText(v) === shiftsText(ss)) { e.target.value = shiftsText(ss); return; }
-                        const nd = cloneCal(def);
+                        const nd = scheduleCraftCal(def);
                         nd.week[i] = v;
                         write('Edit Work Week', nd);
                       }} />

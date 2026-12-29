@@ -159,7 +159,7 @@ test('.mpp through the MCP (MPXJ): opened without Microsoft Project, every eleme
   }
 });
 
-test('ScheduleCraft’s own data is readable too (clone:<field>, CLONE:<TABLE>); get_activity and trace_logic take many activities in one call; lookups have no page cap', { timeout: 300_000 }, async () => {
+test('ScheduleCraft’s own data is readable too (schedulecraft:<field>, SCHEDULECRAFT:<TABLE>); get_activity and trace_logic take many activities in one call; lookups have no page cap', { timeout: 300_000 }, async () => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   // an answer too large for one reply is written whole to a JSON file the reply names: read from there
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); const d = toolResult(r.out, r.isError).structuredContent as any; return { err: r.isError, d: d.result_truncated?.full_result_path ? JSON.parse(readFileSync(d.result_truncated.full_result_path, 'utf8')) : d }; };
@@ -167,8 +167,8 @@ test('ScheduleCraft’s own data is readable too (clone:<field>, CLONE:<TABLE>);
   const H = { handle: o.d.handle };
   assert.equal((await call('edit', { ...H, owner_key: o.d.owner_key, operations: [{ op: 'save_baseline', name: 'BL-C' }] })).err, false);
   const p = (await call('read_table', { ...H, table: 'PROJECT' })).d;
-  assert.ok(p.columns.includes('clone:baseline_of'), p.columns.join());
-  assert.ok(p.rows.some((r: unknown[]) => r[p.columns.indexOf('clone:baseline_of')]));
+  assert.ok(p.columns.includes('schedulecraft:baseline_of'), p.columns.join());
+  assert.ok(p.rows.some((r: unknown[]) => r[p.columns.indexOf('schedulecraft:baseline_of')]));
   // many activities in one call, each in full
   const all = (await call('read_table', { ...H, table: 'TASK', columns: ['task_code'] })).d.rows.map((r: string[]) => r[0]);
   assert.ok(all.length > 150);

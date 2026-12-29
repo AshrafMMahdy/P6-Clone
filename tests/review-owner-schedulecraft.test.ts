@@ -600,7 +600,7 @@ test('read_table gives the XER\'s ERMHDR line (version, export date, who, from w
     if (first[3] === 'Project' && first.length > 5) { assert.equal(col('export_user_name'), first[5]); assert.equal(col('database_name'), first[6]); assert.equal(col('module'), first[7]); }
     if (first.length > 8) assert.equal(col('currency'), first[first.length - 1]); // (the last field in both layouts)
     assert.equal(String(col('raw_line')).split('\t').length, first.length, 'every field of the line');
-    assert.ok(t.columns.includes('clone:encoding'));
+    assert.ok(t.columns.includes('schedulecraft:encoding'));
   }
   assert.ok(seen >= 10);
 });
@@ -673,19 +673,19 @@ test('a percentage or elapsed lag converted to hours keeps the file\'s own value
   const db = parseMspdi(readFileSync(join(import.meta.dirname, 'fixtures', 'rich-mspdi.xml'), 'utf8')).db;
   const t = readTable(db, 'TASKPRED', null, { limit: 1000 });
   const get = (r: unknown[], n: string) => r[t.columns.indexOf(n)];
-  const pct = t.rows.find((r) => get(r, 'clone:msp_lag_format') === '19');
+  const pct = t.rows.find((r) => get(r, 'schedulecraft:msp_lag_format') === '19');
   assert.ok(pct, 'the percentage lag');
-  assert.equal(get(pct!, 'clone:msp_lag_value'), '50');
-  assert.equal(get(pct!, 'clone:msp_lag_percent'), '50');
+  assert.equal(get(pct!, 'schedulecraft:msp_lag_value'), '50');
+  assert.equal(get(pct!, 'schedulecraft:msp_lag_percent'), '50');
   assert.notEqual(get(pct!, 'lag_hr_cnt'), null, 'and the hours it came to are there as before');
-  const elapsed = t.rows.find((r) => get(r, 'clone:msp_lag_format') === '8');
+  const elapsed = t.rows.find((r) => get(r, 'schedulecraft:msp_lag_format') === '8');
   assert.ok(elapsed, 'the elapsed lag');
-  assert.equal(get(elapsed!, 'clone:msp_lag_value'), '4800');
+  assert.equal(get(elapsed!, 'schedulecraft:msp_lag_value'), '4800');
   // links with an ordinary lag carry nothing extra
-  assert.ok(t.rows.some((r) => get(r, 'clone:msp_lag_format') == null));
+  assert.ok(t.rows.some((r) => get(r, 'schedulecraft:msp_lag_format') == null));
   // P6 itself has no percentage lag: the XER of a P6 file has lag_hr_cnt only
   const p6 = readTable(load(), 'TASKPRED', null, { limit: 5 });
-  assert.ok(!p6.columns.some((c) => c.startsWith('clone:msp_lag')));
+  assert.ok(!p6.columns.some((c) => c.startsWith('schedulecraft:msp_lag')));
 });
 
 test('list_wbs gives each summary its original duration (project calendar, first start to last finish) and least total float', async () => {

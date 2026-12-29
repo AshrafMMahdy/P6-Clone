@@ -53,7 +53,7 @@ const rulesAlias = (ver: string, legacy: boolean) => `P6 Schedule Rules ${ver ||
 // The list of every element the old writer ever wrote is the same in every version of ScheduleCraft (core/msp/mspdi.ts since its first commit).
 const OLD_HEADER = ['SaveVersion', 'Name', 'Title', 'Author', 'CreationDate', 'LastSaved', 'ScheduleFromStart', 'StartDate', 'FinishDate', 'CriticalSlackLimit', 'CalendarUID', 'DefaultStartTime', 'DefaultFinishTime', 'MinutesPerDay', 'MinutesPerWeek', 'DaysPerMonth', 'DefaultTaskType', 'DurationFormat', 'WorkFormat', 'HonorConstraints', 'MultipleCriticalPaths', 'NewTasksEffortDriven', 'NewTasksEstimated', 'SplitsInProgressTasks', 'WeekStartDay', 'StatusDate', 'NewTaskStartDate'];
 const OLD_HEADER_OPTIONAL = new Set(['Name', 'Title', 'StartDate', 'FinishDate', 'CalendarUID', 'StatusDate']); // (the writer leaves out an element with no value)
-const CLONE_COLLECTIONS = new Set(['ExtendedAttributes', 'Calendars', 'Tasks', 'Resources', 'Assignments']);
+const SCHEDULECRAFT_COLLECTIONS = new Set(['ExtendedAttributes', 'Calendars', 'Tasks', 'Resources', 'Assignments']);
 const OLD_ELEMENTS: Record<'Task' | 'Resource' | 'Assignment', Set<string>> = {
   Task: new Set(['UID', 'ID', 'Name', 'Type', 'IsNull', 'WBS', 'OutlineNumber', 'OutlineLevel', 'Priority', 'Start', 'Finish', 'Duration', 'DurationFormat', 'EffortDriven', 'Estimated', 'Milestone', 'Summary', 'Critical', 'EarlyStart', 'EarlyFinish', 'LateStart', 'LateFinish', 'FreeSlack', 'TotalSlack', 'PercentComplete', 'ActualStart', 'ActualFinish', 'RemainingDuration', 'ConstraintType', 'CalendarUID', 'ConstraintDate', 'Deadline', 'IgnoreResourceCalendar', 'PredecessorLink', 'ExtendedAttribute', 'Baseline']),
   Resource: new Set(['UID', 'ID', 'Name', 'Type', 'IsNull', 'Code', 'MaxUnits', 'StandardRate', 'StandardRateFormat', 'OvertimeRate', 'OvertimeRateFormat', 'CalendarUID', 'ExtendedAttribute']),
@@ -63,7 +63,7 @@ const OLD_DEFS: [fieldId: string, alias: string][] = [...TASK_TEXT.map((x): [str
 /** Whether the project's own elements and custom field definitions are those of the old writer (points 1, 2 and 4 above). */
 function oldWriterHeader(p: XNode): boolean {
   if (val(p, 'Author') !== 'ScheduleCraft') return false;
-  const own = p.children.map((c) => c.name).filter((n) => !CLONE_COLLECTIONS.has(n));
+  const own = p.children.map((c) => c.name).filter((n) => !SCHEDULECRAFT_COLLECTIONS.has(n));
   if (!own.every((n) => OLD_HEADER.includes(n)) || new Set(own).size !== own.length) return false;
   const required = OLD_HEADER.filter((n) => !OLD_HEADER_OPTIONAL.has(n));
   if (own.filter((n) => !OLD_HEADER_OPTIONAL.has(n)).join() !== required.join()) return false;
@@ -196,7 +196,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
     plainDecided = true;
     if (!headSig || !shapeOk) return;
     ctx.plainCurrency = true;
-    findings.push({ severity: 'info', code: 'MSP_OLD_CLONE_FILE', message: 'This file was written by an earlier version of ScheduleCraft: its costs were stored in plain units (not in hundredths of the currency unit, as Microsoft Project stores them) and were read accordingly. Saving it again writes Microsoft Project\'s representation.', p6: 'P6 has no such files: Microsoft Project would show these costs one hundredth of what they are.' });
+    findings.push({ severity: 'info', code: 'MSP_OLD_SCHEDULECRAFT_FILE', message: 'This file was written by an earlier version of ScheduleCraft: its costs were stored in plain units (not in hundredths of the currency unit, as Microsoft Project stores them) and were read accordingly. Saving it again writes Microsoft Project\'s representation.', p6: 'P6 has no such files: Microsoft Project would show these costs one hundredth of what they are.' });
   };
   const calendars: MCal[] = [];
   const head = (p: XNode) => {

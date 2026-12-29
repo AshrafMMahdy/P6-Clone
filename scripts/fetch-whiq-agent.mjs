@@ -80,7 +80,7 @@ const run = (cmd, a, cwd, env = {}) => {
 if (args.has('--install')) run('npm', ['install', '--no-audit', '--no-fund'], out);
 if (args.has('--build')) run('node', ['scripts/build-servers.mjs'], out, { ONLY: '03 Shared Platform Agents' });
 // --engines: the platform's own engines at its pins (downloaded, sha256-checked and smoke-tested by its script), except
-// ScheduleCraft engine, which is this repo's own build (dist-cli: node scripts/build-cli.mjs), the same code as the app
+// The ScheduleCraft engine, which is this repo's own build (dist-cli: node scripts/build-cli.mjs), the same code as the app
 if (args.has('--engines')) {
   const lockFile = JSON.parse(readFileSync(join(out, 'engines.lock'), 'utf8'));
   for (const name of Object.keys(lockFile.engines ?? {})) if (name !== 'schedulecraft') run('node', ['scripts/engines-fetch.mjs', '--only', name], out);

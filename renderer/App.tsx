@@ -158,7 +158,7 @@ export function runMenu(id: string): void {
     case 'tools.reportWizard': setUi({ view: 'reports' }); return openDialog('reportWizard', {});
     case 'tools.validate': return void validateFileTool().then(() => getUi().importLog && openDialog('importLog', {}));
     case 'admin.preferences': return openDialog('prefs');
-    case 'admin.reset': return void window.p6.confirm('Delete ALL projects and data from ScheduleCraft database?', 'This cannot be undone.').then((ok) => { if (ok) { replaceDb(emptyDb()); setUi({ openProjects: [], view: 'projects' }); } });
+    case 'admin.reset': return void window.p6.confirm('Delete ALL projects and data from the ScheduleCraft database?', 'This cannot be undone.').then((ok) => { if (ok) { replaceDb(emptyDb()); setUi({ openProjects: [], view: 'projects' }); } });
     case 'help.about': return openDialog('about');
     default:
       if (id.startsWith('report.')) return setUi({ view: 'reports', detailTab: id.slice(7) });

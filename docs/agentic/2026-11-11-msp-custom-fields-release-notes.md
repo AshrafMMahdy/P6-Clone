@@ -53,13 +53,13 @@ elements, baseline `Cost`, timephased values) stay in a file as written; they ar
 - A material's quantity is written as the assignment's `<Units>` (and its `<Work>` as before).
 - A file ScheduleCraft wrote before this release has its currency in plain units and no format stamp. The writer now stamps the revision in the alias of the
   "P6 Schedule Rules" custom field definition (`P6 Schedule Rules 25.0 legacy, format 2`). A file is read as plain units, with one info finding
-  (`MSP_OLD_CLONE_FILE`), only when its bytes are the OLD CLONE WRITER's own (all of: `<Author>ScheduleCraft</Author>`; the project's own elements exactly the
+  (`MSP_OLD_SCHEDULECRAFT_FILE`), only when its bytes are the OLD SCHEDULECRAFT WRITER's own (all of: `<Author>ScheduleCraft</Author>`; the project's own elements exactly the
   old writer's list in its order; the first Task, Resource and Assignment having only the elements the old writer wrote; the file's first six custom field
   definitions ScheduleCraft's own, in its order; no stamp). Microsoft Project and MPXJ add elements to every project, task, resource and assignment on every save
   (`CurrencyDigits`, `CurrencySymbol`, `FYStartDate`, `CurrentDate`, `Active`, `Manual`, `PeakUnits`, `PercentWorkComplete` ...), so a re-saved file no longer matches;
   an `.mpp` (or any XML MPXJ made of one: the server passes `converted: true`) is never read as an old file. Saving a file read this way writes Microsoft Project's
   representation and the stamp. A file not written by ScheduleCraft is read by the format's rule. (Not detectable, by nature: a file Microsoft Project saved from a
-  clone file that the old writer had edited in place holds the old writer's plain costs for the assignments it edited next to Project's own hundredths.)
+  ScheduleCraft file that the old writer had edited in place holds the old writer's plain costs for the assignments it edited next to Project's own hundredths.)
 - The stamp does not depend on a free Text field: it stays on ScheduleCraft's own slot (Task Text6) when the file has it; otherwise it goes into the first custom field
   of any kind the file does not use (Text, Number, Cost, Start, Finish, Date, Flag, Duration of a task; FieldIDs as MPXJ numbers them) and is read by its alias
   wherever it is. When none of the 120 task fields is free the save of a file of the old writer is refused (`msp_no_free_custom_field`: not saved; no free custom
