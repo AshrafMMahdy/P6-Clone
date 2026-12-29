@@ -3,7 +3,7 @@
 // worker thread, and the main thread only routes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { record, rollback } from '../core/journal.ts';
@@ -196,33 +196,42 @@ test('windows_analysis with another open project as an update (updates: [{handle
 });
 
 test('a call ended mid-write: its temporary files go, and exactly what it had finished is said — without depending on any message', async () => {
-  const { settleWrites, targetOf, logTmp, readTmpLog } = await import('../mcp/compute.ts');
+  const { settleWrites, logTmp, readTmpLog } = await import('../mcp/compute.ts');
+  const { tmpBeside, fileNameLength } = await import('../core/tmpName.ts');
   const { existsSync } = await import('node:fs');
   const dir = mkdtempSync(join(tmpdir(), 'p6-compute-tmp-'));
-  assert.equal(targetOf(join(dir, '.plan.pdf.1a2b3c4d.schedulecraft-tmp')), join(dir, 'plan.pdf'));
-  assert.equal(targetOf(join(dir, '.plan.pdf.jabc123-1a2b3c4d.schedulecraft-tmp')), join(dir, 'plan.pdf'), 'a worker\u2019s file carries its job\u2019s tag');
   const since = Date.now(), token = 'abc123', tag = `j${token}-`;
-  // the worker logs each temporary file in shared memory BEFORE it makes it: readable after the worker is gone
+  // the temporary file sits beside its target, with the job's tag; a target name of 250 characters (the longest export name) still fits
+  assert.equal(tmpBeside(join(dir, 'plan.pdf'), `${tag}1a2b3c4d`), join(dir, `.plan.pdf.${tag}1a2b3c4d.schedulecraft-tmp`));
+  for (const long of ['x'.repeat(250), 'م'.repeat(125), '\u{20BB7}'.repeat(62)]) {
+    const t = tmpBeside(join(dir, long), `${tag}1a2b3c4d`), name = t.split(/[\\/]/).pop()!;
+    assert.ok(fileNameLength(name) <= 255, `${fileNameLength(name)}`);
+    assert.ok(name.endsWith(`.${tag}1a2b3c4d.schedulecraft-tmp`) && !name.includes('\uFFFD'), 'cut at a character, the tag kept');
+    writeFileSync(t, 'w'); assert.ok(existsSync(t), 'it can be made');
+  }
+  for (const f of readdirSync(dir)) rmSync(join(dir, f));
+  // the worker logs each temporary file and its target in shared memory BEFORE it makes it: readable after the worker is gone
   const log = new SharedArrayBuffer(1 << 12);
-  const half = join(dir, `.half.pdf.${tag}00112233.schedulecraft-tmp`), done = join(dir, `.done.pdf.${tag}44556677.schedulecraft-tmp`), never = join(dir, `.never.pdf.${tag}8899aabb.schedulecraft-tmp`);
-  for (const t of [half, done, never]) logTmp(log, t);
+  const w = (n: string, hex: string) => ({ tmp: tmpBeside(join(dir, n), `${tag}${hex}`), target: join(dir, n) });
+  const half = w('half.pdf', '00112233'), done = w('done.pdf', '44556677'), never = w('never.pdf', '8899aabb');
+  for (const t of [half, done, never]) logTmp(log, t.tmp, t.target);
   assert.deepEqual(readTmpLog(log), [half, done, never]);
-  writeFileSync(half, 'x');                    // still being written: removed
-  writeFileSync(join(dir, 'done.pdf'), 'y');   // renamed just before the end: finished (its message may never have arrived)
+  writeFileSync(half.tmp, 'x');                // still being written: removed
+  writeFileSync(done.target, 'y');             // renamed just before the end: finished (its message may never have arrived)
   // a file of this job that was not even logged (the log was full), and one of another job: only this job's goes
   const unlogged = join(dir, `.lost.pdf.${tag}ccddeeff.schedulecraft-tmp`), other = join(dir, '.other.pdf.jffffff-00000000.schedulecraft-tmp'), plain = join(dir, '.mine.pdf.00000000.schedulecraft-tmp');
   for (const f of [unlogged, other, plain]) writeFileSync(f, 'z');
   const { finished, left } = settleWrites(readTmpLog(log), since, [dir], token);
-  assert.deepEqual(finished, [join(dir, 'done.pdf')]);
+  assert.deepEqual(finished, [done.target]);
   assert.deepEqual(left, [], 'nothing was in use');
-  assert.equal(existsSync(half), false);
+  assert.equal(existsSync(half.tmp), false);
   assert.equal(existsSync(unlogged), false, 'swept by its job tag');
   assert.equal(existsSync(other), true, 'another job\u2019s file is not ours');
   assert.equal(existsSync(plain), true, 'a file without a job tag is not ours');
-  assert.equal(existsSync(join(dir, 'done.pdf')), true, 'a finished file is kept');
+  assert.equal(existsSync(done.target), true, 'a finished file is kept');
   // a full log drops the entry, never overruns
   const tiny = new SharedArrayBuffer(16);
-  logTmp(tiny, join(dir, 'a-very-long-name-that-does-not-fit.schedulecraft-tmp'));
+  logTmp(tiny, join(dir, '.a-very-long-name.schedulecraft-tmp'), join(dir, 'a-very-long-name'));
   assert.deepEqual(readTmpLog(tiny), []);
 });
 

@@ -85,11 +85,11 @@ function jsonTo(put: (s: string) => void, v: unknown, depth = 0): void {
 
 // AGREED LIMIT (owner, 2026-11-10): 250 characters — the longest export file name ("file names must be 250 characters or less; a longer name is cut off at 250
 // characters automatically"); export_name_used says the cut — why: the owner's words of 2026-11-10, marked in item 76 — necessary because file systems hold
-// 255 (Windows characters, the others bytes: fileNameLength) and the suffix needs the rest.
+// 255 (Windows characters, the others bytes: fileNameLength); the temporary file of each write fits by itself (core/tmpName.ts).
 export const EXPORT_FILE_NAME_MAX = 250;
-/** A file name's length as the system it is written on counts it: Windows in UTF-16 characters, the others (Linux, macOS) in the bytes
- *  of its UTF-8, so the 250 holds there too (an Arabic or Chinese name takes 2 to 3 bytes a character and would otherwise fail as ENAMETOOLONG). */
-export const fileNameLength = (s: string): number => (process.platform === 'win32' ? s.length : Buffer.byteLength(s));
+// A file name's length as the system it is written on counts it (core/tmpName.ts), so the 250 holds on Linux and macOS too.
+import { fileNameLength } from '../core/tmpName.ts';
+export { fileNameLength };
 /** The longest table name a tool may declare. The tables are known only when a tool has run, and the name is cut before any work, so
  *  the room is fixed here; tests/mcp-export.test.ts fails when any table declared in the code is longer. */
 export const EXPORT_TABLE_NAME_MAX = 32;

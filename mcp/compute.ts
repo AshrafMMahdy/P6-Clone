@@ -176,18 +176,22 @@ const snapshotOf = (s: Session): Snapshot => ({ handle: s.handle, ownerKey: s.ow
 /** The other open projects a call reads by handle (windows_analysis and the forensic tools: updates[].handle; baseline_variance also as_planned.handle). */
 const readsHandles = (name: string, a: Record<string, any>): string[] => ((name === 'windows_analysis' || forensicReadsHandles(name)) ? [...(Array.isArray(a.updates) ? a.updates.filter((u: any) => u?.handle).map((u: any) => String(u.handle)) : []), ...(a.as_planned?.handle ? [String(a.as_planned.handle)] : [])]
   : (name === 'import_file' || name === 'transfer_progress') && a.other_handle ? [String(a.other_handle)] : []);
-/** A file the worker was writing: "<folder>/.<name>.<tag><hex>.schedulecraft-tmp" is the temporary file of "<folder>/<name>" (server.ts writeOutWith). */
-export const targetOf = (tmp: string) => join(dirname(tmp), basename(tmp).replace(/^\./, '').replace(/\.(?:j[0-9a-f]{6}-)?[0-9a-f]{8}\.schedulecraft-tmp$/, ''));
 const tagOf = (token: string) => `j${token}-`;
 // The temporary files a worker is about to write are logged in shared memory BEFORE they are made: a message could be lost when the worker
-// is ended at once, memory the main thread holds is not. Layout: Int32 [0] = bytes used; then paths, each ended by a NUL.
-export function logTmp(log: SharedArrayBuffer, path: string): void {
-  const used = new Int32Array(log, 0, 1), bytes = Buffer.from(`${path}\0`, 'utf8'), at = 4 + Atomics.load(used, 0);
+// is ended at once, memory the main thread holds is not. Layout: Int32 [0] = bytes used; then for each file its temporary path and
+// its target's path, each ended by a NUL (the temporary name holds the target's name cut to fit, core/tmpName.ts: the target is logged).
+export interface TmpWrite { tmp: string; target: string }
+export function logTmp(log: SharedArrayBuffer, tmp: string, target: string): void {
+  const used = new Int32Array(log, 0, 1), bytes = Buffer.from(`${tmp}\0${target}\0`, 'utf8'), at = 4 + Atomics.load(used, 0);
   if (at + bytes.length > log.byteLength) return; // full: the sweep by name still finds the file
   new Uint8Array(log, at, bytes.length).set(bytes);
   Atomics.store(used, 0, at - 4 + bytes.length);
 }
-export const readTmpLog = (log: SharedArrayBuffer): string[] => Buffer.from(new Uint8Array(log, 4, Atomics.load(new Int32Array(log, 0, 1), 0))).toString('utf8').split('\0').filter(Boolean);
+export function readTmpLog(log: SharedArrayBuffer): TmpWrite[] {
+  const parts = Buffer.from(new Uint8Array(log, 4, Atomics.load(new Int32Array(log, 0, 1), 0))).toString('utf8').split('\0'), out: TmpWrite[] = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) out.push({ tmp: parts[i], target: parts[i + 1] });
+  return out;
+}
 /** The folders a call may have written into: those of the temporary files logged, and those its arguments name (a path, or a folder). */
 function foldersOf(logged: string[], a: Record<string, any>): string[] {
   // (the folders the log and the arguments name, and the write folder a default export goes to)
@@ -204,11 +208,10 @@ function foldersOf(logged: string[], a: Record<string, any>): string[] {
 }
 /** After a worker was ended mid-call: remove the temporary files it left (the ones logged, and any of this job's by name), and say
  *  exactly which files it had finished. */
-export function settleWrites(logged: string[], since: number, folders: string[] = [], token = ''): { finished: string[]; left: string[] } {
+export function settleWrites(logged: TmpWrite[], since: number, folders: string[] = [], token = ''): { finished: string[]; left: string[] } {
   const finished: string[] = [], left: string[] = [];
-  for (const t of logged) {
+  for (const { tmp: t, target } of logged) {
     try { if (existsSync(t)) { rmSync(t, { force: true }); continue; } } catch { left.push(t); continue; /* in use: named in the answer */ }
-    const target = targetOf(t);
     // AGREED LIMIT (owner, 2026-11-28): 1 s — the slack in judging that a file was written during the call — why: item 26 rule 5, "Timers, memory, and safety - agreed" — necessary because file times are coarse on some systems.
     try { if (existsSync(target) && statSync(target).mtimeMs >= since - 1000) finished.push(target); } catch { /* gone */ }
   }
@@ -229,7 +232,7 @@ export async function offload(name: string, a: Record<string, any>, s: Session, 
   const releases: (() => void)[] = [];
   // AGREED LIMIT (owner, 2026-11-28): 64 KB — the log of temporary files a worker made, read by the clean-up — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
   const started = Date.now(), token = randomBytes(3).toString('hex'), tmpLog = new SharedArrayBuffer(1 << 16);
-  const settle = () => settleWrites(readTmpLog(tmpLog), started, foldersOf(readTmpLog(tmpLog), a), token);
+  const settle = () => { const logged = readTmpLog(tmpLog); return settleWrites(logged, started, foldersOf(logged.map((w) => w.tmp), a), token); };
   let worker: Worker | null = null, held = 0; // held: what the worker reserved inside the call, counted here against the budget while it runs
   const claims: (() => void)[] = []; // the kept files the call's run claimed (keptRuns.ts), given back when the call ends
   let healthy = false; // the worker answered (a result or the tool's own refusal): it can serve the next call
@@ -346,12 +349,12 @@ export function answerReasoner(status: () => Promise<ReasonerState>): void {
 
 // ---------------------------------------------------------------- the worker thread
 /** Start the worker loop (server.ts calls it when it is started with workerData.p6Compute). `run` is the server's own tool runner. */
-export function startComputeWorker(run: (name: string, a: Record<string, any>, ctx: any) => Promise<unknown>, hookWrites: (notice: (tmp: string) => void) => { value: string }): void {
+export function startComputeWorker(run: (name: string, a: Record<string, any>, ctx: any) => Promise<unknown>, hookWrites: (notice: (tmp: string, target: string) => void) => { value: string }): void {
   if (isMainThread || !workerData?.p6Compute || !parentPort) return;
   const port = parentPort;
   const post = (m: Answer) => port.postMessage(m);
   let rooted = '', log: SharedArrayBuffer | null = null;
-  const tag = hookWrites((tmp) => { if (log) logTmp(log, tmp); }); // a file about to be written is logged where the main thread can read it even if this worker is ended at once
+  const tag = hookWrites((tmp, target) => { if (log) logTmp(log, tmp, target); }); // a file about to be written is logged where the main thread can read it even if this worker is ended at once
 
   let stopJob: ((id: number) => void) | null = null; // the main thread asks the running job to stop at its next step
   // a run's claims of its kept files, waiting for the main thread's answer

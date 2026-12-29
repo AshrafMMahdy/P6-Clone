@@ -15,6 +15,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { p6Refusals } from '../core/project/integrity.ts';
 import { ensureCwd, safeCwd } from '../core/cwd.ts';
+import { tmpBeside } from '../core/tmpName.ts';
 import { RUN_HERE, answerReasoner, computeWorkers, leveledRunSlots, leveledTurn, offload, reasonerState, startComputeWorker } from './compute.ts';
 import { envNumber } from '../core/env.ts';
 import { basename, dirname, join } from 'node:path';
@@ -370,7 +371,7 @@ const readHead = (p: string): Uint8Array => { try { const fd = openSync(p, 'r');
 const readBytes = (p: string) => { try { return new Uint8Array(readFileSync(p)); } catch (e) { return fail('file_unreadable', `Cannot read ${p}: ${(e as NodeJS.ErrnoException).code === 'ENOENT' ? 'no such file' : (e as Error).message}.`, 'Check the path (relative paths are taken from the storage root).', { data: readCause(e) }); } };
 /** Write a file atomically: a temporary file in the same folder, flushed to disk, then renamed over the target (a crash
  *  leaves the old file or the new one, never half of one). Missing folders inside the write root are made. */
-let writeNotice: ((tmp: string) => void) | null = null;
+let writeNotice: ((tmp: string, target: string) => void) | null = null;
 const writeTag = { value: '' };
 const writeOut = (p: string, data: string | Uint8Array) => writeOutWith(p, (put) => put(data));
 /** writeOut for a file made piece by piece: `make` hands each piece to `put`, which goes to the temporary file in
@@ -378,8 +379,8 @@ const writeOut = (p: string, data: string | Uint8Array) => writeOutWith(p, (put)
 const writeOutWith = (p: string, make: (put: (piece: string | Uint8Array) => void) => void) => {
   // (in a compute worker the name carries the job's tag, and is logged where the main thread can read it even if the worker is ended
   //  at once: the main thread removes the file if the call is ended meanwhile)
-  const tmp = join(dirname(p), `.${basename(p)}.${writeTag.value}${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
-  writeNotice?.(tmp);
+  const tmp = tmpBeside(p, `${writeTag.value}${randomBytes(4).toString('hex')}`);
+  writeNotice?.(tmp, p);
   try {
     if (writeBase()) mkdirSync(dirname(p), { recursive: true });
     const fd = openSync(tmp, 'w');

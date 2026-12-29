@@ -8,6 +8,7 @@ import type { Db } from '../db.ts';
 import { ifc4dLines, linksCsvLines, tagLines, type Item4d, type StepAppend } from './exchange4d.ts';
 import type { IfcIndex, LengthUnit } from './parse.ts';
 import { scanEntities } from './stepIndex.ts';
+import { tmpBeside } from '../tmpName.ts';
 
 const BLOCK = 16 << 20;
 /** Where the DATA section ends (the last ENDSEC;), and what appending needs, read from the file in blocks. */
@@ -152,7 +153,7 @@ function statementAt(path: string, id: number, end: number): { at: number; end: 
  *  written again in place, and its lines put first. */
 function appendStreamed(src: string, dst: string, t: StepAppend & { end: number }, write: (put: (line: string) => void) => void, edit?: StepEdit): void {
   // beside, under the name the MCP server's own atomic writes use (a host mirroring the folder skips it)
-  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
+  const tmp = tmpBeside(dst, randomBytes(4).toString('hex'));
   const ifd = openSync(src, 'r'), ofd = openSync(tmp, 'w');
   try {
     const buf = Buffer.alloc(BLOCK), size = statSync(src).size;
@@ -190,7 +191,7 @@ export async function ifc4dFile(db: Db, projId: string, src: string, dst: string
 
 /** The link table (linksCsv) written as it is made: UTF-8, CRLF, beside and renamed into place. */
 export function linksCsvFile(db: Db, projId: string, ix: IfcIndex | null, dst: string): void {
-  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
+  const tmp = tmpBeside(dst, randomBytes(4).toString('hex'));
   const fd = openSync(tmp, 'w');
   try { let buf = ''; linksCsvLines(db, projId, ix, (l) => { buf += l + '\r\n'; if (buf.length > 1 << 22) { writeSync(fd, buf); buf = ''; } }); if (buf) writeSync(fd, buf); }
   catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
