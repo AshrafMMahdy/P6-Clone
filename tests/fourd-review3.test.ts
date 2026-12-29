@@ -1,4 +1,4 @@
-// The platform's v0.1.22 review: every 4D import format read back from the clone's own exports, the renderer fenced
+// The platform's v0.1.22 review: every 4D import format read back from ScheduleCraft's own exports, the renderer fenced
 // (a program that is not Chromium fails the call, never the server), non-IFC files refused, and the sources kept free
 // of the two slips found (innerHTML in the viewer, a control byte in a regular expression).
 import { test } from 'node:test';
@@ -25,7 +25,7 @@ async function linked(id: string, model = join(FX, 'Duplex_A_20110907.ifc'), lin
   return { h, owner_key };
 }
 
-test('import_4d reads each format the clone exports: search sets, TimeLiner CSV, IFC4 4D', async () => {
+test('import_4d reads each format ScheduleCraft exports: search sets, TimeLiner CSV, IFC4 4D', async () => {
   const { h, owner_key } = await linked('IMP');
   const out = mkdtempSync(join(tmpdir(), 'p6-imp-'));
   const nw = await call('export_4d', { handle: h, target: 'navisworks', path: join(out, 'nw') });
@@ -123,22 +123,22 @@ test('open_model: a file named .rvt / .nwd / .sp whose bytes are not that format
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('render_4d: a P6CLONE_CHROMIUM that is not Chromium fails the call with render_failed; the server lives on', { timeout: 120_000 }, async () => {
+test('render_4d: a SCHEDULECRAFT_CHROMIUM that is not Chromium fails the call with render_failed; the server lives on', { timeout: 120_000 }, async () => {
   const np = (await call('new_project', { currency: 'USD', id: 'RF', start: '2026-03-02' })).d;
   const h = np.handle, owner_key = np.owner_key;
   await call('edit', { handle: h, owner_key, operations: [{ op: 'add_activity', id: 'W', name: 'Wall #1', duration_days: 2 }] });
   await call('schedule', { handle: h, owner_key });
   await call('open_model', { handle: h, owner_key, path: join(FX, 'construction-scheduling-task.ifc') });
   await call('link_by_rules', { handle: h, owner_key, rules: [{ type: 'scope', activity: 'W', class: 'IfcWall' }] });
-  const saved = process.env.P6CLONE_CHROMIUM;
+  const saved = process.env.SCHEDULECRAFT_CHROMIUM;
   // a program that exits at once (node itself, refusing Chromium's flags), as /bin/true did in the review
-  process.env.P6CLONE_CHROMIUM = process.execPath;
+  process.env.SCHEDULECRAFT_CHROMIUM = process.execPath;
   try {
     const r = await call('render_4d', { handle: h, path: mkdtempSync(join(tmpdir(), 'p6-rf-')), kind: 'images', step: 30, chromium_path: 'C:/Windows/System32/cmd.exe' });
     assert.equal(r.err, true);
     assert.equal(r.d.error.code, 'render_failed', JSON.stringify(r.d).slice(0, 300));
     assert.equal((await call('server_status', {})).err, false, 'the server still answers');
-  } finally { if (saved == null) delete process.env.P6CLONE_CHROMIUM; else process.env.P6CLONE_CHROMIUM = saved; }
+  } finally { if (saved == null) delete process.env.SCHEDULECRAFT_CHROMIUM; else process.env.SCHEDULECRAFT_CHROMIUM = saved; }
 });
 
 test('sources: no innerHTML in the viewer, no control bytes in the server code', () => {

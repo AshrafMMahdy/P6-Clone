@@ -50,7 +50,7 @@ export function lobFromVico(v: VicoProject, project: string): { model: LobModel;
     const segments = lines.map((ln) => {
       const locs = (level.get(ln.location) === precision ? [ln.location] : leavesUnder(ln.location)).filter((c) => level.get(c) === precision);
       order.push(...locs);
-      // Vico's hours: quantity × base consumption ÷ the line's productivity factor; the clone's: quantity × the
+      // Vico's hours: quantity × base consumption ÷ the line's productivity factor; ScheduleCraft's: quantity × the
       // task's consumption × the location's factor
       const lf = Number((ln as { factor?: number }).factor) || 0;
       if (lf && first?.baseConsumption && first.consumption) for (const c of locs) factors[c] = first.baseConsumption / (lf * first.consumption);

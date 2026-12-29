@@ -34,7 +34,7 @@ export type Progress = (done: number, total: number, note: string) => void;
 
 /** Run the job; what was read. */
 export async function runJob(job: NwJob, progress?: Progress): Promise<NavisworksSource> {
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-nw-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-nw-'));
   const writer = job.kind === 'ifc' ? ifcWriter(job.out!, { name: job.name, file: job.file }) : null;
   const builder = job.kind === 'index' ? indexBuilder({ name: job.name, path: job.path }) : null;
   try {

@@ -13,7 +13,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any };
 };
 const HELSINKI = 'D:/Backup/Documents/ConREM/1. Semester 1 & 2 Helsinki/2. Semester 2/Applied Product Modelling/Project/APM GROUP 7 SUBMISSION FILES/3. Design Files/Architecture (REVIT)/';
-const RVT = process.env.P6CLONE_RVT_SAMPLE || `${HELSINKI}Architecture Model Reference.rvt`, IFC = `${HELSINKI}Architecture Model Reference.ifc`;
+const RVT = process.env.SCHEDULECRAFT_RVT_SAMPLE || `${HELSINKI}Architecture Model Reference.rvt`, IFC = `${HELSINKI}Architecture Model Reference.ifc`;
 const skip = existsSync(RVT) ? false : 'the Revit sample is not on this machine';
 
 test('a Revit 2023 project opens without a schedule, as IFC4 read by rvt-rs, with what was read and how', { skip, timeout: 120_000 }, async () => {
@@ -64,7 +64,7 @@ test('a file named .rvt that is not a Revit file is refused in words; the model-
   assert.equal((await call('server_status', {})).d.open.length, before, 'no empty workspace left behind');
 });
 
-// rvt-rs with p6clone.patch (core/bim/rvt/README.md): the same IFC, written a piece at a time, in less memory
+// rvt-rs with schedulecraft.patch (core/bim/rvt/README.md): the same IFC, written a piece at a time, in less memory
 const rvtModule = async () => {
   const { readFileSync } = await import('node:fs');
   const { pathToFileURL } = await import('node:url');
@@ -74,7 +74,7 @@ const rvtModule = async () => {
   return rvt;
 };
 
-test('the string records read through a window over the partition are the ones read whole (p6clone.patch)', async () => {
+test('the string records read through a window over the partition are the ones read whole (schedulecraft.patch)', async () => {
   assert.ok((await rvtModule()).p6WindowedSelfCheck() > 1000);
 });
 
@@ -92,13 +92,13 @@ test('the IFC written a piece at a time is the IFC written whole: the same eleme
 
 test('a Revit file past what the reader can open is refused before it runs, with the exports that open at any size', { skip }, async () => {
   const { rvtToIfc } = await import('../core/bim/rvt.ts');
-  process.env.P6CLONE_REVIT_MAX_MB = '1';
-  process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-rvtmax-'));
-  try { await assert.rejects(rvtToIfc(RVT), /past what the Revit reader can open.*NWC \(Navisworks\) or IFC/); } finally { delete process.env.P6CLONE_REVIT_MAX_MB; }
+  process.env.SCHEDULECRAFT_REVIT_MAX_MB = '1';
+  process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-rvtmax-'));
+  try { await assert.rejects(rvtToIfc(RVT), /past what the Revit reader can open.*NWC \(Navisworks\) or IFC/); } finally { delete process.env.SCHEDULECRAFT_REVIT_MAX_MB; }
 });
 
 test('through the MCP, a Revit file too big for its reader is model_too_large: what to ask for, and why in plain words', { skip }, async () => {
-  process.env.P6CLONE_REVIT_MAX_MB = '1';
+  process.env.SCHEDULECRAFT_REVIT_MAX_MB = '1';
   try {
     const o = await call('open_model', { path: RVT });
     assert.equal(o.err, true);
@@ -108,5 +108,5 @@ test('through the MCP, a Revit file too big for its reader is model_too_large: w
     assert.ok(e.size_mb > e.max_mb);
     assert.match(e.next_step, /^FIRST look in the project.*NWC, NWD or IFC export of this same model.*ask the user.*not technical/s);
     assert.match(e.explain_to_user, /4 GB.*not a problem with your model.*NWC \(Navisworks\) or IFC/s);
-  } finally { delete process.env.P6CLONE_REVIT_MAX_MB; }
+  } finally { delete process.env.SCHEDULECRAFT_REVIT_MAX_MB; }
 });

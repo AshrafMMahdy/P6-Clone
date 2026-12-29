@@ -1,6 +1,6 @@
 // change_tracking: what changed between a series of updates, on the open file's own tables. Ported from our copy of the Bellator Schedule Intelligence benchmark ("Bellatorsi API/src/endpoints/forensics/
 // changeTracking.ts"): field-level changes between consecutive updates in six categories (baseline dates, actual dates, forecast dates, logic, resources, percent complete), each with the source's materiality, and the
-// source's gaming flags. The clone reuses what it has: compareSchedules (actual dates, start / finish, relationships with type and lag) and progressIntegrity (retroactive actual dates, percent decreases by percent
+// source's gaming flags. ScheduleCraft reuses what it has: compareSchedules (actual dates, start / finish, relationships with type and lag) and progressIntegrity (retroactive actual dates, percent decreases by percent
 // type, status regressions) of core/diff.ts; the assignment diff, the baseline-date diff and the percent diff are small pure functions beside them. Activities are matched by Activity ID as compareSchedules matches them;
 // dates are compared in working days of the activity's calendar. Where an input is absent (an update with no baseline) the category of that period is not assessed, with the reason.
 import { rows, type Db, type Row } from '../db.ts';
@@ -194,7 +194,7 @@ export function changeTracking(o: { updates: Update[]; mode?: Mode; hoursPerDay?
   };
 }
 
-/** The answer (every list cut to the clone's list rule, with its true total beside it), the whole result, and the result tables. */
+/** The answer (every list cut to ScheduleCraft's list rule, with its true total beside it), the whole result, and the result tables. */
 export function shapeChanges(r: ChangeTrackingResult, first: <T>(l: T[]) => T[]) {
   const lists = ['changes', 'logic_changes', 'resource_changes', 'retroactive_actuals', 'progress_decreases', 'status_regressions'] as const;
   const answer: Record<string, unknown> = { ...r };

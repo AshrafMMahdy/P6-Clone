@@ -1,5 +1,5 @@
 // The shared helpers of the benchmark-derived analyses (core/analysis/forensic.ts) against the source's own numbers (tests/fixtures/benchmark-golden.json, frozen from the Bellator copy's compute functions on its
-// test fixtures; how: its _how), on the fixtures rebuilt as P6 projects (tests/benchmark-fixtures.ts: 7-day 24-hour calendar, so working days = the source's days). Where the clone's truer inputs give the same number, the
+// test fixtures; how: its _how), on the fixtures rebuilt as P6 projects (tests/benchmark-fixtures.ts: 7-day 24-hour calendar, so working days = the source's days). Where ScheduleCraft's truer inputs give the same number, the
 // test says equal; where they differ, the test states the difference and its reason. Then the update loader (mcp/analysis.ts loadUpdates) and the registration of the forensic tools (mcp/forensics.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ import { RESULT_FILE_TOOLS } from '../mcp/export.ts';
 import { WORK } from '../mcp/workset.ts';
 import { LISTED } from '../core/analysis/common.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-forensic-'));
 setRoots(null, root);
 
@@ -54,7 +54,7 @@ test('fixtures: the P6 projects schedule to the source\'s CPM (7-day 24-hour cal
     assert.equal(finish / 1440, cpm.project_duration_days, `${name}: project duration`);
     for (const t of rows(b.db, 'TASK').filter((x) => x.proj_id === b.projId)) assert.equal(Number(t.total_float_hr_cnt) / 24, cpm.tasks[t.task_code].total_float, `${name} ${t.task_code}: total float`);
   }
-  // the loop (source: its CPM reports it in cpm.cycles and goes on with best-effort timings): P6 refuses to schedule one, so the clone's answer is the refusal that names the loop, not numbers to compare
+  // the loop (source: its CPM reports it in cpm.cycles and goes on with best-effort timings): P6 refuses to schedule one, so ScheduleCraft's answer is the refusal that names the loop, not numbers to compare
   assert.ok(G('withCycle', 'cpm').cycles.length > 0);
   const c = B.withCycle();
   const r = scheduleProjects(c.db, [c.projId], {});
@@ -65,7 +65,7 @@ test('fixtures: the P6 projects schedule to the source\'s CPM (7-day 24-hour cal
 
 // ------------------------------------------------------------------------------------------------ variance
 
-test('variance: finish variance and slip class equal the source\'s; the clone has the start and duration the source\'s typed numbers leave out', () => {
+test('variance: finish variance and slip class equal the source\'s; ScheduleCraft has the start and duration the source\'s typed numbers leave out', () => {
   const b = B.delayed(), s = scopeOf(b);
   const bp = assessed(F.baselinePairs(s));
   assert.equal(bp.name, 'BL');
@@ -207,7 +207,7 @@ test('registration, end to end through the server: listed read-only, run on a pr
   assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 300));
   assert.equal(r.d.total, 60);
   assert.equal(r.d.listed, LISTED);
-  assert.equal(r.d.rows.length, LISTED, 'the clone\'s list rule');
+  assert.equal(r.d.rows.length, LISTED, 'ScheduleCraft\'s list rule');
   assert.equal(r.d.notes.length, 1);
   assert.match(r.d.notes[0], /^forensic_probe has no argument "bogus"; the call ran without it\. Its arguments are: handle, export, export_name, project, n, mode, caller, async\.$/);
   // the whole result without being asked, in the default result folder (analysis/<project>/<tool>)

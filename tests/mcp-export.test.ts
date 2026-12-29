@@ -21,7 +21,7 @@ import { sampleCopy } from './helpers.ts';
 
 setRoots(null, tmpdir());
 const root = mkdtempSync(join(tmpdir(), 'p6-export-'));
-process.env.P6CLONE_COMPUTE_WORKERS = '0'; // (Monte Carlo's test hook lives in this process)
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0'; // (Monte Carlo's test hook lives in this process)
 
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
@@ -355,7 +355,7 @@ test('kept runs of monte_carlo and evaluate_batch live at an absolute path: with
   const { rmSync } = await import('node:fs');
   const cwd = mkdtempSync(join(tmpdir(), 'p6-kept-cwd-')), tmp = mkdtempSync(join(tmpdir(), 'p6-kept-tmp-'));
   // a server started without any root, in a folder that is then removed
-  const p = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, P6CLONE_COMPUTE_WORKERS: '0' } });
+  const p = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts')], { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, SCHEDULECRAFT_COMPUTE_WORKERS: '0' } });
   let buf = '', id = 0;
   const waiting = new Map<number, (m: any) => void>();
   p.stdout.setEncoding('utf8');

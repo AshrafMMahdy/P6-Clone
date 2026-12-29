@@ -2,8 +2,8 @@
 
 Rescheduling a file can only reproduce P6's stored dates if nothing changed after P6 last scheduled it.
 20 of the 25 real P6 files match P6 value for value. In each of the other 5, the file itself shows that
-something was edited after P6's last schedule run. Where the edit can be undone, undoing it makes the
-clone match P6 again, which shows the remaining gap is in the file, not in the scheduler.
+something was edited after P6's last schedule run. Where the edit can be undone, undoing it makes
+ScheduleCraft match P6 again, which shows the remaining gap is in the file, not in the scheduler.
 
 Commands (run from the project folder):
 
@@ -26,7 +26,7 @@ node scripts/reconstruct-calendar.ts "Beyti plant baseline -b"
   differently for a not-started activity.
 - The record was last edited by user **"NotPrmUser"** (a program other than P6) on 2012-03-19.
 - Put A3890 back to the 40 h P6 used (and its zero-quantity assignment, which the same edit stretched)
-  and the clone matches P6 exactly: `node scripts/oracle.ts badra --repair` → EXACT.
+  and ScheduleCraft matches P6 exactly: `node scripts/oracle.ts badra --repair` → EXACT.
 
 ## Beyti plant baseline -b(fm-baseline).xer: 842 wrong values; 0 with the calendar P6 used
 
@@ -80,7 +80,7 @@ node --max-old-space-size=8192 scripts/check-folder.ts "downloaded XERs"
 - the four mpxj calendar test files
 
 Hotel Project and HBTF-2 are the same programme scheduled by two P6 versions. They store different finishes
-for the same links, and the clone now reproduces both: the rule depends on the P6 version that wrote the file.
+for the same links, and ScheduleCraft now reproduces both: the rule depends on the P6 version that wrote the file.
 
 Not compared: activities P6 never scheduled, because they have no saved dates (19 in Hotel Project's project CR,
 1 in resource-rates-test). AMC9-213 (47 MB) is fully completed, so there are no open dates to compare.

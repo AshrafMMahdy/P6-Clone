@@ -21,7 +21,7 @@ export interface FieldChange { task_id: string; id: string; project: string; fro
 export interface FieldRank { task_id: string; id: string; project: string; rank: number }
 
 const FIELDS = { original: 'WHIQ original duration (d)', change: 'WHIQ duration change (d)', note: 'WHIQ change note', rank: 'WHIQ leveling rank' } as const;
-/** Today's date as YYYY-MM-DD, on the clock of the machine the clone runs on. */
+/** Today's date as YYYY-MM-DD, on the clock of the machine ScheduleCraft runs on. */
 export const today = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const r2 = (v: number) => Math.round(v * 100) / 100;
 /** An activity's change as the fields show it, from the HOURS: the remaining hours before and the hours actually written, in days of the

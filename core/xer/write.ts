@@ -24,7 +24,7 @@ export interface WriteOptions {
 }
 
 /** Child tables kept whenever their parent row is kept. */
-/** The XER version a project without one is written as (owner 2026-11-09): the oldest stamp every P6 in use imports; the clone
+/** The XER version a project without one is written as (owner 2026-11-09): the oldest stamp every P6 in use imports; ScheduleCraft
  *  schedules such a project with the pre-8 rules, so a reopened file calculates as it did here. */
 export const NEW_XER_VERSION = '7.0';
 /** What the user is told when a project without a version is stamped NEW_XER_VERSION (the save tool's description says the same). */
@@ -143,7 +143,7 @@ export function writeXerTo(db: Db, opts: WriteOptions, put: (bytes: Uint8Array) 
   // A file that had an ERMHDR line keeps it as it was read, field for field and as many as it had (type, user, user's name, database, module, currency - whatever the CURRTYPE table
   // says); only the version and the export date are new, and what the caller names (user, user name, database, currency) replaces its place. A new project (no header) takes its
   // currency from the file's base currency (core/currency.ts); a file that names none is not written: P6 reads the costs in the currency the line
-  // names, and the clone never assumes one (set it with edit set_currency).
+  // names, and ScheduleCraft never assumes one (set it with edit set_currency).
   const H = db.header?.raw && db.header.raw.length > 3 ? db.header.raw : null;
   const baseCurr = baseCurrency(db);
   if (!H && opts.currency == null && !baseCurr) throw new Error('The file names no base currency, and an XER names the currency its costs are in: set it first with edit set_currency (an ISO 4217 code such as "EUR").');
@@ -161,7 +161,7 @@ export function writeXerTo(db: Db, opts: WriteOptions, put: (bytes: Uint8Array) 
   const each = (line: (l: string) => void) => {
   const lines = { push(...ls: string[]) { for (const l of ls) line(l); } };
   lines.push(headerLine());
-  // EPS lives in P6's database, never in an XER (P6 asks for it on import and its exports carry no EPS table); the clone
+  // EPS lives in P6's database, never in an XER (P6 asks for it on import and its exports carry no EPS table); ScheduleCraft
   // keeps its EPS nodes for P6 XML and the portfolio, and writing them here gave every saved XER an unknown table.
   const names = [...sel.keys()].filter((n) => !n.startsWith('_') && n !== 'EPS');
   const vo = tableOrderFor(opts.version);

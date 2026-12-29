@@ -26,9 +26,9 @@ const picture = (m: { index: { elements: { guid: string; geom: unknown; derivedV
 
 test('a meshing stopped at a chunk keeps the chunks it finished: the next open meshes only the rest and gives the same model', { timeout: 600_000 }, async () => {
   const { loadModel, releaseModels } = await import('../core/bim/model.ts');
-  const env = { P6CLONE_GEOM_CHUNK_MB: '0.1' };
+  const env = { SCHEDULECRAFT_GEOM_CHUNK_MB: '0.1' };
   // the reference: meshed without a stop (a cache of its own)
-  const ref = await withEnv({ ...env, P6CLONE_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-kept-ref-')) }, async () => {
+  const ref = await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-kept-ref-')) }, async () => {
     const notes: string[] = [];
     const m = await loadModel(FX, { onProgress: (_d, _t, n) => { notes.push(n); } });
     return { m, notes };
@@ -40,7 +40,7 @@ test('a meshing stopped at a chunk keeps the chunks it finished: the next open m
   const file = join(mkdtempSync(join(tmpdir(), 'p6-kept-ifc-')), 'duplex.ifc');
   copyFileSync(FX, file);
   releaseModels(new Set()); // (the reference is not held in memory: the model is read from the cache folder or its file)
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: cache }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: cache }, async () => {
     await assert.rejects(loadModel(file, { onProgress: (d) => { if (d === 3) throw Object.assign(new Error('The call was cancelled.'), { code: 'cancelled' }); } }), /cancelled/);
     const chunks = readdirSync(cache).filter((f) => f.endsWith('.chunks'));
     assert.equal(chunks.length, 1, readdirSync(cache).join(', '));
@@ -59,14 +59,14 @@ test('a meshing stopped at a chunk keeps the chunks it finished: the next open m
 });
 
 // ---- review 4L-13 M4, L1, L2, L3 ----
-const env = { P6CLONE_GEOM_CHUNK_MB: '0.1' };
+const env = { SCHEDULECRAFT_GEOM_CHUNK_MB: '0.1' };
 let refMemo: Promise<{ picture: ReturnType<typeof picture>; total: number }> | null = null;
 /** The model meshed without a stop (a cache of its own), once for these tests. */
 const reference = () => (refMemo ??= (async () => {
   const { loadModel, releaseModels } = await import('../core/bim/model.ts');
   const notes: string[] = [];
   releaseModels(new Set()); // (a model is held in memory by its content: the one an earlier test read would be taken as it is)
-  const m = await withEnv({ ...env, P6CLONE_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-kept-ref-')) }, () => loadModel(FX, { onProgress: (_d, _t, n) => { notes.push(n); } }));
+  const m = await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-kept-ref-')) }, () => loadModel(FX, { onProgress: (_d, _t, n) => { notes.push(n); } }));
   const out = { picture: picture(m), total: notes.filter((n) => /^meshing chunk/.test(n)).length };
   releaseModels(new Set());
   return out;
@@ -78,7 +78,7 @@ const stoppedAt3 = async (extra: Record<string, string | undefined> = {}) => {
   const file = join(mkdtempSync(join(tmpdir(), 'p6-kept-ifc-')), 'duplex.ifc');
   copyFileSync(FX, file);
   releaseModels(new Set());
-  await withEnv({ ...env, ...extra, P6CLONE_MODEL_CACHE: cache }, () => assert.rejects(loadModel(file, { onProgress: (d) => { if (d === 3) throw Object.assign(new Error('The call was cancelled.'), { code: 'cancelled' }); } }), /cancelled/));
+  await withEnv({ ...env, ...extra, SCHEDULECRAFT_MODEL_CACHE: cache }, () => assert.rejects(loadModel(file, { onProgress: (d) => { if (d === 3) throw Object.assign(new Error('The call was cancelled.'), { code: 'cancelled' }); } }), /cancelled/));
   const chunks = readdirSync(cache).find((f) => f.endsWith('.chunks'))!;
   const kept = join(cache, chunks, readdirSync(join(cache, chunks))[0]);
   assert.deepEqual(readdirSync(kept).sort(), ['0', '1', '2']);
@@ -90,7 +90,7 @@ test('M4: an open without geometry keeps the chunks a stopped meshing kept; the 
   const { loadModel, releaseModels } = await import('../core/bim/model.ts');
   const ref = await reference();
   const s = await stoppedAt3();
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: s.cache }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: s.cache }, async () => {
     releaseModels(new Set());
     const plain = await loadModel(s.file, { geometry: false });
     assert.equal(plain.tiles, null);
@@ -108,7 +108,7 @@ test('M4: chunks kept for one list of products are not taken by a meshing of ano
   const { loadModel, readIndex, releaseModels } = await import('../core/bim/model.ts');
   const { meshIndex, productIdsOf } = await import('../core/bim/parse.ts');
   const s = await stoppedAt3();
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: s.cache }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: s.cache }, async () => {
     releaseModels(new Set());
     await loadModel(s.file, { geometry: false }); // (the index, cached; the kept chunks stay)
     const index = readIndex(s.chunks.replace(/\.chunks$/, ''));
@@ -127,7 +127,7 @@ test('L1 / L2: a kept chunk damaged in place (zeros of the right length) is mesh
   const s = await stoppedAt3();
   const meta = join(s.kept, '1', 'elems.meta');
   writeFileSync(meta, Buffer.alloc(readFileSync(meta).length));
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: s.cache }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: s.cache }, async () => {
     releaseModels(new Set());
     const notes: string[] = [];
     const m = await loadModel(s.file, { onProgress: (_d, _t, n) => { notes.push(n); } });
@@ -146,10 +146,10 @@ test('L3: chunks kept by another version of the engine (here: the tiler changed)
   const engine = mkdtempSync(join(import.meta.dirname, '..', '.p6-test-engine-'));
   try {
     for (const f of ['geomWorker.mjs', 'meshClosed.mjs', 'heartbeat.mjs', 'geomChunk.mjs', 'geomTiles.mjs']) copyFileSync(join(import.meta.dirname, '..', 'core', 'bim', f), join(engine, f));
-    const worker = { P6CLONE_IFC_GEOM_WORKER: join(engine, 'geomWorker.mjs') };
+    const worker = { SCHEDULECRAFT_IFC_GEOM_WORKER: join(engine, 'geomWorker.mjs') };
     const s = await stoppedAt3(worker);
     appendFileSync(join(engine, 'geomTiles.mjs'), '\n// another version of the tiler\n');
-    await withEnv({ ...env, ...worker, P6CLONE_MODEL_CACHE: s.cache }, async () => {
+    await withEnv({ ...env, ...worker, SCHEDULECRAFT_MODEL_CACHE: s.cache }, async () => {
       releaseModels(new Set());
       const notes: string[] = [];
       await loadModel(s.file, { onProgress: (_d, _t, n) => { notes.push(n); } });
@@ -165,11 +165,11 @@ test('a cancelled retry of a model whose meshing failed does not use up the retr
   const file = join(mkdtempSync(join(tmpdir(), 'p6-kept-ifc-')), 'duplex.ifc');
   copyFileSync(FX, file);
   // its meshing fails (no geometry worker): indexed, geometry unavailable, cached so
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: cache, WHIQ_IFC_GEOM_WORKER: join(tmpdir(), 'no-such-worker.mjs') }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: cache, WHIQ_IFC_GEOM_WORKER: join(tmpdir(), 'no-such-worker.mjs') }, async () => {
     releaseModels(new Set());
     assert.equal((await loadModel(file)).index.geometryStatus, 'unavailable');
   });
-  await withEnv({ ...env, P6CLONE_MODEL_CACHE: cache }, async () => {
+  await withEnv({ ...env, SCHEDULECRAFT_MODEL_CACHE: cache }, async () => {
     // the one retry of this run, cancelled at the fourth chunk
     releaseModels(new Set());
     await assert.rejects(loadModel(file, { onProgress: (d) => { if (d === 3) throw Object.assign(new Error('The call was cancelled.'), { code: 'cancelled' }); } }), /cancelled/);

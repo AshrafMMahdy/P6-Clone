@@ -154,7 +154,7 @@ export function linksCsvLines(db: Db, projId: string, ix: IfcIndex | null, put: 
 }
 
 export const README: Record<string, string> = {
-  navisworks: `Navisworks 4D package (P6 clone)
+  navisworks: `Navisworks 4D package (ScheduleCraft)
 
 Files: the model with a WHIQ_4D property set on every linked element (Task = the activity's 4D key), search sets (one per
 activity), and the TimeLiner task list (timeliner.csv).
@@ -168,7 +168,7 @@ activity), and the TimeLiner task list (timeliner.csv).
    tasks). Or "Attach Items to Tasks by Category/Property" with category WHIQ_4D, property Task = column User 1.
 5. Simulate (Settings > View: Planned vs Actual when the CSV carries a baseline as Planned).
 `,
-  synchro: `SYNCHRO 4D package (P6 clone)
+  synchro: `SYNCHRO 4D package (ScheduleCraft)
 
 Files: the schedule as P6 XML (every activity carries the "4D Key" user-defined field) and the model with a WHIQ_4D
 property set on every linked element (Task = the same key).
@@ -177,7 +177,7 @@ property set on every linked element (Task = the same key).
 2. Import the IFC as a 3D resource.
 3. Auto-Matching: match tasks to 3D objects on Task user field "4D Key" = object property WHIQ_4D.Task.
 `,
-  ifc4d: `IFC4 4D (P6 clone)
+  ifc4d: `IFC4 4D (ScheduleCraft)
 
 The model with the schedule inside, the way Bonsai (BlenderBIM) and other IFC4 tools read it: an IfcWorkSchedule
 (PLANNED) with one IfcTask per linked activity (IfcTaskTime with planned, early, late and actual dates and the critical

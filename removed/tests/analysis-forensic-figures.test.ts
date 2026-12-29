@@ -1,7 +1,7 @@
 // Removed 2026-12-04 (item 30) with removed/core/analysis/forensicFigures.ts: the tests of the float figures, logic figures, progress anomalies
 // and the grade and band tables, which no tool read any more. Not run (removed/ is outside the test glob); its imports are those of the live file.
 // The shared helpers of the benchmark-derived analyses (core/analysis/forensic.ts) against the source's own numbers (tests/fixtures/benchmark-golden.json, frozen from the Bellator copy's compute functions on its
-// test fixtures; how: its _how), on the fixtures rebuilt as P6 projects (tests/benchmark-fixtures.ts: 7-day 24-hour calendar, so working days = the source's days). Where the clone's truer inputs give the same number, the
+// test fixtures; how: its _how), on the fixtures rebuilt as P6 projects (tests/benchmark-fixtures.ts: 7-day 24-hour calendar, so working days = the source's days). Where ScheduleCraft's truer inputs give the same number, the
 // test says equal; where they differ, the test states the difference and its reason. Then the update loader (mcp/analysis.ts loadUpdates) and the registration of the forensic tools (mcp/forensics.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +23,7 @@ import { RESULT_FILE_TOOLS } from '../mcp/export.ts';
 import { WORK } from '../mcp/workset.ts';
 import { LISTED } from '../core/analysis/common.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-forensic-'));
 setRoots(null, root);
 
@@ -48,7 +48,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 // ------------------------------------------------------------------------------------------------ the fixtures hold what the source says
 
-/** The source's status of a score where higher is better (logicAudit.ts:180, progressAudit.ts:216: >= 90 pass, >= 70 warning, else fail). The clone has no use for it (no tool answers this status), so it lives here, to check the source's own statuses. */
+/** The source's status of a score where higher is better (logicAudit.ts:180, progressAudit.ts:216: >= 90 pass, >= 70 warning, else fail). ScheduleCraft has no use for it (no tool answers this status), so it lives here, to check the source's own statuses. */
 const scoreStatus = (score: number): 'pass' | 'warning' | 'fail' => (score >= 90 ? 'pass' : score >= 70 ? 'warning' : 'fail');
 
 
@@ -71,7 +71,7 @@ test('float figures: the source\'s counts and shares where the inputs coincide',
 });
 
 test('float figures: expected differences - finished work has no float to count; P6 float, not the source\'s CPM', () => {
-  // delayed: the source runs its CPM over all three tasks (3 critical of 3); T1 is complete in the P6 file (no float), so the clone counts the two activities that still have float
+  // delayed: the source runs its CPM over all three tasks (3 critical of 3); T1 is complete in the P6 file (no float), so ScheduleCraft counts the two activities that still have float
   const f = assessed(F.floatFigures(scopeOf(B.delayed())));
   assert.equal(G('delayed', 'float_metrics').total_tasks, 3);
   assert.equal(f.activities, 2);
@@ -116,7 +116,7 @@ const sameLogic = (name: string, b: B.Built, g = G(name, 'logic_audit').data) =>
   return l;
 };
 
-test('logic figures: open ends, leads, lags, hard constraints, redundant links, link mix and the score equal the source\'s on every fixture the clone can hold', () => {
+test('logic figures: open ends, leads, lags, hard constraints, redundant links, link mix and the score equal the source\'s on every fixture ScheduleCraft can hold', () => {
   for (const [name, b] of [['cleanChain', B.cleanChain()], ['withFloat', B.withFloat()], ['withLogicIssues', B.withLogicIssues()], ['delayed', B.delayed()], ['overAllocated', B.overAllocated()], ['logicVariety', B.logicVariety()]] as const) {
     const l = sameLogic(name, b);
     const g = G(name, 'logic_audit');
@@ -157,7 +157,7 @@ test('logic figures: out-of-sequence progress follows the review rule (a start w
   assert.deepEqual(ids(assessed(F.logicFigures(scopeOf(ss))).out_of_sequence), []);
 });
 
-test('logic figures: the loop - the helpers terminate on it (the clone reports the loop when it schedules, see the fixture test)', () => {
+test('logic figures: the loop - the helpers terminate on it (ScheduleCraft reports the loop when it schedules, see the fixture test)', () => {
   const l = assessed(F.logicFigures(scopeOf(B.withCycle())));
   assert.equal(l.open_ends, 0);
   assert.equal(l.relationships, 3);

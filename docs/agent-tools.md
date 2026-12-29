@@ -9,7 +9,7 @@ Docs written before that date (the feature matrix, the 4D, LOB and analysis plan
 they were then; the table below gives each earlier name's place now. "Desktop only" is kept for the desktop app's own
 panels and not offered to agents; "removed" is gone from the engine (its code is in `removed/`).
 
-The desktop app's live server (`p6clone_live`, the open schedule on screen, for its embedded agent) has the same vocabulary since
+The desktop app's live server (`schedulecraft_live`, the open schedule on screen, for its embedded agent) has the same vocabulary since
 2026-11-30 (item 29.5): `ui_screen`, `ui_menu`, `ui_click`, `ui_type`, `select_activity` → `ui {action: screen | menu | click | type |
 select}`; `edit_project` → `edit`; `export_project` → `save`; `report {action: list | create | open | run}` → `report {action: list |
 run}` (`open` is `run` without `output`, the old `run` is `run` with `output`) and `edit {operations: [{op: "create_report", …}]}` (the

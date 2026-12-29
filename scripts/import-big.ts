@@ -27,7 +27,7 @@ await win.waitForTimeout(1500);
 const sched = win.locator('button:has-text("Schedule")').last(); if (await sched.count()) { const t = Date.now(); await sched.click(); await win.waitForTimeout(500); lap(`F9 scheduled (${Date.now() - t} ms click-to-idle)`); }
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu', 'file.commit'));
 await win.waitForTimeout(3000);
-const dbf = join(ud, 'p6clone-db.json'); lap(`database saved: ${existsSync(dbf) ? (statSync(dbf).size / 1048576).toFixed(0) + ' MB' : 'NOT FOUND'}`);
+const dbf = join(ud, 'schedulecraft-db.json'); lap(`database saved: ${existsSync(dbf) ? (statSync(dbf).size / 1048576).toFixed(0) + ' MB' : 'NOT FOUND'}`);
 console.log('  projects in database', await win.evaluate(() => document.body.innerText.match(/(\d+) projects in database/)?.[1]));
 console.log(errors.length ? 'ERRORS:\n  ' + errors.slice(0, 5).join('\n  ') : 'no page errors');
 await app.close();

@@ -2,7 +2,7 @@
 // so every step is real but the model's choices: the agent loads the app's live tools, reads the open schedule,
 // selects an activity on screen, writes a summary file and answers. The panel shows the steps and the answer, the
 // activity is selected in the app, and the file lands in the project's own folder (Data\Projects\<Project ID>), unasked.
-//   node tests/e2e/whiq-panel.ts [--exe <P6 Clone.exe>]   (needs vendor/whiq-agent installed and built)
+//   node tests/e2e/whiq-panel.ts [--exe <ScheduleCraft.exe>]   (needs vendor/whiq-agent installed and built)
 import { _electron as electron } from 'playwright';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,9 +16,9 @@ const offered = (r: Req, n: string) => (r.tools ?? []).some((t) => t.function.na
 const fake = await fakeModel((r) => {
   if (!offered(r, 'load_tools')) return { text: 'ok' };
   const done = toolResults(r).length;
-  if (done === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*'] } };
-  if (done === 1) return { call: 'mcp__p6clone_live__project_summary', args: { all_projects: true } };
-  if (done === 2) return { call: 'mcp__p6clone_live__ui', args: { action: 'select', activity_id: 'A2410' } };
+  if (done === 0) return { call: 'load_tools', args: { names: ['mcp__schedulecraft_live__*'] } };
+  if (done === 1) return { call: 'mcp__schedulecraft_live__project_summary', args: { all_projects: true } };
+  if (done === 2) return { call: 'mcp__schedulecraft_live__ui', args: { action: 'select', activity_id: 'A2410' } };
   if (done === 3) return { call: 'write_doc', args: { path: 'summary.md', format: 'md', content: `# Open projects\n\n${String(toolResults(r)[1]?.content ?? '').slice(0, 400)}\n` } };
   // a Word report and its PDF through the platform's engines
   if (done === 4) return { call: 'load_tools', args: { names: ['mcp__wordcraft__*'] } };

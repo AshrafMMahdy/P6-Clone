@@ -1,5 +1,5 @@
 // Release smoke for the MCP bundle, run on the EXTRACTED release archive (whiq-release.yml) or on dist-cli/:
-//   node scripts/release-smoke.mjs <folder with p6clone-mcp.cjs>
+//   node scripts/release-smoke.mjs <folder with schedulecraft-mcp.cjs>
 // Every analysis tool is called on a small resourced project; the schedule reasoner must load from the folder's
 // models/ and ort/ (server_status reasoner.loaded) and optimize_schedule (the HRM reasoner) must answer. Exit code 1 on any failure.
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ const folder = resolve(process.argv[2] ?? 'dist-cli');
 // a small IFC4 model (buildingSMART, CC BY 4.0) for the 4D tools: next to this script's repository
 const ifcFixture = resolve(process.argv[3] ?? join(import.meta.dirname, '..', 'tests', 'fixtures', '4d', 'construction-scheduling-task.ifc'));
 const dir = mkdtempSync(join(tmpdir(), 'p6smoke-'));
-const child = spawn(process.execPath, [join(folder, 'p6clone-mcp.cjs')], { cwd: dir, stdio: ['pipe', 'pipe', 'inherit'] });
+const child = spawn(process.execPath, [join(folder, 'schedulecraft-mcp.cjs')], { cwd: dir, stdio: ['pipe', 'pipe', 'inherit'] });
 child.on('exit', (code) => { console.error(`the MCP server exited (code ${code}) before the smoke finished`); process.exit(1); });
 let buf = '', id = 0;
 const waiting = new Map();
@@ -88,7 +88,7 @@ else {
   await call('schedule', { handle: m4.handle, owner_key: m4.owner_key });
   const om = await call('open_model', { handle: m4.handle, owner_key: m4.owner_key, path: ifcFixture });
   if (om.geometry !== 'ok') failures.push(`open_model geometry: ${JSON.stringify(om).slice(0, 200)}`);
-  // Navisworks (the clone's own reader, in the bundle), opened without a schedule
+  // Navisworks (ScheduleCraft's own reader, in the bundle), opened without a schedule
   const nwFixture = resolve('tests/fixtures/navisworks/hello.nwc');
   if (existsSync(nwFixture)) {
     const nw = await call('open_model', { path: nwFixture });
@@ -125,7 +125,7 @@ else {
   if (!keys.set) failures.push(`edit {op: set_4d_keys}: ${JSON.stringify(keys).slice(0, 200)}`);
   const st4 = await call('edit', { ...H, operations: [{ op: 'set_element_status', guids: [g0], status: 'installed', date: '2026-03-03' }] });
   if (st4.recorded !== 1) failures.push(`edit {op: set_element_status}: ${JSON.stringify(st4).slice(0, 200)}`);
-  // every export, and the clone's own packages read back
+  // every export, and ScheduleCraft's own packages read back
   const ex = {};
   for (const target of ['navisworks', 'synchro', 'ifc4d', 'csv']) {
     ex[target] = await call('save', { handle: m4.handle, format: '4d', target, path: join(dir, `4d-${target}`) });
@@ -138,7 +138,7 @@ else {
   const it = await call('import_file', { ...H, kind: '4d', path: tl, link: false });
   if (it.source !== 'timeliner_csv' || it.matched_activities !== 5) failures.push(`import_file {kind: 4d} (TimeLiner CSV): ${JSON.stringify(it).slice(0, 200)}`);
   const i4 = await call('import_file', { ...H, kind: '4d', path: ex.ifc4d.written?.[0], link: false });
-  if (i4.source !== 'ifc4d') failures.push(`import_file {kind: 4d} (the clone's IFC4 4D): ${JSON.stringify(i4).slice(0, 200)}`);
+  if (i4.source !== 'ifc4d') failures.push(`import_file {kind: 4d} (ScheduleCraft's IFC4 4D): ${JSON.stringify(i4).slice(0, 200)}`);
   const sim4 = await call('simulate_4d', { handle: m4.handle });
   if (!sim4.frames?.length) failures.push(`simulate_4d: ${JSON.stringify(sim4).slice(0, 200)}`);
   const cmp4 = await call('simulate_4d', { handle: m4.handle, against: 'planned' });
@@ -148,13 +148,13 @@ else {
   const page4 = view4.written?.[0] ?? '', html4 = page4 && existsSync(page4) ? readFileSync(page4, 'utf8') : '';
   if (!/-4D\.html$/.test(page4) || !/WHIQ_4D viewer/.test(html4) || /<script src=/.test(html4)
     || !view4.written.some((f) => /model-[0-9a-f]{16}[\\/]manifest\.json$/.test(f)) || !view4.written.some((f) => /model-[0-9a-f]{16}[\\/]tile-\d{5}\.glb$/.test(f))) failures.push(`render_4d viewer: ${JSON.stringify(view4).slice(0, 200)}`);
-  // video where the runner has a Chromium (P6CLONE_CHROMIUM); MP4 through ffmpeg where it has one (P6CLONE_FFMPEG,
-  // with P6CLONE_RECORD_WEBM=1 so the page records WebM as Chromium for Testing does)
+  // video where the runner has a Chromium (SCHEDULECRAFT_CHROMIUM); MP4 through ffmpeg where it has one (SCHEDULECRAFT_FFMPEG,
+  // with SCHEDULECRAFT_RECORD_WEBM=1 so the page records WebM as Chromium for Testing does)
   const vid = await call('render_4d', { handle: m4.handle, kind: 'video', step: 30, width: 320, height: 180, path: join(dir, '4d-video') });
-  if (process.env.P6CLONE_CHROMIUM) {
+  if (process.env.SCHEDULECRAFT_CHROMIUM) {
     // (the whole answer: on 2026-11-14 the Windows runner failed the MP4 step once and passed on a re-run, and the first 300 characters did not hold the reason)
     if (vid.rendered !== true || !vid.frames) failures.push(`render_4d video: ${JSON.stringify(vid)}`);
-    if (process.env.P6CLONE_FFMPEG && vid.mime !== 'video/mp4') failures.push(`render_4d video as MP4 through ffmpeg: ${JSON.stringify(vid)}`);
+    if (process.env.SCHEDULECRAFT_FFMPEG && vid.mime !== 'video/mp4') failures.push(`render_4d video as MP4 through ffmpeg: ${JSON.stringify(vid)}`);
   } else if (vid.rendered !== false || !vid.client_render) failures.push(`render_4d video without Chromium: ${JSON.stringify(vid).slice(0, 200)}`);
   const rel4 = await call('open_model', { handle: m4.handle, relink: true, path: ifcFixture, dry_run: true });
   if (rel4.lost !== 0) failures.push(`open_model {relink}: ${JSON.stringify(rel4).slice(0, 200)}`);
@@ -208,4 +208,4 @@ if (!existsSync(join(dir, 'smoke.xer'))) failures.push('save wrote no smoke.xer'
 clearTimeout(timer);
 child.removeAllListeners('exit'); child.kill();
 if (failures.length) { console.error(`smoke FAILED on node ${process.version} (${process.platform}):\n- ${failures.join('\n- ')}`); process.exit(1); }
-console.log(`ok: ${init.result?.serverInfo?.name} ${init.result?.serverInfo?.version}, ${names.length} tools, ${ANALYSIS.length} analysis tools and ${FOURD.length} 4D tools and ${LOB.length} LOB tools answered (video: ${process.env.P6CLONE_CHROMIUM ? (process.env.P6CLONE_FFMPEG ? 'MP4 through ffmpeg' : 'rendered') : 'client render request'}), reasoner loaded (${status.reasoner.runtime}), saved smoke.xer on node ${process.version} (${process.platform})`);
+console.log(`ok: ${init.result?.serverInfo?.name} ${init.result?.serverInfo?.version}, ${names.length} tools, ${ANALYSIS.length} analysis tools and ${FOURD.length} 4D tools and ${LOB.length} LOB tools answered (video: ${process.env.SCHEDULECRAFT_CHROMIUM ? (process.env.SCHEDULECRAFT_FFMPEG ? 'MP4 through ffmpeg' : 'rendered') : 'client render request'}), reasoner loaded (${status.reasoner.runtime}), saved smoke.xer on node ${process.version} (${process.platform})`);

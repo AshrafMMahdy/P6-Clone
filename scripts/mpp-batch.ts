@@ -1,5 +1,5 @@
 // Import every .mpp in a folder the way the app does (Microsoft Project converts it to XML, opened read-only),
-// then validate and schedule it in the clone. Needs Microsoft Project; run it from your own terminal.
+// then validate and schedule it in ScheduleCraft. Needs Microsoft Project; run it from your own terminal.
 // Usage: node scripts/mpp-batch.ts ["sample MPPs"] [report.json]
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { join, basename } from 'node:path';

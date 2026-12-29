@@ -2,7 +2,7 @@
 
 Built on the platform's master b405007 (its fixes 6bc35bc to b405007 for the v0.1.65 notes). No engine, MCP or screen code was changed here: no live proof failed.
 
-## Live proof (this PC, the real `dist-cli/p6clone-mcp.cjs` over MCP stdio, headless Chrome on the RTX 4090; the screens in the app through Playwright, in the background)
+## Live proof (this PC, the real `dist-cli/schedulecraft-mcp.cjs` over MCP stdio, headless Chrome on the RTX 4090; the screens in the app through Playwright, in the background)
 
 **1. render_4d without `resume` over locked parts** (duplex, 333 frames)
 
@@ -13,7 +13,7 @@ A byte-range lock does not stop Windows deleting a file (with one on `render.jso
 | `render.json` | `parts_not_replaceable_now`, "Nothing was lost or removed", `locked` = the `render.json` path, hint offers `resume` | same 2 files, same sizes, same sha256 | `resume`: 144 kept + 189 drawn, 333 decoded, 0 errors, parts removed |
 | `run-0001.mp4` | `parts_not_replaceable_now`, "Their render.json was removed, so that earlier render can no longer be continued" | `render.json` gone, the mp4 unchanged | a render without `resume` ran to the end: 333 decoded, 0 errors, parts removed |
 
-**2. IFC chunk that cannot be kept** (Schependomlaan, `P6CLONE_GEOM_CHUNK_MB=1`, 20 chunks; another program holds the chunk's `.tmp` name)
+**2. IFC chunk that cannot be kept** (Schependomlaan, `SCHEDULECRAFT_GEOM_CHUNK_MB=1`, 20 chunks; another program holds the chunk's `.tmp` name)
 - Answer: `chunk_not_kept`, "chunk 9 of 20 … was finished but could not be kept", data `cause` (`EPERM, Permission denied` on the `.tmp`), `chunk` 9, `chunks_total` 20, `kept_chunks` 8, `discard_with`. Chunks 1 to 8 stayed on disk.
 - `open_model` again: meshed 9 to 20, done, 3,721 elements, 20 tiles. Tiles (6,772,807 B) and `.geom` are byte-identical to a clean open; the element file differs in one line, the `parsedAt` time.
 

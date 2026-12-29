@@ -26,7 +26,7 @@ const env = (vars: Record<string, string | undefined>) => {
   return () => { for (const [k, v] of Object.entries(was)) { if (v == null) delete process.env[k]; else process.env[k] = v; } };
 };
 const WINDOW = 300;
-const SHORT = { P6CLONE_HEARTBEAT_MS: '100', P6CLONE_LIVENESS_WINDOW_MS: String(WINDOW), P6CLONE_MACHINE_FACTOR: '1' };
+const SHORT = { SCHEDULECRAFT_HEARTBEAT_MS: '100', SCHEDULECRAFT_LIVENESS_WINDOW_MS: String(WINDOW), SCHEDULECRAFT_MACHINE_FACTOR: '1' };
 const worker = (body: string) => {
   const dir = mkdtempSync(join(tmpdir(), 'p6-review-')), p = join(dir, 'w.mjs');
   writeFileSync(p, `import { alive, opaque, opaqueAsync, progress, startHeartbeat, step, tick } from ${JSON.stringify(HB)};\nstartHeartbeat();\n${body}`);
@@ -168,7 +168,7 @@ const copyIfcFixture = () => { const f = join(mkdtempSync(join(tmpdir(), 'p6-rev
 test('6: the IFC index runs in a worker of its own: a stuck one ends only that call, with the reason; another project’s unsaved edits and the server are untouched', { timeout: 120_000 }, async () => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
-  const restore = env({ ...SHORT, P6CLONE_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-review-cache-')) });
+  const restore = env({ ...SHORT, SCHEDULECRAFT_MODEL_CACHE: mkdtempSync(join(tmpdir(), 'p6-review-cache-')) });
   try {
     // another handle with unsaved edits
     const np = (await call('new_project', { currency: 'USD', id: 'KEEP', start: '2026-03-02' })).d;
@@ -177,7 +177,7 @@ test('6: the IFC index runs in a worker of its own: a stuck one ends only that c
     // a healthy but slow index worker (ticking for 1.5 s, then the real one), while the server's own loop is blocked for 2 s by "another handle's long synchronous step"
     const slowDir = mkdtempSync(join(tmpdir(), 'p6-review-slow-')), slow = join(slowDir, 'w.mjs');
     writeFileSync(slow, `import { startHeartbeat, step, tick } from ${JSON.stringify(HB)};\nstartHeartbeat(); step('indexing the IFC (bytes read)', { total: 100 });\nfor (let i = 1; i <= 15; i++) { tick(); await new Promise((r) => setTimeout(r, 100)); }\nawait import(${JSON.stringify(INDEX_WORKER)});`);
-    const r1 = env({ P6CLONE_INDEX_WORKER: slow });
+    const r1 = env({ SCHEDULECRAFT_INDEX_WORKER: slow });
     try {
       const opening = call('open_model', { path: copyIfcFixture() });
       await new Promise((r) => setTimeout(r, 500));
@@ -190,7 +190,7 @@ test('6: the IFC index runs in a worker of its own: a stuck one ends only that c
     // a stuck one: silent
     const stuckDir = mkdtempSync(join(tmpdir(), 'p6-review-stuck-')), stuck = join(stuckDir, 'w.mjs');
     writeFileSync(stuck, `import { startHeartbeat } from ${JSON.stringify(HB)};\nstartHeartbeat();\nawait new Promise((r) => setTimeout(r, 60000));`);
-    const r2 = env({ P6CLONE_INDEX_WORKER: stuck });
+    const r2 = env({ SCHEDULECRAFT_INDEX_WORKER: stuck });
     try {
       const bad = await call('open_model', { path: copyIfcFixture() });
       assert.equal(bad.err, true, JSON.stringify(bad.d).slice(0, 300));
@@ -219,7 +219,7 @@ test('6: import_4d reads the file in a worker of its own: a stuck reader ends on
   const stuckDir = mkdtempSync(join(tmpdir(), 'p6-review-r4d-')), stuck = join(stuckDir, 'w.mjs');
   writeFileSync(stuck, `import { startHeartbeat } from ${JSON.stringify(HB)};\nstartHeartbeat();\nawait new Promise((r) => setTimeout(r, 60000));`);
   const csv = join(stuckDir, 'timeliner.csv'); writeFileSync(csv, 'Name,Planned Start,Planned End\nA,2026-03-02,2026-03-06\n');
-  const restore = env({ ...SHORT, P6CLONE_READ4D_WORKER: stuck });
+  const restore = env({ ...SHORT, SCHEDULECRAFT_READ4D_WORKER: stuck });
   try {
     const np = (await call('new_project', { currency: 'USD', id: 'R4D', start: '2026-03-02' })).d;
     const r = await call('import_4d', { handle: np.handle, owner_key: np.owner_key, path: csv });
@@ -275,7 +275,7 @@ test('7: a Revit read ended as frozen is an error of the open_model tool with th
     const dir = mkdtempSync(join(tmpdir(), 'p6-review-rvt2-')), w = join(dir, 'w.mjs'), rvt = join(dir, 'T.rvt'), cache = join(dir, 'cache');
     writeFileSync(w, `import { startHeartbeat } from ${JSON.stringify(HB)};\nstartHeartbeat();\nawait new Promise((r) => setTimeout(r, 60000));`);
     const b = Buffer.alloc(4096, 7); Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).copy(b); writeFileSync(rvt, b); mkdirSync(cache);
-    const r2 = env({ P6CLONE_RVT_WORKER: w, P6CLONE_MODEL_CACHE: cache });
+    const r2 = env({ SCHEDULECRAFT_RVT_WORKER: w, SCHEDULECRAFT_MODEL_CACHE: cache });
     try {
       await assert.rejects(rvtToIfc(rvt), (e: unknown) => e instanceof StuckError && e.stuck.kind === 'idle' && /Tried: the reader tries up to three modes/.test(e.message));
       const r = await callTool('open_model', { path: rvt });
@@ -299,7 +299,7 @@ const out = (o) => fs.writeSync(4, JSON.stringify(o) + '\\0');
 fs.createReadStream(null, { fd: 3 }).on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\0')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); const r = (result) => out({ id: m.id, result }); if (m.method === 'Target.createTarget') r({ targetId: 't' }); else if (m.method === 'Target.attachToTarget') r({ sessionId: 's' }); else if (m.method === 'Browser.close') { r({}); setTimeout(() => process.exit(0), 10); } else if (m.method !== 'Runtime.evaluate') r({}); else if (m.params.expression.includes('status()')) r({ result: { value: { state: 'ready', tiles: { loaded: 1, total: 1 } } } }); else if (m.params.expression !== 'hang') r({ result: { value: 'ok' } }); } });`);
   chmodSync(p, 0o755);
   const page = join(dir, 'page.html'); writeFileSync(page, '<!doctype html>');
-  const restore = env({ P6CLONE_LIVENESS_WINDOW_MS: String(WINDOW) });
+  const restore = env({ SCHEDULECRAFT_LIVENESS_WINDOW_MS: String(WINDOW) });
   try {
   await assert.rejects(inChromium(p, page, (ev) => ev('hang'), { what: 'the model: 3 tiles' }), (e: unknown) => e instanceof RenderFailed && e.code === 'render_stuck' && e.stuck?.kind === 'idle' && e.stuck.step === 'drawing frames in the browser' && !!e.stuck.tried && /draft/.test(e.stuck.alternatives));
   } finally { restore(); }

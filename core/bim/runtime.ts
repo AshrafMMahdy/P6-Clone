@@ -14,7 +14,7 @@ export function webIfcEntry(): string { const f = shipped(join('web-ifc', 'web-i
 
 /** The geometry worker script (run in its own process). */
 export function geomWorkerPath(): string | null {
-  const explicit = process.env.P6CLONE_IFC_GEOM_WORKER;
+  const explicit = process.env.SCHEDULECRAFT_IFC_GEOM_WORKER;
   if (explicit) return existsSync(explicit) ? explicit : null;
   const h = here(), own = h ? join(h, 'geomWorker.mjs') : null;
   return own && existsSync(own) ? own : shipped('geomWorker.mjs');
@@ -22,7 +22,7 @@ export function geomWorkerPath(): string | null {
 
 /** The Revit reader's worker script (rvt-rs's WebAssembly in rvt/ beside it), run in its own process. */
 export function rvtWorkerPath(): string | null {
-  const explicit = process.env.P6CLONE_RVT_WORKER; // the environment only (a test's stand-in worker; a tool argument never chooses a program)
+  const explicit = process.env.SCHEDULECRAFT_RVT_WORKER; // the environment only (a test's stand-in worker; a tool argument never chooses a program)
   if (explicit) return existsSync(explicit) ? explicit : null;
   const h = here(), own = h ? join(h, 'rvtWorker.mjs') : null;
   return own && existsSync(own) ? own : shipped('rvtWorker.mjs');
@@ -32,7 +32,7 @@ export function rvtWorkerPath(): string | null {
  *  repository), else nwdWorker.mjs, the bundle made of it, in ifc/. Null in Electron without the bundle: then the
  *  reader runs in the app's own process. */
 export function nwdWorkerPath(): string | null {
-  const explicit = process.env.P6CLONE_NWD_WORKER;
+  const explicit = process.env.SCHEDULECRAFT_NWD_WORKER;
   if (explicit) return existsSync(explicit) ? explicit : null;
   const h = here(), own = h ? join(h, 'nwdWorker.ts') : null;
   if (own && !process.versions.electron && existsSync(own)) return own;
@@ -49,9 +49,9 @@ function bundledWorker(ts: string, mjs: string, env: string): string | null {
   return shipped(mjs);
 }
 /** The IFC index worker (indexWorker.ts, run in its own process). */
-export const indexWorkerPath = (): string | null => bundledWorker('indexWorker.ts', 'indexWorker.mjs', 'P6CLONE_INDEX_WORKER');
+export const indexWorkerPath = (): string | null => bundledWorker('indexWorker.ts', 'indexWorker.mjs', 'SCHEDULECRAFT_INDEX_WORKER');
 /** The 4D file reader's worker (read4dWorker.ts, run in its own process). */
-export const read4dWorkerPath = (): string | null => bundledWorker('read4dWorker.ts', 'read4dWorker.mjs', 'P6CLONE_READ4D_WORKER');
+export const read4dWorkerPath = (): string | null => bundledWorker('read4dWorker.ts', 'read4dWorker.mjs', 'SCHEDULECRAFT_READ4D_WORKER');
 
 /** web-ifc as a module object (its CommonJS build arrives as the default export when imported). */
 export async function loadWebIfc(): Promise<any> { const m: any = await import(webIfcEntry()); return m.IfcAPI ? m : m.default; }

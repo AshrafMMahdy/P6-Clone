@@ -81,7 +81,7 @@ test('4D: a SYNCHRO project (.sp) opened as the model itself: its 3D objects are
   assert.deepEqual(lifted.map((e) => e.name).sort(), ['Load 3', 'Tower Crane 2']);
   assert.ok((await call('element_info', { handle: h, guids: [lifted.find((e) => e.name === 'Load 3')!.guid] })).d.elements[0].geom, 'the load SYNCHRO made is drawn');
   assert.equal(om.d.source.without_geometry, 0);
-  // the IFC declares a face set closed only when it is: as many open ones as the clone's own meshing finds
+  // the IFC declares a face set closed only when it is: as many open ones as ScheduleCraft's own meshing finds
   const { spToIfc: conv } = await import('../core/bim/synchroModel.ts');
   assert.equal((readFileSync((await conv(paths3d)).ifc, 'latin1').match(/IFCTRIANGULATEDFACESET\(#\d+,\$,\.F\./g) ?? []).length, om.d.meshed_without_volume);
   // the model's index as it is found again after a restart names the conversion's IFC, not the .sp: the file's own

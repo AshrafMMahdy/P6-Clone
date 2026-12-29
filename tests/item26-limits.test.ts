@@ -18,9 +18,9 @@ import type { Finding } from '../core/findings.ts';
 import * as B from './benchmark-fixtures.ts';
 import { SAMPLES_DIR, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
-const CLI = join(import.meta.dirname, '..', 'cli', 'p6clone.ts');
+const CLI = join(import.meta.dirname, '..', 'cli', 'schedulecraft.ts');
 const cli = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' });
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');

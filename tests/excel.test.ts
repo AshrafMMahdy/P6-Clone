@@ -184,7 +184,7 @@ test('a template picks sheets and columns; P6\'s required columns stay; unknown 
   assert.ok(f.includes('task_name') && f.filter((x) => x.startsWith('user_field_')).length === 2 && !f.includes('target_drtn_hr_cnt'));
   const sheets = exportSheets(db, ids, 8, false, { sheets: ['TASK', 'Expenses'], columns: { TASK: ['task_name'] } });
   assert.deepEqual(sheets.map((s) => s.name), ['TASK', 'PROJCOST', 'USERDATA']);
-  // a workbook the clone wrote before act_qty: Actual Units read from act_reg_qty
+  // a workbook ScheduleCraft wrote before act_qty: Actual Units read from act_reg_qty
   const old = [{ name: 'TASKRSRC', rows: [['task_id', 'rsrc_id', 'act_reg_qty'], ['Activity ID', 'Resource ID', 'Actual Units'], [rows(db, 'TASK').find((x) => x.task_id === rows(db, 'TASKRSRC')[0].task_id)!.task_code, rows(db, 'RSRC').find((x) => x.rsrc_id === rows(db, 'TASKRSRC')[0].rsrc_id)!.rsrc_short_name, 3]] }];
   const plan = planImport(db, old, rows(db, 'PROJECT')[0].proj_short_name);
   assert.equal(plan.ops.find((o) => o.op === 'update_assignment')?.actual_units, 3 - Number(rows(db, 'TASKRSRC')[0].act_ot_qty || 0));

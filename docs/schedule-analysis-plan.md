@@ -10,16 +10,16 @@ build differs from this plan:
   the chosen baseline's finish (a stored baseline is a snapshot and is not edited).
 - `windows_analysis` progress-form updates start from the last update that is a schedule of its own (or the current
   project), never from a stored baseline.
-- The reasoner's answer is checked through the clone's P6 leveler and compared with P6 default leveling.
+- The reasoner's answer is checked through ScheduleCraft's P6 leveler and compared with P6 default leveling.
 
-White Hat IQ is moving its own scheduling tools into the clone, so its agent does everything through MCP. Six areas are
+White Hat IQ is moving its own scheduling tools into ScheduleCraft, so its agent does everything through MCP. Six areas are
 missing. The rule for each: **match real P6 first**, then add the platform's extras where they are worth keeping, then
 expose it over MCP (and in the desktop app where P6 has it). LOB is out of scope here (after 4D, before the embedded
 agent).
 
 Sources: Oracle P6 docs (Check Schedule, Schedule Options, Schedule Log, usage profiles), DCMA PAM 200.1 as quoted by
 Deltek Acumen / Bentley / ScheduleReader, AACE 29R-03 and 52R-06, textbook crashing (Kelley–Walker), plus surveys of
-the clone and of the platform's code (`dcmaAssessment.ts`, Bellator `dcma14Point.ts`, `scheduleLint.ts`,
+ScheduleCraft and of the platform's code (`dcmaAssessment.ts`, Bellator `dcma14Point.ts`, `scheduleLint.ts`,
 `crashGreedy.ts`, `delayRecoveryService.ts`, `claims.ts`, `analyse_paths.ts`, `kpiCalculator.ts`,
 `resourceAnalysis.ts`).
 
@@ -291,31 +291,31 @@ progress), then a switch-over on the platform.
 | `compute_execution_status` EVM | `earned_value` + `progress_curves` |
 | `bellator_resource_analysis` | `resource_histogram` |
 | `forecast_finish` | `monte_carlo` (P10–P90, deadline probability, ratio samplers matching the platform's, since v0.1.14–16) |
-| the platform's `optimize_schedule` (reasoner over onnxruntime-node) | the clone's `optimize_schedule` (the same model, embedded; `objective: min_crash_cost` through `crash_schedule`) |
-| `recover_schedule`, non-crash parts | **stays on the platform**: delay classification and the basis-of-recovery note are LLM reasoning and narrative. Their inputs come from the clone: `windows_analysis` (which activities lost time and why), `crash_schedule` (the recovery steps and costs), `evaluate_batch` (re-sequencing options) |
+| the platform's `optimize_schedule` (reasoner over onnxruntime-node) | ScheduleCraft's `optimize_schedule` (the same model, embedded; `objective: min_crash_cost` through `crash_schedule`) |
+| `recover_schedule`, non-crash parts | **stays on the platform**: delay classification and the basis-of-recovery note are LLM reasoning and narrative. Their inputs come from ScheduleCraft: `windows_analysis` (which activities lost time and why), `crash_schedule` (the recovery steps and costs), `evaluate_batch` (re-sequencing options) |
 | Bellator `health_score` | `lint` with `profile: platform` (weighted score and grade) and `dcma_14`; Bellator's own 0–100 number stays an optional external second opinion |
 | Bellator `logic_audit` | `lint` (open starts and finishes, FS links that should overlap, leads, constraints, redundant links with delete fixes, criticality share) + `check_schedule` (logic, lags, hard constraints) + `schedule` with `log: true` (out-of-sequence progress) |
 | Bellator `progress_audit` | `check_schedule` `invalid_progress_dates` and `dcma_14` `invalid_dates` (actuals after the data date, forecasts before it), `validate` (finish before start, in-progress work without an actual start), `schedule` `log` (out-of-sequence) |
 | Bellator `planning_horizon` | **stays on the platform**: readiness scoring weighs approvals and forecast stability, which are not schedule data in P6 |
 | Bellator `change_tracking` | `compare` (computed) between consecutive updates (actual-date, duration, remaining and float changes, renumbered activities by name) and `windows_analysis` across all updates; DECM rule codes (06A504a/b) and the change narrative stay on the platform |
 | Bellator `baseline_compare` | BEI in `check_schedule` / `dcma_14`, and `compare` with `baseline` (variance per activity). SPI(t) (earned schedule) is not built: it stays on the platform until it is |
-| Bellator `risk_index` | **stays external** (Bellator's composite benchmark); the clone's own measures are `monte_carlo` and `dcma_14` |
+| Bellator `risk_index` | **stays external** (Bellator's composite benchmark); ScheduleCraft's own measures are `monte_carlo` and `dcma_14` |
 | Bellator `forensic_package` | the evidence comes from `windows_analysis` (half-step, driving paths, lost time) and `tia`; the claim package and its narrative stay on the platform (LLM) |
 | `evm_compute` | `earned_value` and `progress_curves` when the costs are in the schedule; EVM over the platform's own budget register (rows that are not schedule data) **stays on the platform** |
 | `cashflow_scurve` | `progress_curves` for the schedule's cost curves; a cash S-curve from certified or paid amounts supplied per period **stays on the platform** (it is arithmetic over the user's figures, not schedule data) |
 | `reduce_redundant_links` | `lint` (`profile: platform`) `redundant_links`: each fix is a `delete_relationship` op to pass to `edit` |
 | `record_progress_update` | `update_progress` (P6's Update Progress to a data date) or `edit` (`update_activity` actual_start / actual_finish / remaining_days / percent_complete) then `schedule` with `data_date` |
-| `forecast_outcome` (final-delay trajectory from the monthly progress record) | **stays on the platform**: a learned trajectory over its own progress logs. Inputs from the clone: `windows_analysis` (slip per period) and `monte_carlo` (P10–P90) |
-| `review_programme` (phase order, a planner's reading) | **stays on the platform**: LLM and model review. The clone's checks it can cite: `lint`, `check_schedule`, `dcma_14` |
+| `forecast_outcome` (final-delay trajectory from the monthly progress record) | **stays on the platform**: a learned trajectory over its own progress logs. Inputs from ScheduleCraft: `windows_analysis` (slip per period) and `monte_carlo` (P10–P90) |
+| `review_programme` (phase order, a planner's reading) | **stays on the platform**: LLM and model review. ScheduleCraft's checks it can cite: `lint`, `check_schedule`, `dcma_14` |
 | `verify_schedule_gate` (grounding gate: citations, LLM skeptic, extractors) | **stays on the platform** (LLM review of generated schedules) |
-| `baseline_schedules_skeptic` (independent senior-planner review) | **stays on the platform** (LLM review); it can run the clone's `check_schedule`, `dcma_14` and `lint` as evidence |
+| `baseline_schedules_skeptic` (independent senior-planner review) | **stays on the platform** (LLM review); it can run ScheduleCraft's `check_schedule`, `dcma_14` and `lint` as evidence |
 
 Staying on the platform for now: the bid reasoner (Python + PyTorch, not scheduling), DECM and LOB, and the rows above
 marked so (LLM reasoning or narrative, or data that is not in a P6 schedule).
 
 ## DCMA without Bellator
 
-Bellator is a subscription, so the clone implements DCMA 14-point itself, from the PAM 200.1 definitions. Bellator's good
+Bellator is a subscription, so ScheduleCraft implements DCMA 14-point itself, from the PAM 200.1 definitions. Bellator's good
 ideas (profiles, per-relationship counts, evidence lists) are rebuilt, not called. An optional Bellator connection can
 come later, never as the only path.
 
@@ -323,21 +323,21 @@ come later, never as the only path.
 
 - **The model:** `reasoner.onnx` is 1.3 MB. Its inputs are features `[1,n,9]`, a bias `[1,n,n]`, a mode mask and a pad.
   The wrapper code is about 380 lines (`reasonerOnnx.ts`, `reasonerFeatures.ts`, `sgs.ts`).
-- **The runtime:** the platform uses `onnxruntime-node`, a ~60 MB native binary per operating system. The clone uses
+- **The runtime:** the platform uses `onnxruntime-node`, a ~60 MB native binary per operating system. ScheduleCraft uses
   **`onnxruntime-web` (WebAssembly)** instead, which runs the same model in Node (MCP and CLI) and in the desktop app
   with no native parts.
 - **The tool:** `optimize_schedule {handle, objective?, samples?, seed?, apply?}`. It runs on the open project and
   returns a proposal with its finish and changes; `apply` makes it one undoable edit. It can also run inside
   `evaluate_batch` and `crash_schedule`, so there are no export/import loops.
 - **Fixes on the way in:**
-  - features come from the clone's real resources and calendars;
+  - features come from ScheduleCraft's real resources and calendars;
   - the "minimum crash cost" objective works (today it returns null), through `crash_schedule`;
   - the sample count and seed are parameters;
   - a model that is missing or fails to load gives a clear error, not a silent `{available: false}`.
 - **The bid reasoner** (`bidbrain`, Python + PyTorch) stays on the platform. It is tender strategy, not scheduling;
   converting it to ONNX would be a separate project.
 
-## Weaknesses found in the platform's tools, fixed in the clone versions
+## Weaknesses found in the platform's tools, fixed in ScheduleCraft versions
 
 | Platform tool | Weakness | Fix |
 |---|---|---|
@@ -345,7 +345,7 @@ come later, never as the only path.
 | `dcma_assess` | no offending activities; all activities counted (completed included); leads and lags per activity; hard constraints never assessed; CPLI always "warn"; missed tasks use the current finish, not the baseline; critical path test guesses the start and end milestones by position | P6 and DCMA populations, per-relationship counts, ID lists, all constraint types, real CPLI, BEI and missed tasks from the chosen baseline, a real critical path test (600-day slip on a scratch copy) |
 | Bellator DCMA | leads and negative float always report "not overridden" | provenance on every threshold |
 | `crashGreedy` / `recover_schedule` | ignores parallel critical paths; returns only final durations; 1-day steps; non-standard slope formula `cost/(d·(d−1))` | cut sets across parallel paths, every step returned, steps sized to the next near-critical path, slope = (crash − normal cost) ÷ (normal − crash days) |
-| progressed CPM (recovery, windows) | remaining = ceil(duration × (1 − %)) with a minimum of 1, ignoring the real remaining duration | the clone's F9 with actual dates, remaining durations and retained logic |
+| progressed CPM (recovery, windows) | remaining = ceil(duration × (1 − %)) with a minimum of 1, ignoring the real remaining duration | ScheduleCraft's F9 with actual dates, remaining durations and retained logic |
 | `optimize_schedule` | makespan only; min-crash-cost returns null; fixed sample count | objectives and samples as parameters; cost through `crash_schedule` |
 | `analyze_delay_windows` | no driving path; responsibility left to the agent | the driving path per window and the activities on it that lost time; half-step split |
 | (none) | no TIA tool | `tia` |
@@ -353,7 +353,7 @@ come later, never as the only path.
 | `schedule_lint` | no empty-WBS, milestone-duration or constraint checks; settings live in a wiki page | added; settings as tool input |
 | `kpiCalculator` (EVM) | AC silently falls back to EV (CPI = 1); PV linear; no per-period values | AC = 0 when unknown, with a warning; PV and EV time-phased by P6's rules; per-period SPI/CPI |
 | `bellator_resource_analysis` | capacity defaults to 1; demand counted as tasks, not units | resource limits and units from the schedule |
-| `forecast_finish` | promises P80 but never returns it | the clone's `monte_carlo` already returns P10–P90 |
+| `forecast_finish` | promises P80 but never returns it | ScheduleCraft's `monte_carlo` already returns P10–P90 |
 
 ## Desktop: everything is usable without an agent
 

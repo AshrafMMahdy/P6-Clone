@@ -31,7 +31,7 @@ export function reportedPercent(t: Row, asg: Row[]): number {
 }
 
 /** The id of the baseline a project names (`which`: project, bl1, bl2, bl3) when the file holds that baseline; '' when none is assigned, and when one is assigned but the file was exported
- *  without it (the project row keeps the pointer, the baseline's rows are not there): P6 then has no baseline to read, and neither has the clone. */
+ *  without it (the project row keeps the pointer, the baseline's rows are not there): P6 then has no baseline to read, and neither has ScheduleCraft. */
 export function assignedBaselineId(db: Db, proj: Row | undefined, which = 'project'): string {
   const id = !proj ? '' : which === 'project' ? proj.sum_base_proj_id : /^bl[123]$/.test(which) ? proj[`_${which}`] : '';
   return id && id !== proj!.proj_id && rows(db, 'PROJECT').some((p) => p.proj_id === id) ? id : '';

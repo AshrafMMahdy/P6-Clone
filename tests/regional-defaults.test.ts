@@ -18,7 +18,7 @@ import { writeMpx } from '../core/msp/mpx.ts';
 import { parseMspdi, writeMspdi } from '../core/msp/mspdi.ts';
 import { rows, type Db } from '../core/db.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-regional-'));
 setRoots(null, root);
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -232,7 +232,7 @@ test('a new resource names the base currency, not the first of the list (CCA R03
   assert.equal(rows(db, 'RSRC').find((x) => x.rsrc_short_name === 'NEWRES')!.curr_id, base.curr_id);
 });
 
-test('the base currency survives every format the clone writes: P6 XML (separators and formats), Microsoft Project XML (its code), MPX (record 10)', () => {
+test('the base currency survives every format ScheduleCraft writes: P6 XML (separators and formats), Microsoft Project XML (its code), MPX (record 10)', () => {
   const db: Db = { tables: {} };
   assert.equal(applyOps(db, [{ op: 'add_project', id: 'P', start: '2026-03-02', currency: 'SAR' }, { op: 'set_currency', code: 'EUR', decimal_symbol: ',', group_symbol: '.' }]).ok, true);
   const back = baseCurrency(parseP6Xml(writeP6Xml(db, {})).db)!;

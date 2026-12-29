@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 const ROOT = join(import.meta.dirname, '..', '..');
 
 test('LOB: new plan, trades, drag, split, undo, guarded activities', { timeout: 300_000 }, async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'p6clone-e2e-lob-'));
-  const exe = process.env.P6CLONE_E2E_EXE, data = ['--user-data', userData, '--import', join(ROOT, 'Sample XERs', 'el ezz warehouse.xer')];
+  const userData = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-lob-'));
+  const exe = process.env.SCHEDULECRAFT_E2E_EXE, data = ['--user-data', userData, '--import', join(ROOT, 'Sample XERs', 'el ezz warehouse.xer')];
   const app = await electron.launch(exe ? { executablePath: exe, args: data } : { args: [ROOT, ...data], cwd: ROOT });
   const errors: string[] = [];
   try {

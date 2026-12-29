@@ -17,7 +17,7 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const SHOTS = process.env.E2E_SHOTS;
 
 test('import, schedule, commit, export round trip in the desktop app', { timeout: 180_000 }, async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'p6clone-e2e-'));
+  const userData = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-'));
   const file = join(ROOT, 'Sample XERs', 'cairo festival city.xer');
   const app = await electron.launch({ args: [ROOT, '--user-data', userData, '--import', file], cwd: ROOT });
   try {
@@ -48,7 +48,7 @@ test('import, schedule, commit, export round trip in the desktop app', { timeout
 
     await win.keyboard.press('Control+s');
     await win.waitForSelector('.toast:has-text("committed")');
-    const dbFile = join(userData, 'Data', 'Database', 'p6clone-db.json');
+    const dbFile = join(userData, 'Data', 'Database', 'schedulecraft-db.json');
     assert.ok(existsSync(dbFile));
     const saved = linesToDb(readFileSync(dbFile, 'utf8').split('\n')).db;
     assert.ok(saved.tables.TASK.rows.length > 10);

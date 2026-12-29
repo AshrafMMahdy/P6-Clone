@@ -65,7 +65,7 @@ export function PortfoliosView() {
         <button className="btn primary" disabled={!projIds.length} onClick={openThese}>Open these projects</button>
         <span>Portfolio: <b>{sel?.name ?? 'All Projects'}</b></span>
         <span>Projects: <b>{projIds.length}</b></span>
-        <span className="muted">Portfolios are stored in the clone database (not in XER files), like P6.</span>
+        <span className="muted">Portfolios are stored in ScheduleCraft database (not in XER files), like P6.</span>
       </div>
       <div className="winbody">
         <Split dir="h" initial={330} storeKey="portfolios">

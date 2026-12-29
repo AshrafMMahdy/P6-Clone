@@ -17,10 +17,10 @@ test('a moved recovery folder is adopted from its new place (paths in its index 
   await callTool('edit', { handle: np.handle, owner_key: np.owner_key, operations: [{ op: 'add_activity', id: 'M1', name: 'Kept across the move', duration_days: 3 }] });
   rt.checkpointAll();
   // the host moves it: copied into another process's root; its owner is gone
-  cpSync(join(root1, '.p6clone-recovery'), join(root2, '.p6clone-recovery'), { recursive: true });
-  rmSync(join(root1, '.p6clone-recovery'), { recursive: true, force: true });   // moved, not copied: the old place is gone
-  for (const d of readdirSync(join(root2, '.p6clone-recovery'))) {
-    const lock = join(root2, '.p6clone-recovery', d, 'owner.json');
+  cpSync(join(root1, '.schedulecraft-recovery'), join(root2, '.schedulecraft-recovery'), { recursive: true });
+  rmSync(join(root1, '.schedulecraft-recovery'), { recursive: true, force: true });   // moved, not copied: the old place is gone
+  for (const d of readdirSync(join(root2, '.schedulecraft-recovery'))) {
+    const lock = join(root2, '.schedulecraft-recovery', d, 'owner.json');
     try { const o = JSON.parse(readFileSync(lock, 'utf8')); writeFileSync(lock, JSON.stringify({ ...o, pid: 4194000, started: null })); } catch { /* not an owner folder */ }
   }
   const script = `const rt = await import(${JSON.stringify(new URL('../mcp/runtime.ts', import.meta.url).pathname)}); rt.setRoot(${JSON.stringify(root2)}); console.log(JSON.stringify(rt.adoptRecovery()));`;

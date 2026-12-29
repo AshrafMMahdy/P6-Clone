@@ -17,8 +17,8 @@ const withEnv = async <T,>(env: Record<string, string | undefined>, fn: () => Pr
 const volumes = (ix: Awaited<ReturnType<typeof parseIfc>>['index']) => new Map(ix.elements.filter((e) => e.geom).map((e) => [e.guid, e.derivedVolumeM3!]));
 
 test('chunked geometry equals a single run (Duplex in many chunks: every mesh, every volume, the openings cut)', { timeout: 300_000 }, async () => {
-  const one = await withEnv({ P6CLONE_GEOM_CHUNK_MB: undefined }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc')));
-  const cut = await withEnv({ P6CLONE_GEOM_CHUNK_MB: '0.1' }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc')));
+  const one = await withEnv({ SCHEDULECRAFT_GEOM_CHUNK_MB: undefined }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc')));
+  const cut = await withEnv({ SCHEDULECRAFT_GEOM_CHUNK_MB: '0.1' }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc')));
   assert.match(cut.index.geometryNote ?? '', /meshed in \d+ chunks/);
   assert.ok(Number(/meshed in (\d+)/.exec(cut.index.geometryNote!)![1]) > 5);
   const a = volumes(one.index), b = volumes(cut.index);
@@ -54,7 +54,7 @@ function walls(n: number): string {
 test('a large synthetic model in many chunks: every one of its 20,000 walls meshed, 1.2 m³ each', { timeout: 600_000 }, async () => {
   const f = join(mkdtempSync(join(tmpdir(), 'p6-big-')), 'big.ifc');
   writeFileSync(f, walls(20_000), 'latin1');
-  const r = await withEnv({ P6CLONE_GEOM_CHUNK_MB: '0.5' }, () => parseIfc(f));
+  const r = await withEnv({ SCHEDULECRAFT_GEOM_CHUNK_MB: '0.5' }, () => parseIfc(f));
   assert.equal(r.index.elements.length, 20_000);
   assert.match(r.index.geometryNote ?? '', /meshed in \d+ chunks/);
   assert.equal(r.index.meshedElements, 20_000);
@@ -92,7 +92,7 @@ function tileTriangles(dir: string): Map<number, number> {
 
 test('display tiles are the full geometry: every meshed element with every triangle, tiles within their size, repeats instanced', { timeout: 300_000 }, async () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'p6-tiles-')), 'tiles');
-  const r = await withEnv({ P6CLONE_TILE_MB: '0.25' }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc'), { tilesOut: dir, tileBytes: 0.25 * 1048576 }));
+  const r = await withEnv({ SCHEDULECRAFT_TILE_MB: '0.25' }, () => parseIfc(join(FX, 'Duplex_A_20110907.ifc'), { tilesOut: dir, tileBytes: 0.25 * 1048576 }));
   assert.equal(r.index.geometryStatus, 'ok');
   const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   assert.equal(m.format, 'p6c-4d-tiles');

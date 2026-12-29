@@ -101,7 +101,7 @@ ok(await win.locator('.ai-panel .ai-msg.user:has-text("chip reply two")').count(
 ok(await win.locator('.ai-panel .ai-pin:has-text("Plan")').count() === 0, 'a plan the agent cleared leaves the panel');
 
 // ---- events the model cannot make: sent into the panel as the agent's stream sends them
-const chatId = await win.evaluate(() => Object.values(JSON.parse(localStorage.getItem('p6clone.whiq.chats') ?? '{}'))[0] as string);
+const chatId = await win.evaluate(() => Object.values(JSON.parse(localStorage.getItem('schedulecraft.whiq.chats') ?? '{}'))[0] as string);
 const emit = (e: Record<string, unknown>) => app.evaluate(({ BrowserWindow }, [id, ev]) => { BrowserWindow.getAllWindows()[0].webContents.send('whiq:event', id, ev); }, [chatId, e] as const);
 const tool = (status: string) => emit({ type: 'tool_call', messageId: 'a1', record: { id: 'tc-x', toolName: 'compute_slack', args: {}, status } });
 await tool('pending'); await tool('running'); await tool('ok');

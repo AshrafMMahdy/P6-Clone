@@ -1,6 +1,6 @@
 // open_model stopped part-way (owner decision 2026-11-08): the chunks its meshing finished are kept in the model cache (parse.ts
 // keepChunks), and the answer says so truthfully: cancelled (not "cannot read the model"), how many chunks of how many are kept, where
-// (the clone's model cache, not the project), that open_model again with the same path continues from them, and that discard_kept: true
+// (ScheduleCraft's model cache, not the project), that open_model again with the same path continues from them, and that discard_kept: true
 // removes them when the model will not be opened again. discard_kept removes only that model's kept chunks and opens nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d', 'Duplex_A_20110907.ifc');
-process.env.P6CLONE_GEOM_CHUNK_MB = '0.1'; // (Duplex cut into many chunks)
+process.env.SCHEDULECRAFT_GEOM_CHUNK_MB = '0.1'; // (Duplex cut into many chunks)
 
 const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { onJobChange } = await import('../mcp/runtime.ts');
@@ -21,11 +21,11 @@ const call = async (name: string, args: Record<string, unknown>, signal?: AbortS
 
 /** A project, a copy of the model and a model cache of its own. */
 const setup = async (id: string) => {
-  process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-okept-'));
+  process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-okept-'));
   const file = join(mkdtempSync(join(tmpdir(), 'p6-okept-ifc-')), 'duplex.ifc');
   copyFileSync(FX, file);
   const np = (await call('new_project', { currency: 'USD', id, start: '2026-03-02' })).d;
-  return { cache: process.env.P6CLONE_MODEL_CACHE, file, handle: np.handle, owner_key: np.owner_key };
+  return { cache: process.env.SCHEDULECRAFT_MODEL_CACHE, file, handle: np.handle, owner_key: np.owner_key };
 };
 /** The chunks kept whole in the cache: <cache>/<model>.chunks/<way>/<k>/kept.json. */
 const keptOnDisk = (cache: string) => readdirSync(cache).filter((f) => f.endsWith('.chunks')).flatMap((d) => readdirSync(join(cache, d)).flatMap((w) => readdirSync(join(cache, d, w)).filter((k) => /^\d+$/.test(k) && existsSync(join(cache, d, w, k, 'kept.json'))))).length;
@@ -62,8 +62,8 @@ test('open_model cancelled (cancel_job) mid-meshing: cancelled, with the chunks 
   assert.equal(stopped.v.status, 'cancelled', JSON.stringify(stopped.v));
   const e = stopped.v.error;
   assert.equal(e.code, 'cancelled');
-  assert.equal(e.reason, `open_model was cancelled while the model was meshed: ${n} of ${stopped.total} chunks of the model’s meshing are kept in the clone’s model cache (not in the project).`);
-  assert.equal(e.next_step, `Calling open_model again with the same path, with geometry, continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model\u2019s geometry note says why; chunks kept by another version of the clone are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
+  assert.equal(e.reason, `open_model was cancelled while the model was meshed: ${n} of ${stopped.total} chunks of the model’s meshing are kept in ScheduleCraft’s model cache (not in the project).`);
+  assert.equal(e.next_step, `Calling open_model again with the same path, with geometry, continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model\u2019s geometry note says why; chunks kept by another version of ScheduleCraft are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
   assert.equal(e.kept_chunks, n);
   assert.equal(e.chunks_total, stopped.total);
   assert.deepEqual(e.discard_with, { tool: 'open_model', path: s.file, discard_kept: true });
@@ -88,7 +88,7 @@ test('open_model discard_kept: only that model’s kept chunks are removed, noth
   const plain = await call('open_model', { handle: s.handle, owner_key: s.owner_key, path: s.file, geometry: false });
   assert.equal(plain.d.geometry, 'skipped');
   assert.equal(plain.d.kept_chunks, 3);
-  assert.match(plain.d.kept_note, new RegExp(`^3 of ${stopped.total} chunks of the model’s meshing are kept in the clone’s model cache \\(not in the project\\)\\. Calling open_model again with the same path, with geometry, continues from them`));
+  assert.match(plain.d.kept_note, new RegExp(`^3 of ${stopped.total} chunks of the model’s meshing are kept in ScheduleCraft’s model cache \\(not in the project\\)\\. Calling open_model again with the same path, with geometry, continues from them`));
   // another model's kept chunks in the same cache (another content hash)
   const mine = readdirSync(s.cache).find((f) => f.endsWith('.chunks'))!;
   const other = mine.replace(/^[0-9a-f]+/, 'f'.repeat(32));
@@ -99,7 +99,7 @@ test('open_model discard_kept: only that model’s kept chunks are removed, noth
   assert.equal(d.d.discarded_chunks, 3);
   assert.equal(d.d.opened, false);
   assert.equal(d.d.handle, undefined, 'no model-only workspace');
-  assert.match(d.d.note, /^Removed the 3 chunks of the model’s meshing kept in the clone’s model cache; a later open_model of it meshes it from scratch\./);
+  assert.match(d.d.note, /^Removed the 3 chunks of the model’s meshing kept in ScheduleCraft’s model cache; a later open_model of it meshes it from scratch\./);
   assert.equal(existsSync(join(s.cache, mine)), false);
   assert.equal(existsSync(join(s.cache, other)), true, 'another model’s kept chunks stay');
   const twice = await call('open_model', { handle: s.handle, owner_key: s.owner_key, path: s.file, discard_kept: true });
@@ -126,7 +126,7 @@ test('kept at one chunk size, the default now another: the model is meshed in ch
   const s = await setup('KEPT4');
   const stopped = await openJob({ handle: s.handle, owner_key: s.owner_key, path: s.file }, (k, _id, ac) => { if (k === 4) ac.abort(); });
   assert.equal(stopped.v.error.kept_chunks, 3);
-  process.env.P6CLONE_GEOM_CHUNK_MB = '0.2'; // (the chunk size an open picks now differs from the kept one, as less or more memory free would make it)
+  process.env.SCHEDULECRAFT_GEOM_CHUNK_MB = '0.2'; // (the chunk size an open picks now differs from the kept one, as less or more memory free would make it)
   try {
     const again = await openJob({ handle: s.handle, owner_key: s.owner_key, path: s.file });
     assert.equal(again.v.status, 'done', JSON.stringify(again.v));
@@ -136,7 +136,7 @@ test('kept at one chunk size, the default now another: the model is meshed in ch
     assert.equal(again.meshed.size, stopped.total - 3);
     assert.doesNotMatch(again.v.result.geometry_note ?? '', /not used/);
     assert.match(again.v.result.geometry_note ?? '', new RegExp(`3 of ${stopped.total} chunks kept from an earlier meshing were used; the other ${stopped.total - 3} were meshed now`));
-  } finally { process.env.P6CLONE_GEOM_CHUNK_MB = '0.1'; }
+  } finally { process.env.SCHEDULECRAFT_GEOM_CHUNK_MB = '0.1'; }
 });
 
 test('kept chunks whose size does not fit the memory free now are not used: meshed from scratch, and the geometry note says why', { timeout: 600_000 }, async () => {
@@ -180,8 +180,8 @@ test('render_4d meshing a model opened without geometry, cancelled part-way: can
   assert.equal(stopped.v.status, 'cancelled', JSON.stringify(stopped.v));
   const e = stopped.v.error;
   assert.equal(e.code, 'cancelled');
-  assert.equal(e.reason, `The call was cancelled while the model was meshed: 3 of ${stopped.total} chunks of the model’s meshing are kept in the clone’s model cache (not in the project).`);
-  assert.equal(e.next_step, `Calling this tool again (or open_model with the model’s path) continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model’s geometry note says why; chunks kept by another version of the clone are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
+  assert.equal(e.reason, `The call was cancelled while the model was meshed: 3 of ${stopped.total} chunks of the model’s meshing are kept in ScheduleCraft’s model cache (not in the project).`);
+  assert.equal(e.next_step, `Calling this tool again (or open_model with the model’s path) continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model’s geometry note says why; chunks kept by another version of ScheduleCraft are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
   assert.equal(e.kept_chunks, 3);
   assert.equal(keptOnDisk(s.cache), 3);
 });
@@ -203,8 +203,8 @@ test('a finished chunk that cannot be kept (its temporary folder held by another
   assert.equal(stopped.v.status, 'failed', JSON.stringify(stopped.v));
   const e = stopped.v.error;
   assert.equal(e.code, 'chunk_not_kept', JSON.stringify(e));
-  assert.equal(e.reason, `open_model stopped as failed: chunk 5 of ${stopped.total} of the model’s meshing was finished but could not be kept in the clone’s model cache (EPERM: operation not permitted, mkdir '${held}'), and a chunk that cannot be kept stops the meshing. 4 of ${stopped.total} chunks of the model’s meshing are kept in the clone’s model cache (not in the project).`);
-  assert.equal(e.next_step, `Fix the cause (the file another program holds, or the disk where the model cache is). Calling open_model again with the same path, with geometry, continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model\u2019s geometry note says why; chunks kept by another version of the clone are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
+  assert.equal(e.reason, `open_model stopped as failed: chunk 5 of ${stopped.total} of the model’s meshing was finished but could not be kept in ScheduleCraft’s model cache (EPERM: operation not permitted, mkdir '${held}'), and a chunk that cannot be kept stops the meshing. 4 of ${stopped.total} chunks of the model’s meshing are kept in ScheduleCraft’s model cache (not in the project).`);
+  assert.equal(e.next_step, `Fix the cause (the file another program holds, or the disk where the model cache is). Calling open_model again with the same path, with geometry, continues from them: only the missing chunks are meshed (in chunks of their size, 0.1 MB of the IFC, when that fits the memory free then, else it is meshed from scratch and the model\u2019s geometry note says why; chunks kept by another version of ScheduleCraft are not used). If you will not open this model again, discard them: open_model with path "${s.file}" and discard_kept: true.`);
   assert.equal(e.cause, `EPERM: operation not permitted, mkdir '${held}'`);
   assert.equal(e.chunk, 5);
   assert.equal(e.kept_chunks, 4);

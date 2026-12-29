@@ -21,7 +21,7 @@ export interface RepairChange { table: string; row: number; key: string; field: 
 /** Kept as recorded, reported (DCMA check 9, invalid dates): P6 imports it. */
 export interface RepairFinding { table: string; row: number; key: string; field: string; value: string; code: 'ACTUAL_AFTER_DD' | 'FINISH_WITHOUT_START'; message: string }
 
-/** The actual dates the repair clears (the clone's validator rates each an error). What P6 itself does with the first two on import is not established
+/** The actual dates the repair clears (ScheduleCraft's validator rates each an error). What P6 itself does with the first two on import is not established
  *  by any source, so the reasons say what the value is, not that P6 refuses it:
  *  - unreadable: not a yyyy-mm-dd hh:mm date, or no such day (BAD_DATE);
  *  - outside what a P6 database stores: before 1753-01-01 (SQL Server's datetime, the narrowest P6 database);

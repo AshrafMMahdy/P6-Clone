@@ -1,4 +1,4 @@
-// Days the clone reports follow the rule its edits take them by. MCP and CLI (calendarDays): working days of each
+// Days ScheduleCraft reports follow the rule its edits take them by. MCP and CLI (calendarDays): working days of each
 // activity's own calendar (lags: the relationship-lag calendar), so 5 d on a 10-h calendar reads back as 5 d in every
 // result that shows days. The desktop app (no calendarDays): every day at the fixed hours per day, edits and lookups
 // alike. An 8-h project reads the same either way.

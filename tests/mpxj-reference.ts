@@ -1,4 +1,4 @@
-// MPXJ as the reference for Microsoft Project values: the same Java process and jars the clone reads .mpp files with (core/msp/mpp.ts), asked
+// MPXJ as the reference for Microsoft Project values: the same Java process and jars ScheduleCraft reads .mpp files with (core/msp/mpp.ts), asked
 // for its own reading of a file as JSON (org.mpxj.sample.MpxjConvert writes .json by the output's extension: every task, resource and
 // assignment with the values MPXJ holds, durations in seconds). No Java class of ours: nothing to compile.
 import { spawnSync } from 'node:child_process';
@@ -20,7 +20,7 @@ export function referenceMissing(): string | null {
 }
 
 export interface MpxjProject { property_values: Record<string, unknown>; tasks: Record<string, any>[]; resources: Record<string, any>[]; assignments: Record<string, any>[] }
-/** What MPXJ itself reads from a .mpp or Microsoft Project XML file (never through the clone). */
+/** What MPXJ itself reads from a .mpp or Microsoft Project XML file (never through ScheduleCraft). */
 export function mpxjRead(path: string): MpxjProject {
   const home = mpxjHome()!, dir = mkdtempSync(join(tmpdir(), 'p6ref-'));
   try {
@@ -32,13 +32,13 @@ export function mpxjRead(path: string): MpxjProject {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** Whether a test that needs the reference has to stop here. Without Java / the jars it is skipped with the reason, unless P6CLONE_REQUIRE_REFERENCE=1 (the release
+/** Whether a test that needs the reference has to stop here. Without Java / the jars it is skipped with the reason, unless SCHEDULECRAFT_REQUIRE_REFERENCE=1 (the release
  *  workflow sets it): then the missing reference is a failure with the same message, so a release cannot go green without the reference check having run. */
 export function skipWithoutReference(t: TestContext): boolean {
   const why = referenceMissing();
   if (!why) return false;
   const message = `needs the reference (MPXJ and Java): ${why}`;
-  if (process.env.P6CLONE_REQUIRE_REFERENCE === '1') assert.fail(`${message} (P6CLONE_REQUIRE_REFERENCE=1: the reference check is required here, not skipped)`);
+  if (process.env.SCHEDULECRAFT_REQUIRE_REFERENCE === '1') assert.fail(`${message} (SCHEDULECRAFT_REQUIRE_REFERENCE=1: the reference check is required here, not skipped)`);
   t.skip(message);
   return true;
 }

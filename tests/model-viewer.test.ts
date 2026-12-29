@@ -1,5 +1,5 @@
 // render_4d's viewer of a model with nothing linked (owner, 2026-11-25, item 32): the model as it is, the page under the name asked — what the
-// platform's preview pane shows of an uploaded model (IFC, Revit, Navisworks, SYNCHRO), read by the clone. The page never carries the model
+// platform's preview pane shows of an uploaded model (IFC, Revit, Navisworks, SYNCHRO), read by ScheduleCraft. The page never carries the model
 // (owner 2026-11-25): its folder is beside it, fetched when the page is served, handed to it by its window when it has no address (the
 // platform's preview pane shows it in a sandboxed frame).
 import { test } from 'node:test';
@@ -8,11 +8,11 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
-process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-mv-cache-'));
+process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-mv-cache-'));
 const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { ifcWriter } = await import('../core/bim/nwd/toIfc.ts');
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return { err: r.isError, d: toolResult(r.out, r.isError).structuredContent as any }; };
-const CHROME = [process.env.P6CLONE_CHROMIUM, '/opt/pw-browsers/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find((p) => p && existsSync(p));
+const CHROME = [process.env.SCHEDULECRAFT_CHROMIUM, '/opt/pw-browsers/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find((p) => p && existsSync(p));
 
 test('a model with nothing linked: the viewer draws it as it is, the page under the name asked with its model folder; images still need links', { skip: !CHROME && 'no Chromium here', timeout: 600_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'p6-mv-')), ifc = join(dir, 'two.ifc');

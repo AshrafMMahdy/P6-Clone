@@ -31,7 +31,7 @@ const productIds = new Uint32Array(pb.buffer, pb.byteOffset, pb.byteLength / 4);
 const ordinalOf = (id) => { let lo = 0, hi = productIds.length - 1; while (lo <= hi) { const mid = (lo + hi) >> 1, v = productIds[mid]; if (v === id) return mid; if (v < id) lo = mid + 1; else hi = mid - 1; } return -1; };
 
 // web-ifc: the path parse.ts passes (beside a bundle), else the package
-const mod = await import(process.env.P6CLONE_WEBIFC || 'web-ifc');
+const mod = await import(process.env.SCHEDULECRAFT_WEBIFC || 'web-ifc');
 const WebIFC = mod.IfcAPI ? mod : mod.default;
 const api = new WebIFC.IfcAPI();
 await api.Init();

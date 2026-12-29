@@ -1,5 +1,5 @@
 // Finding a TrueType font for Unicode text in CLI / MCP printouts (Node only; the desktop app uses Chromium's fonts).
-// Order: a font given explicitly (--font, MCP settings.font_path, P6CLONE_FONT), a fonts/ folder shipped next to the
+// Order: a font given explicitly (--font, MCP settings.font_path, SCHEDULECRAFT_FONT), a fonts/ folder shipped next to the
 // tool, then common system fonts. The first font that has every character on the pages wins.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,7 +22,7 @@ const shipped = () => {
 
 /** A font covering the characters (or the best available), or null when there is none. Skips unreadable files. */
 export function findUnicodeFont(chars: Set<number>, explicit?: string): TtfFont | null {
-  const list = [explicit, process.env.P6CLONE_FONT, ...shipped(), ...SYSTEM].filter((p): p is string => !!p && existsSync(p));
+  const list = [explicit, process.env.SCHEDULECRAFT_FONT, ...shipped(), ...SYSTEM].filter((p): p is string => !!p && existsSync(p));
   let best: TtfFont | null = null, bestCover = -1;
   for (const p of list) {
     let f: TtfFont;

@@ -1,9 +1,9 @@
-// A Microsoft Project XML file edited through the clone keeps everything the clone does not edit. Each task,
+// A Microsoft Project XML file edited through ScheduleCraft keeps everything ScheduleCraft does not edit. Each task,
 // resource, assignment and calendar (and the project) read from MSPDI keeps its elements as written, with a snapshot
 // of the row it became. Writing the file back, an element goes out exactly as it came in unless something it is made
-// from changed since (then the clone writes its own); elements the clone has no model for (notes, baselines, fixed
+// from changed since (then ScheduleCraft writes its own); elements ScheduleCraft has no model for (notes, baselines, fixed
 // costs, contours, custom fields of kinds P6 has none for, timephased data, outline codes, views...) always go out as they came in. Elements
-// the clone would add that the file did not have are left out unless they carry a change. UIDs are kept.
+// ScheduleCraft would add that the file did not have are left out unless they carry a change. UIDs are kept.
 import type { Db, Row } from '../db.ts';
 
 /** An element as the file had it: its children (name, XML) in order, the element's own XML, its place, its ID. */
@@ -18,7 +18,7 @@ export interface ProjectKept { kids: [string, string | null][]; ghosts: Ghosts; 
 export const COLLECTIONS = new Set(['Calendars', 'Tasks', 'Resources', 'Assignments']);
 
 /** What decides an element: row fields (written anew only when one of them changed), 'struct' (written anew when
- *  the clone's text differs: outline place, IDs), or a test. */
+ *  ScheduleCraft's text differs: outline place, IDs), or a test. */
 type Dep = string[] | 'struct' | (() => boolean);
 
 const D = {
@@ -36,7 +36,7 @@ export const TASK_DEPS: Record<string, Dep> = {
   // the work done so far no longer matches when the durations or actuals changed: Microsoft Project recalculates it
   ActualDuration: D.rem, PercentWorkComplete: D.rem,
 };
-/** A summary task (a WBS element): the clone edits its name and place; its dates and totals are Microsoft Project's. */
+/** A summary task (a WBS element): ScheduleCraft edits its name and place; its dates and totals are Microsoft Project's. */
 export const SUMMARY_DEPS: Record<string, Dep> = { ID: 'struct', OutlineNumber: 'struct', OutlineLevel: 'struct', Summary: 'struct', Name: ['wbs_name'], WBS: ['wbs_short_name', 'parent_wbs_id'] };
 export const RES_DEPS: Record<string, Dep> = { ID: 'struct', Name: ['rsrc_name'], Code: ['rsrc_short_name'], Type: ['rsrc_type'], MaxUnits: ['~max'], StandardRate: ['~cost'], StandardRateFormat: ['~cost'], CalendarUID: ['clndr_id'] };
 export const WORK = ['target_qty', 'remain_qty', 'act_reg_qty', 'act_ot_qty'];
@@ -65,7 +65,7 @@ const inner = (xml: string) => /^<[^>]*>([\s\S]*)<\/[^>]*>$/.exec(xml.trim())?.[
 
 /**
  * Children of a kept element written back: the file's own, except those whose inputs changed (`changed`), which are
- * the clone's (`ours`). `keepAlso` keeps a file element of a replaced name (custom fields among the clone's own).
+ * ScheduleCraft's (`ours`). `keepAlso` keeps a file element of a replaced name (custom fields among ScheduleCraft's own).
  */
 export function mergeKids(orig: [string, string | null][], ours: [string, string][], deps: Record<string, Dep>, changed: (fields: string[]) => boolean, order: string[], keepAlso?: (name: string, xml: string) => boolean): string {
   const mine = new Map<string, string[]>();
@@ -83,7 +83,7 @@ export function mergeKids(orig: [string, string | null][], ours: [string, string
     }
     out.push([n, x]);
   }
-  // the clone's own elements the file did not have: only when they carry a change, in Microsoft Project's order
+  // ScheduleCraft's own elements the file did not have: only when they carry a change, in Microsoft Project's order
   for (const [n, xs] of mine) {
     if (seen.has(n) || !(n in deps) || !fresh(n)) continue;
     const at = order.indexOf(n);

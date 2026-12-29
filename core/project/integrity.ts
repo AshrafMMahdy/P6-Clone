@@ -1,4 +1,4 @@
-// What P6 refuses to hold, checked where the clone lets a value be written anywhere (set_fields, add_row, delete_calendar's
+// What P6 refuses to hold, checked where ScheduleCraft lets a value be written anywhere (set_fields, add_row, delete_calendar's
 // replacement) and again before a changed project is saved: an ID used twice where P6 needs it unique, a row that is its own
 // ancestor (WBS, resources, cost accounts, code values, calendars, roles, OBS, EPS), a relationship from an activity to itself.
 // Each check looks at the rows a call changed (`only`) so a flaw the file already had is not blamed on the edit; with no `only`

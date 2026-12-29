@@ -19,7 +19,7 @@ const TRSRCFIN_FIELDS = ['fin_dates_id', 'taskrsrc_id', 'task_id', 'proj_id', 'a
 
 const n = (s: string | undefined) => Number(s || 0) || 0;
 /** An assignment's kind (labor, nonlabor, material): its resource's type; a role assignment with no resource yet is
- *  labor (TASKRSRC.rsrc_type, which the clone writes RT_Labor for it). Store and the edit of a past period agree on it. */
+ *  labor (TASKRSRC.rsrc_type, which ScheduleCraft writes RT_Labor for it). Store and the edit of a past period agree on it. */
 const kindOf = (types: Map<string, string>) => (a: Row) => (a.rsrc_id ? types.get(a.rsrc_id) : undefined) ?? (a.rsrc_type || 'RT_Labor');
 const money = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
 

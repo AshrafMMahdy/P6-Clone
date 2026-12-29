@@ -16,7 +16,7 @@ export async function buildViewer() {
     return `${pkg} ${j.version} (${j.license}${src ? `, source: ${src}` : ''})\n\n${readFileSync(join(root, 'node_modules', pkg, 'LICENSE'), 'utf8')}`;
   };
   const text = ['three', 'mediabunny'].map(lic).join('\n\n').replaceAll('*/', '* /');
-  appendFileSync(VIEWER_OUT, `\n/*! The 4D viewer of the P6 clone bundles:\n\n${text}\n*/\n`);
+  appendFileSync(VIEWER_OUT, `\n/*! The 4D viewer of ScheduleCraft bundles:\n\n${text}\n*/\n`);
   return VIEWER_OUT;
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) { await buildViewer(); console.log(`built ${VIEWER_OUT} (${Math.round(statSync(VIEWER_OUT).size / 1024)} KB)`); }

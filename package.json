@@ -1,13 +1,13 @@
 {
-  "name": "p6-clone",
+  "name": "schedulecraft",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Local Primavera P6 Professional clone for testing XER output",
   "main": "dist/main.cjs",
   "bin": {
-    "p6clone": "cli/p6clone.ts",
-    "p6clone-mcp": "mcp/server.ts"
+    "schedulecraft": "cli/schedulecraft.ts",
+    "schedulecraft-mcp": "mcp/server.ts"
   },
   "scripts": {
     "test": "node --import ./tests/setup.ts --test --test-reporter=dot \"tests/*.test.ts\"",

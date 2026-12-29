@@ -41,7 +41,7 @@ export function baseCurrency(db: Db): Row | null {
 /** The base currency as an answer names it: its ID (P6's Currency ID, e.g. EUR), or null when the file names none. */
 export const currencyId = (db: Db): string | null => baseCurrency(db)?.curr_short_name || null;
 
-/** A number as the clone shows one with no currency format to follow: to the hundredth, as its screens and reports showed amounts before. */
+/** A number as ScheduleCraft shows one with no currency format to follow: to the hundredth, as its screens and reports showed amounts before. */
 const plain = (v: number): string => String(Math.round(v * 100) / 100);
 
 /** An amount as P6 shows it in the base currency: its symbol, decimal places, separators and positive / negative formats. A currency known by

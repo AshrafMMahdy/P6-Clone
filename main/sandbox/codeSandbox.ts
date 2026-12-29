@@ -36,7 +36,7 @@ export class CodeSandbox {
   }
 
   private async pick(g: number): Promise<SandboxState> {
-    const force = process.env.P6CLONE_SANDBOX;
+    const force = process.env.SCHEDULECRAFT_SANDBOX;
     let wsl = 'not tried', wslSetup = false;
     if (force !== 'pyodide' && existsSync(this.o.wslSource)) {
       const r = await prepareWsl(this.o.wslSource);
@@ -44,7 +44,7 @@ export class CodeSandbox {
       if (r.ok) return this.open({ kind: 'wsl' });
       wsl = r.reason; wslSetup = !!r.setup;
     }
-    if (force === 'wsl') return (this.state = { kind: 'none', wsl, wslSetup, error: `the WSL sandbox is required (P6CLONE_SANDBOX=wsl) but ${wsl}` });
+    if (force === 'wsl') return (this.state = { kind: 'none', wsl, wslSetup, error: `the WSL sandbox is required (SCHEDULECRAFT_SANDBOX=wsl) but ${wsl}` });
     if (!existsSync(this.o.pyodideDir)) return (this.state = { kind: 'none', wsl, wslSetup, error: `Pyodide is not installed beside the program (${this.o.pyodideDir})` });
     return this.open({ kind: 'pyodide', wsl, wslSetup });
   }

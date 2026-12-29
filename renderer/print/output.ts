@@ -145,7 +145,7 @@ export async function pagesToPdfParts(pages: Page[], title = 'Schedule', opts: P
   objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   // the title as UTF-16 (any language), as PDF text strings allow
   const utf16 = 'FEFF' + [...title].map((ch) => { const c = ch.codePointAt(0)!; return (c > 0xffff ? [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] : [c]).map((u) => u.toString(16).padStart(4, '0')).join(''); }).join('');
-  const info = add(`<< /Title <${utf16}> /Producer (P6 Clone) >>`);
+  const info = add(`<< /Title <${utf16}> /Producer (ScheduleCraft) >>`);
   const parts: Uint8Array[] = [];
   let size = 0;
   const push = (b: Uint8Array) => { parts.push(b); size += b.length; };

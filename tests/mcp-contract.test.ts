@@ -238,7 +238,7 @@ test('a file P6 would reject, or that is no schedule: the answer lists what P6 r
     assert.equal(bad.data.error.code, 'p6_would_reject');
     assert.match(bad.data.error.message, /First line is not an ERMHDR header/);
     assert.ok(bad.data.error.fatal_kinds.some((k: any) => k.code === 'NO_HEADER') && bad.data.error.fatal_kinds.some((k: any) => k.code === 'NO_PROJECT'));
-    assert.equal(bad.data.error.next_step, 'The clone could not read a project from this file, so lenient: true cannot open it either. Carry on outside the clone: the file is text (an XER is tab-separated tables: %T table, %F fields, %R rows): read it with your file-reading tool, do what the user asked from the tables directly (code or a spreadsheet), and tell the user the file is damaged, what is wrong with it, and that the analysis was done outside the P6 engine.');
+    assert.equal(bad.data.error.next_step, 'ScheduleCraft could not read a project from this file, so lenient: true cannot open it either. Carry on outside ScheduleCraft: the file is text (an XER is tab-separated tables: %T table, %F fields, %R rows): read it with your file-reading tool, do what the user asked from the tables directly (code or a spreadsheet), and tell the user the file is damaged, what is wrong with it, and that the analysis was done outside the P6 engine.');
   }
   // a binary .mpp the reader cannot take (an OLE file, as a real .mpp is): the cause, and the way on (Project XML, else tell the user)
   const mpp = join(dir, 'broken.mpp');
@@ -252,7 +252,7 @@ test('a file P6 would reject, or that is no schedule: the answer lists what P6 r
   writeFileSync(other, Buffer.from(Array.from({ length: 600 }, (_, i) => (i * 37 + 11) & 255)));
   const o = await call('open_file', { path: other });
   assert.equal(o.data.error.code, 'file_unreadable');
-  assert.match(o.data.error.next_step, /the file is binary \(not text\) and not one of the schedule formats the clone reads/);
+  assert.match(o.data.error.next_step, /the file is binary \(not text\) and not one of the schedule formats ScheduleCraft reads/);
 });
 
 test('a file that is no schedule is told for what it is: an Office file, a PDF, an empty file and other binary each have their own true route; only text gets the read-the-tables route (owner 2026-11-10)', async () => {

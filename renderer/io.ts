@@ -177,7 +177,7 @@ export async function parseFileAsync(name: string, bytes: Uint8Array, format = d
 /** File bytes for an export. For 'mpp' this is the Microsoft Project XML that Microsoft Project converts to .mpp. */
 /** readAs: the encoding the file was read in, kept for XER / MPX when no encoding is given (and the text fits it). */
 export function exportFile(db: Db, format: Format, opts: { version: string; projIds: string[]; encoding?: TextEncodingName | 'auto'; readAs?: TextEncodingName; report?: string[] }): Uint8Array {
-  if (format === 'pp') throw new Error('The clone does not write Asta Powerproject files (only Asta writes them): export as P6 XML, which Asta imports with its baselines, or as Microsoft Project XML.');
+  if (format === 'pp') throw new Error('ScheduleCraft does not write Asta Powerproject files (only Asta writes them): export as P6 XML, which Asta imports with its baselines, or as Microsoft Project XML.');
   if (format === 'xml') { opts.report?.push(...p6xmlLossNotes(p6xmlLosses(db, opts.projIds))); return new TextEncoder().encode(writeP6Xml(db, { projIds: opts.projIds, version: opts.version })); }
   if (format === 'mspdi' || format === 'mpp') {
     try { return new TextEncoder().encode(writeMspdi(db, { projIds: opts.projIds, report: opts.report })); }

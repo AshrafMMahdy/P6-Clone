@@ -1,4 +1,4 @@
-# LOB (location-based scheduling) in the P6 clone: design
+# LOB (location-based scheduling) in ScheduleCraft: design
 
 Status: built (whiq-v0.1.26): core in `core/lob/`, MCP in `mcp/lob.ts`, desktop in `renderer/views/LobView.tsx`; the platform map in `docs/lob-switch-over.md`. Written 2026-10-21. Research behind it is in the session scratchpad
 (`lob-research/vico.md`, `platform.md`, `tactplan.md`); the main sources are listed at the end.
@@ -10,9 +10,9 @@ the locations as a flowline, and the plan is about keeping crews continuous and 
 The tools that did this well are gone or closed: Trimble stopped Vico Office (support ended 2024), Tactplan (Vico's
 successor) has no P6 exchange, and Asta's LOB is only a picture of a CPM schedule. Nobody offers a P6-native LOB.
 
-The clone already has everything a planner uses around LOB (calendars, baselines, compare, progress, codes, UDFs,
+ScheduleCraft already has everything a planner uses around LOB (calendars, baselines, compare, progress, codes, UDFs,
 reports, XER/XML/MSP files, MCP). LOB adds a different engine input (locations, quantities, crews, flowline logic) and
-different views (flowline, takt grid), on the same data. It is built in the clone, through MCP and in the desktop app
+different views (flowline, takt grid), on the same data. It is built in ScheduleCraft, through MCP and in the desktop app
 together, and replaces the White Hat IQ platform's own LOB tools, which the user retires after review.
 
 The user's own experience with Vico (a master's project: 2 parts × 9 floors, 14 trades, converted from an MS Project
@@ -23,13 +23,13 @@ CPM schedule, optimised and compared) gives the three things to get right:
 2. **Rates and crews overwriting each other silently.** Duration = quantity × consumption ÷ (crews × crew size ×
    productivity × hours per day). Changing the crew silently changed the rate, or the other way round, and the user
    had to redo the work more than once.
-3. **The interface.** Vico's was dense and dated. The clone looks like P6 elsewhere, but the LOB views should be clean
+3. **The interface.** Vico's was dense and dated. ScheduleCraft looks like P6 elsewhere, but the LOB views should be clean
    and minimal (Tactplan is the reference: white canvas, thin lines, labels along the line, a trade palette).
 
 ## Goals
 
-- An LOB project is a project in the clone like any other, kept in the same XER as its CPM projects. Real P6 opens that
-  XER and sees ordinary, fully linked projects that schedule to the same dates; the clone sees the LOB model.
+- An LOB project is a project in ScheduleCraft like any other, kept in the same XER as its CPM projects. Real P6 opens that
+  XER and sees ordinary, fully linked projects that schedule to the same dates; ScheduleCraft sees the LOB model.
 - Projects drive each other in any direction: CPM → LOB, LOB → LOB (chain or parallel), LOB → CPM, at task level or
   at location level. One engine schedules them all together.
 - Every number that changes because another changed is reported, in the app and in MCP answers.
@@ -42,7 +42,7 @@ CPM schedule, optimised and compared) gives the three things to get right:
 - Mobile progress capture, photos, Last Planner constraints (Tactplan Control territory).
 - Locations assigned from the BIM model. Noted as a later tie-in: LOB locations ↔ IFC storeys/zones would give 4D by
   location for free.
-- A second scheduling engine. LOB uses the clone's CPM (see Engine).
+- A second scheduling engine. LOB uses ScheduleCraft's CPM (see Engine).
 
 ## Anti-goals (would make it a failure even if it works)
 
@@ -107,18 +107,18 @@ location, every location, or one location.
 ### Engine
 
 LOB with one location is exactly CPM. So the LOB model **expands** into activities (task × location) and
-relationships in the clone's database, and the clone's F9 schedules all projects together (calendars, constraints,
+relationships in ScheduleCraft's database, and ScheduleCraft's F9 schedules all projects together (calendars, constraints,
 actuals, data date, cross-project links). Continuity (Paced) is then applied the way Vico does: for each paced task,
 shift its locations later so that there are no idle gaps, without moving its last location; and the shift is written
 as start-on-or-after constraints on those activities, so real P6 reproduces the same dates from the XER. Float of a
 continuous task is the minimum over its locations (criticality applies to the whole trade).
 
 What must agree with real P6 (my call): early start and finish of every activity, and the project finish, for the
-XER as exported. Float differs by design: the clone shows a paced trade's float as the minimum over its locations
+XER as exported. Float differs by design: ScheduleCraft shows a paced trade's float as the minimum over its locations
 (Vico's rule), real P6 shows each activity's own; the export notes this. The start-on-or-after constraints are a
-snapshot: after progress and F9 in real P6 they may go stale, and the clone recomputes them on re-import.
+snapshot: after progress and F9 in real P6 they may go stale, and ScheduleCraft recomputes them on re-import.
 
-**Expanded activities inside the clone** (my call): the LOB model owns their structure. In the Activities window, MCP
+**Expanded activities inside ScheduleCraft** (my call): the LOB model owns their structure. In the Activities window, MCP
 `edit` and Global Change, an activity's duration, logic, location and trade are read-only, with the message "set by
 the LOB plan: edit it in Extensions > LOB (or lob_edit)". Everything else is editable as usual: progress, notes,
 codes, resources, UDFs. Activity IDs are stable: built from the task's code and the location's code, so inserting or
@@ -131,22 +131,22 @@ actuals (P6's meaning). The forecast and control actions live in the LOB model (
 
 - The LOB project is a normal project in the same XER as the CPM projects; links between them are cross-project
   relationships.
-- **Flag**: a project UDF `Schedule Method` = `LOB (P6 clone)`. Real P6 shows it as a column; the clone opens the
+- **Flag**: a project UDF `Schedule Method` = `LOB (ScheduleCraft)`. Real P6 shows it as a column; ScheduleCraft opens the
   project in the LOB extension.
 - **Model**: the LOB definition (locations, tasks, segments, quantities, crews, drivers, logic layers, takt settings)
-  as JSON in a project notebook topic `LOB model (P6 clone)` (`MEMOTYPE` / `WBSMEMO`). Real P6 imports and shows it as
+  as JSON in a project notebook topic `LOB model (ScheduleCraft)` (`MEMOTYPE` / `WBSMEMO`). Real P6 imports and shows it as
   a notebook entry and ignores it otherwise.
-- **Defensive encoding** (no real P6 is available to test against, so the clone is the reference): the JSON is
+- **Defensive encoding** (no real P6 is available to test against, so ScheduleCraft is the reference): the JSON is
   base64 inside a plain `<p>`, which survives P6 rewriting memos as HTML. Above 32 KB it is split over numbered topics
-  (`LOB model (P6 clone) 1/3`…). It carries a SHA-256, so the clone detects a truncated or altered model. When the
-  model is missing or damaged, the clone rebuilds what it can from the activity codes and UDFs below, says what it
+  (`LOB model (ScheduleCraft) 1/3`…). It carries a SHA-256, so ScheduleCraft detects a truncated or altered model. When the
+  model is missing or damaged, ScheduleCraft rebuilds what it can from the activity codes and UDFs below, says what it
   could not recover, and offers the `<file>.lob.json` sidecar, which is always written beside an XER holding an LOB
-  project. "Real P6 imports it without errors" stays unverified: the export uses only tables and fields the clone
-  already writes for P6, and the import is checked by the clone's own XER validator.
+  project. "Real P6 imports it without errors" stays unverified: the export uses only tables and fields ScheduleCraft
+  already writes for P6, and the import is checked by ScheduleCraft's own XER validator.
 - **Activities**: hierarchical activity codes `Location` and `Trade`, and activity UDFs for quantity, consumption and
-  crew, so a P6 user can group and read them, and the clone can match activities to the model.
+  crew, so a P6 user can group and read them, and ScheduleCraft can match activities to the model.
 - **Coming back from real P6**: activities are the truth for dates and progress; the notebook is the truth for
-  structure. The clone reconciles on import and lists every mismatch (an activity added in P6 at a location the model
+  structure. ScheduleCraft reconciles on import and lists every mismatch (an activity added in P6 at a location the model
   does not have, a deleted one, changed durations).
 - P6 XML and MS Project XML carry the same flag/notebook/code data where those formats allow; otherwise a
   `<file>.lob.json` sidecar beside the file, as 4D does.
@@ -162,7 +162,7 @@ periods), and a **balance check** that names each trade × zone that does not fi
 
 Progress per task × location through the existing progress tools (they act on the expanded activities). Forecast from
 actual production over a recent window (default 3 weeks) with the planned crew going forward. **Alarms** when a
-predecessor's forecast runs into a successor (interference), ranked by days left to react. Baselines are the clone's
+predecessor's forecast runs into a successor (interference), ranked by days left to react. Baselines are ScheduleCraft's
 existing saved baselines (any number), and the flowline shows plan solid, actual dotted, forecast dashed.
 
 ### Desktop
@@ -183,7 +183,7 @@ Extensions > LOB, one window per LOB project, linked projects listed at the top.
 
 One server, all tools listed (no mode switch: CPM or LOB is a property of a project, and an agent often needs both).
 LOB tools carry an `lob_` prefix; the existing tools (schedule, compare, baselines, progress, analysis, save, 4D)
-work on LOB projects unchanged. An optional `P6CLONE_TOOLSETS` setting (e.g. `core,analysis,4d,lob`) lets a host load
+work on LOB projects unchanged. An optional `SCHEDULECRAFT_TOOLSETS` setting (e.g. `core,analysis,4d,lob`) lets a host load
 only some groups.
 
 - `lob_create`: a new LOB project from a location tree and tasks, or **from an existing CPM project** (activities
@@ -206,7 +206,7 @@ good habit, kept).
   repo (local test data, skipped when absent, like the other samples).
 - Tactplan, both ways. Tactplan is a web app with no project file; it exchanges data as one CSV (or clipboard
   table) per grid: Locations (ID, Name, Level), Grid (tasks with per-location durations, location precision,
-  ASAP/Paced), Quantities, Resources, Costs, Tags, with a chosen decimal separator and date format. The clone reads
+  ASAP/Paced), Quantities, Resources, Costs, Tags, with a chosen decimal separator and date format. ScheduleCraft reads
   and writes that set (a folder of CSVs). Dependencies have no documented import/export in Tactplan, so links do not
   travel either way: the export says so and lists them for re-entry. Layouts (from Tactplan 2.5.1's import
   dialogs and one real 2023 Grid export seen in a training video; notes in the session's `lob-research/tactplan-csv`):
@@ -220,19 +220,19 @@ good habit, kept).
 
 ### Platform switch-over
 
-As for 4D: a mapping of the platform's LOB tools (`build_lob_wbs` … `crash_lob_schedule`) to the clone's, and a draft
-replacement of its takt and LOB skills. The clone does not have to reproduce the platform's LOB results (its engine
+As for 4D: a mapping of the platform's LOB tools (`build_lob_wbs` … `crash_lob_schedule`) to ScheduleCraft's, and a draft
+replacement of its takt and LOB skills. ScheduleCraft does not have to reproduce the platform's LOB results (its engine
 differs, and it has known defects); the comparison says where and why they differ (my call).
 
 ## Tests to hold it to
 
-- The user's Vico project rebuilt in the clone: 2 parts × 9 floors, the 14 trades with their quantities, consumption
+- The user's Vico project rebuilt in ScheduleCraft: 2 parts × 9 floors, the 14 trades with their quantities, consumption
   and crews. Reference data: the `.dpp` at `D:\Backup\Documents\ConREM\2. Semester 3 & 4 Berlin\1. Semester 3\Case
   Studies 2\Term Project 2 Vico\1. Outputs\2. After Optimization\` (local only, never committed) and the user's
   screenshots of 2024-01-17 (in the session's image folder). Logic is taken from the `.dpp`. Pass bar (my call):
   durations equal to 0.1 working day; dates equal to the day where calendar and logic are decoded, any difference
   explained (e.g. Concrete skeleton 14-04-2025 to 13-02-2026, 324 days; façade the only zero-float trade).
-- The exported XER opens in the clone as the same LOB plan, and its activities alone (as real P6 would read them)
+- The exported XER opens in ScheduleCraft as the same LOB plan, and its activities alone (as real P6 would read them)
   schedule to the same dates.
 - Every edit in the driver matrix (crew, duration, rate held; quantity, consumption, crew, factor edited) reports
   exactly what changed and changes nothing else.

@@ -48,12 +48,12 @@ type Answer =
 // ---------------------------------------------------------------- the main thread
 /** The file the worker threads run: the server's own entry (the bundle, or server.ts in the repository), started with workerData.p6Compute. */
 function entry(): string {
-  try { if (typeof __filename === 'string' && /p6clone-mcp|server\.(cjs|js)$/.test(__filename)) return __filename; } catch { /* ESM */ }
+  try { if (typeof __filename === 'string' && /schedulecraft-mcp|server\.(cjs|js)$/.test(__filename)) return __filename; } catch { /* ESM */ }
   return join(dirname(fileURLToPath(import.meta.url)), 'server.ts');
 }
 // AGREED LIMIT (owner, 2026-11-28): the CPU count less one, at least 2 — compute workers at once; past them a call waits its turn — why: item 26 rule 5, "Timers, memory, and safety - agreed" — necessary because each worker holds a copy of the project.
-//   (P6CLONE_COMPUTE_WORKERS sets the number instead, as given; 0 runs every call in the server's own thread; anything else is refused in words)
-export const computeWorkers = () => envNumber('P6CLONE_COMPUTE_WORKERS', Math.max(2, cpus().length - 1), { zero: true, whole: true });
+//   (SCHEDULECRAFT_COMPUTE_WORKERS sets the number instead, as given; 0 runs every call in the server's own thread; anything else is refused in words)
+export const computeWorkers = () => envNumber('SCHEDULECRAFT_COMPUTE_WORKERS', Math.max(2, cpus().length - 1), { zero: true, whole: true });
 const maxWorkers = computeWorkers;
 const idle: { w: Worker; timer: NodeJS.Timeout }[] = [];
 let active = 0;
@@ -136,14 +136,14 @@ function release(w: Worker, keep: boolean): void {
 // AGREED LIMIT (owner, 2026-11-30, item 29.7): the CPU count less one, at least one — levelled Monte Carlo runs at once; another waits its turn,
 // said on its job — why: a levelled run holds a processor for minutes to hours, and the hosted server has 2 vCPU ("make sure it doesn't 'choke'
 // the VM resources, so the -1 vCPU limit thing is fine") — necessary because the server and the other calls need a processor left.
-// (P6CLONE_LEVELED_RUNS sets the number instead, as given; anything else is refused in words)
-export const leveledRunSlots = () => envNumber('P6CLONE_LEVELED_RUNS', Math.max(1, cpus().length - 1), { whole: true });
+// (SCHEDULECRAFT_LEVELED_RUNS sets the number instead, as given; anything else is refused in words)
+export const leveledRunSlots = () => envNumber('SCHEDULECRAFT_LEVELED_RUNS', Math.max(1, cpus().length - 1), { whole: true });
 let leveledRunning = 0;
 const leveledWaiting: (() => void)[] = [];
 /** A levelled Monte Carlo's turn: at once when a slot is free, else when one is; the job says it waits, and a cancel while waiting ends the call. */
 export async function leveledTurn(ctx: Ctx): Promise<() => void> {
   while (leveledRunning >= leveledRunSlots()) {
-    const slots = leveledRunSlots(), why = process.env.P6CLONE_LEVELED_RUNS != null ? 'set by P6CLONE_LEVELED_RUNS' : 'the CPU count less one';
+    const slots = leveledRunSlots(), why = process.env.SCHEDULECRAFT_LEVELED_RUNS != null ? 'set by SCHEDULECRAFT_LEVELED_RUNS' : 'the CPU count less one';
     const line = `waiting: ${leveledRunning} levelled Monte Carlo run${leveledRunning === 1 ? '' : 's'} already take${leveledRunning === 1 ? 's' : ''} the ${slots} place${slots === 1 ? '' : 's'} this server gives them (${why}); it starts when one finishes`;
     // (a job made while it waits, after the call's time, shows the line too: callToolRun copies ctx.waiting)
     ctx.waiting = line;
@@ -176,8 +176,8 @@ const snapshotOf = (s: Session): Snapshot => ({ handle: s.handle, ownerKey: s.ow
 /** The other open projects a call reads by handle (windows_analysis and the forensic tools: updates[].handle; baseline_variance also as_planned.handle). */
 const readsHandles = (name: string, a: Record<string, any>): string[] => ((name === 'windows_analysis' || forensicReadsHandles(name)) ? [...(Array.isArray(a.updates) ? a.updates.filter((u: any) => u?.handle).map((u: any) => String(u.handle)) : []), ...(a.as_planned?.handle ? [String(a.as_planned.handle)] : [])]
   : (name === 'import_file' || name === 'transfer_progress') && a.other_handle ? [String(a.other_handle)] : []);
-/** A file the worker was writing: "<folder>/.<name>.<tag><hex>.p6clone-tmp" is the temporary file of "<folder>/<name>" (server.ts writeOutWith). */
-export const targetOf = (tmp: string) => join(dirname(tmp), basename(tmp).replace(/^\./, '').replace(/\.(?:j[0-9a-f]{6}-)?[0-9a-f]{8}\.p6clone-tmp$/, ''));
+/** A file the worker was writing: "<folder>/.<name>.<tag><hex>.schedulecraft-tmp" is the temporary file of "<folder>/<name>" (server.ts writeOutWith). */
+export const targetOf = (tmp: string) => join(dirname(tmp), basename(tmp).replace(/^\./, '').replace(/\.(?:j[0-9a-f]{6}-)?[0-9a-f]{8}\.schedulecraft-tmp$/, ''));
 const tagOf = (token: string) => `j${token}-`;
 // The temporary files a worker is about to write are logged in shared memory BEFORE they are made: a message could be lost when the worker
 // is ended at once, memory the main thread holds is not. Layout: Int32 [0] = bytes used; then paths, each ended by a NUL.
@@ -215,7 +215,7 @@ export function settleWrites(logged: string[], since: number, folders: string[] 
   if (token) for (const d of folders) {
     let names: string[] = [];
     try { names = readdirSync(d); } catch { continue; }
-    for (const n of names) if (n.startsWith('.') && n.endsWith('.p6clone-tmp') && n.includes(`.${tagOf(token)}`)) { try { rmSync(join(d, n), { force: true }); } catch { if (!left.includes(join(d, n))) left.push(join(d, n)); } }
+    for (const n of names) if (n.startsWith('.') && n.endsWith('.schedulecraft-tmp') && n.includes(`.${tagOf(token)}`)) { try { rmSync(join(d, n), { force: true }); } catch { if (!left.includes(join(d, n))) left.push(join(d, n)); } }
   }
   return { finished, left };
 }

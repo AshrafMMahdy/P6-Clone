@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 const root = join(import.meta.dirname, '..', '..'), ud = mkdtempSync(join(tmpdir(), 'p6jwm-'));
 const jwm = join(root, 'Sample XERs', 'Copy of JWM - Baseline Programme Rev 05A.xer');
-for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'p6clone-mcp-app.cjs'), jwm]) if (!existsSync(f)) throw new Error(`${f} is missing`);
+for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'schedulecraft-mcp-app.cjs'), jwm]) if (!existsSync(f)) throw new Error(`${f} is missing`);
 // an activity to change: the first task with a duration, read from the file
 const text = readFileSync(jwm, 'latin1'), at = text.indexOf('%T\tTASK'), head = text.slice(at).split(/\r?\n/);
 const cols = head[1].split('\t'), ci = (n: string) => cols.indexOf(n);

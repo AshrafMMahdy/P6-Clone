@@ -18,16 +18,16 @@ index a7d5eee..15843f7 100644
  extern "C" {
      #[wasm_bindgen(js_namespace = console, js_name = error)]
      fn console_error(s: &str);
-+    /// P6 Clone: where rvtToIfcStream's STEP text goes, a piece at a time (set by the caller on globalThis).
++    /// ScheduleCraft: where rvtToIfcStream's STEP text goes, a piece at a time (set by the caller on globalThis).
 +    #[wasm_bindgen(js_namespace = globalThis, js_name = __rvtIfcSink)]
 +    fn rvt_ifc_sink(chunk: &str);
 +}
 +
-+/// P6 Clone (testing): the windowed string scan against the whole one.
++/// ScheduleCraft (testing): the windowed string scan against the whole one.
 +#[wasm_bindgen(js_name = p6WindowedSelfCheck)]
-+pub fn p6_windowed_self_check() -> usize { rvt::object_graph::p6clone_windowed_self_check() }
++pub fn p6_windowed_self_check() -> usize { rvt::object_graph::schedulecraft_windowed_self_check() }
 +
-+/// P6 Clone: what rvtToIfcStream answers: the export diagnostics, and what adding Revit's own property sets did (null
++/// ScheduleCraft: what rvtToIfcStream answers: the export diagnostics, and what adding Revit's own property sets did (null
 +/// when not asked for; `error` when they could not be read, the export going ahead without them).
 +#[derive(serde::Serialize)]
 +struct StreamAnswer {
@@ -41,7 +41,7 @@ index a7d5eee..15843f7 100644
 +    error: Option<String>,
 +}
 +
-+/// P6 Clone: open a Revit file and write its IFC4 out a piece at a time (to `globalThis.__rvtIfcSink`), answering the
++/// ScheduleCraft: open a Revit file and write its IFC4 out a piece at a time (to `globalThis.__rvtIfcSink`), answering the
 +/// export diagnostics. The model never crosses into JavaScript and back (openRvtBytesWithDiagnosticsMode then
 +/// modelToIfcStep held it three times over), the file and its caches go before the STEP is written, and the STEP is
 +/// never one string. The STEP text is the same as modelToIfcStep's for the same model. `revit_property_sets`: add
@@ -90,7 +90,7 @@ index 390999d..4bcb920 100644
 -            1024 * 1024 * 1024,
 -        );
 -        let total: usize = chunks.iter().map(|(_, _, chunk)| chunk.len()).sum();
-+        // P6 Clone: two passes, the first only measuring the members (the same ones, by the same rule as
++        // ScheduleCraft: two passes, the first only measuring the members (the same ones, by the same rule as
 +        // inflate_all_members_with_limits), so each is inflated straight into one buffer of the exact size. Holding
 +        // every member and then their concatenation took twice the stream's inflated size at once, and a WebAssembly
 +        // memory never shrinks from its peak.
@@ -132,7 +132,7 @@ index d27cd7f..ca7dce4 100644
      w.finish()
  }
  
-+/// P6 Clone: [`write_step_with_options`], the text handed to `sink` a piece at a time (about 8 MiB each, whole lines)
++/// ScheduleCraft: [`write_step_with_options`], the text handed to `sink` a piece at a time (about 8 MiB each, whole lines)
 +/// instead of returned as one string, so a big model's STEP is never held whole. The same text, piece by piece.
 +pub fn write_step_to(model: &IfcModel, options: &StepOptions, sink: Box<dyn FnMut(&str)>) {
 +    let now = options.timestamp.unwrap_or_else(unix_seconds);
@@ -151,7 +151,7 @@ index d27cd7f..ca7dce4 100644
  
  struct StepWriter {
      out: String,
-+    /// P6 Clone: where `out` goes once it passes 8 MiB (write_step_to); None: kept whole (upstream).
++    /// ScheduleCraft: where `out` goes once it passes 8 MiB (write_step_to); None: kept whole (upstream).
 +    sink: Option<Box<dyn FnMut(&str)>>,
      next_id: usize,
      /// Unix timestamp (seconds) used for FILE_NAME + IfcOwnerHistory.
@@ -171,7 +171,7 @@ index d27cd7f..ca7dce4 100644
 +        self.flush_some();
 +    }
 +
-+    /// P6 Clone: hand what was written to the sink once it passes 8 MiB (whole lines only: entities end with one).
++    /// ScheduleCraft: hand what was written to the sink once it passes 8 MiB (whole lines only: entities end with one).
 +    fn flush_some(&mut self) {
 +        if self.out.len() >= 8 << 20 {
 +            if let Some(sink) = self.sink.as_mut() {
@@ -200,7 +200,7 @@ index 586cb05..00f97c0 100644
 +    out
 +}
 +
-+/// P6 Clone: [`extract_string_records`] over the bytes `fill` gives (`fill(from, to, buf)` puts bytes `from..to` of a
++/// ScheduleCraft: [`extract_string_records`] over the bytes `fill` gives (`fill(from, to, buf)` puts bytes `from..to` of a
 +/// `len`-byte whole into `buf`), read through a window of `WINDOW` bytes and an overlap longer than any record and
 +/// than the candidate scan's lookahead, so the whole is never in memory at once. The same records, at the same offsets.
 +pub(crate) fn extract_string_records_windowed(len: usize, mut fill: impl FnMut(usize, usize, &mut Vec<u8>)) -> Vec<StringRecord> {
@@ -270,7 +270,7 @@ index 586cb05..00f97c0 100644
      // Concatenate all gzip chunks with an FF-sentinel separator so the
      // extractor sees clear boundaries between them (in case record scans
      // cross chunks accidentally).
-+    // P6 Clone: the concatenation is read a window at a time (extract_string_records_windowed), never built whole: it
++    // ScheduleCraft: the concatenation is read a window at a time (extract_string_records_windowed), never built whole: it
 +    // was a second copy of the whole inflated partition (88 MiB on a 19 MB project, the reader's peak).
      let sep = [0xFFu8; 16];
 -    let mut joined =
@@ -293,10 +293,10 @@ index 586cb05..00f97c0 100644
 +    }))
 +}
 +
-+/// P6 Clone: records planted in noise, read whole and through windows (a record across every window edge): the same.
++/// ScheduleCraft: records planted in noise, read whole and through windows (a record across every window edge): the same.
 +/// Answers the records found, or panics where they differ. (A test, callable from the WebAssembly build: this
 +/// machine has no native toolchain to run `cargo test`.)
-+pub fn p6clone_windowed_self_check() -> usize {
++pub fn schedulecraft_windowed_self_check() -> usize {
 +    {
 +        let mut seed = 0x9e3779b97f4a7c15u64;
 +        let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
@@ -336,7 +336,7 @@ index de8c7e3..4b5acc3 100644
          }
          let raw = self.read_stream(name)?;
          let inflated = Arc::new(compression::InflatedStream::from_stored(name, &raw));
-+        drop(raw); // P6 Clone: the stored bytes go before anything else is read
++        drop(raw); // ScheduleCraft: the stored bytes go before anything else is read
          self.inflated
              .insert(name.to_string(), Arc::clone(&inflated));
          Ok(inflated)

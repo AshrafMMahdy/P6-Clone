@@ -62,43 +62,43 @@ export interface Config {
 const num = (name: string, d: number): number => envNumber(name, d);
 export const config: Config = {
   root: null, readRoot: null, writeRoot: null, requireOwnerKey: false,
-  // AGREED LIMIT (owner, 2026-11-28, item 26 rule 5): 8 projects open at once (P6CLONE_MAX_HANDLES) — a 9th moves the least recently used idle one out of
+  // AGREED LIMIT (owner, 2026-11-28, item 26 rule 5): 8 projects open at once (SCHEDULECRAFT_MAX_HANDLES) — a 9th moves the least recently used idle one out of
   // memory, or is refused in words when all are busy — why: bounds one server's projects beside its memory budget — arbitrary by agreement.
-  maxHandles: num('P6CLONE_MAX_HANDLES', 8),
+  maxHandles: num('SCHEDULECRAFT_MAX_HANDLES', 8),
   // The memory budget when none is set: a quarter of the machine (core/machine.ts defaultBudgetMb, its AGREED LIMIT, owner 2026-11-30; it was
   // 3,072 MB); the platform sets it the same way. Work that does not fit is refused in words before it starts; effectiveBudget keeps it under the heap.
-  budgetBytes: num('P6CLONE_MEM_BUDGET_MB', defaultBudgetMb()) * 1048576,
+  budgetBytes: num('SCHEDULECRAFT_MEM_BUDGET_MB', defaultBudgetMb()) * 1048576,
   // AGREED LIMIT (owner, 2026-11-28, rule 5): 30 minutes — a project unused that long is moved out of memory and comes back on its next call (said
   // then) — why: memory hygiene for a long-running server — arbitrary by agreement.
-  idleMinutes: num('P6CLONE_IDLE_MINUTES', 30),
-  memFactor: num('P6CLONE_MEM_FACTOR', 3), // memory per byte of file: a parsed XER takes ~2x, plus undo and schedule work
+  idleMinutes: num('SCHEDULECRAFT_IDLE_MINUTES', 30),
+  memFactor: num('SCHEDULECRAFT_MEM_FACTOR', 3), // memory per byte of file: a parsed XER takes ~2x, plus undo and schedule work
   // AGREED LIMIT (owner, 2026-11-28, rule 5): 20 s a second call on one project waits for the first, then is answered busy with a retry time —
   // why: no call hangs — arbitrary by agreement.
-  busyWaitMs: num('P6CLONE_BUSY_WAIT_MS', 20000),
+  busyWaitMs: num('SCHEDULECRAFT_BUSY_WAIT_MS', 20000),
   // AGREED LIMIT (owner, 2026-11-28, rule 5): 25 s — a call not answered by then becomes a job (the work goes on; job_status gives it) — why: an
   // answer within any client's own time limit — necessary in kind; the number arbitrary by agreement.
-  softTimeoutMs: num('P6CLONE_SOFT_TIMEOUT_MS', 25000),
+  softTimeoutMs: num('SCHEDULECRAFT_SOFT_TIMEOUT_MS', 25000),
   // AGREED LIMIT (owner, 2026-11-28): 131,072 characters (128 KiB) — an answer longer than this is cut by structure and kept whole in a
   // file the answer names (mcp/answerCap.ts) — why: the platform's own long-result rule (its resultCap.ts RESULT_CAP_CHARS), the same in
   // every engine so that one used without the platform holds the same rule ("Answer Size - Agreed, unify it") — arbitrary by agreement
-  // (the platform's number). No setting changes it (it was P6CLONE_MAX_RESPONSE_CHARS, 400,000).
+  // (the platform's number). No setting changes it (it was SCHEDULECRAFT_MAX_RESPONSE_CHARS, 400,000).
   maxResponseChars: 128 * 1024,
   checkpointMs: 0,
   screens: false,
 };
 /** What the process can really hold: the budget, but never more than V8's heap limit allows (512 MB of it left for the server's own work): past
  *  the heap the process is ended on the spot, every project in it with it, where past the budget a call is refused in words. Node takes its heap
- *  when it starts (--max-old-space-size): the platform and the desktop start the clone with one above the budget. */
+ *  when it starts (--max-old-space-size): the platform and the desktop start ScheduleCraft with one above the budget. */
 // AGREED LIMIT (owner, 2026-11-28): 512 MB — of V8's heap limit, kept for the server's own work (the budget is held under the rest) — why: item 26 rule 5
 // (classified in item 76) — necessary because past the heap the process ends on the spot with every project in it; the refusal names the heap when it binds.
 const HEAP_KEPT = 512 * 1048576;
 export const effectiveBudget = () => Math.min(config.budgetBytes, getHeapStatistics().heap_size_limit - HEAP_KEPT);
-/** The budget as a refusal names it: the setting's figure, or, when V8's heap is what binds, the heap and the setting both (P6CLONE_MEM_BUDGET_MB was never given the lower figure). */
+/** The budget as a refusal names it: the setting's figure, or, when V8's heap is what binds, the heap and the setting both (SCHEDULECRAFT_MEM_BUDGET_MB was never given the lower figure). */
 export const budgetWords = (budget: number): string => (budget < config.budgetBytes
-  ? `budget of ${mb(budget)} (Node's heap limit of ${mb(getHeapStatistics().heap_size_limit)}, less ${mb(HEAP_KEPT)} for the server's own work, holds it under P6CLONE_MEM_BUDGET_MB's ${mb(config.budgetBytes)})`
-  : `budget of ${mb(budget)} (P6CLONE_MEM_BUDGET_MB)`);
+  ? `budget of ${mb(budget)} (Node's heap limit of ${mb(getHeapStatistics().heap_size_limit)}, less ${mb(HEAP_KEPT)} for the server's own work, holds it under SCHEDULECRAFT_MEM_BUDGET_MB's ${mb(config.budgetBytes)})`
+  : `budget of ${mb(budget)} (SCHEDULECRAFT_MEM_BUDGET_MB)`);
 /** How to give work more memory than the whole budget: the setting, or the heap when the heap is what binds. */
-export const raiseBudget = (budget: number): string => (budget < config.budgetBytes ? 'raise the Node heap (--max-old-space-size)' : 'raise P6CLONE_MEM_BUDGET_MB (and the Node heap with --max-old-space-size)');
+export const raiseBudget = (budget: number): string => (budget < config.budgetBytes ? 'raise the Node heap (--max-old-space-size)' : 'raise SCHEDULECRAFT_MEM_BUDGET_MB (and the Node heap with --max-old-space-size)');
 
 // ---------------------------------------------------------------- paths
 const real = new Map<string, string>(); // root -> its real path
@@ -168,7 +168,7 @@ export function pathArg(p: unknown, what = 'path', mode: 'read' | 'write' = 'rea
   return abs;
 }
 // ---------------------------------------------------------------- recovery folders, owned by liveness
-// <root or the temp folder>/.p6clone-recovery/<pid>-<token>/ is this process's: owner.json (pid, start token, the
+// <root or the temp folder>/.schedulecraft-recovery/<pid>-<token>/ is this process's: owner.json (pid, start token, the
 // process's start time), index.json (handles moved out, and checkpoints of those in memory) and one file per project.
 // At start a server adopts every folder whose owner is dead (no such pid, or that pid started at another time: a reused
 // pid), by renaming it into adopted/ (atomic: of two servers starting at once, one wins), and the shared index.json of
@@ -176,7 +176,7 @@ export function pathArg(p: unknown, what = 'path', mode: 'read' | 'write' = 'rea
 // touched, and nothing is ever deleted: files are restored or moved only.
 const TOKEN = randomBytes(6).toString('hex');
 const OWNER = `${process.pid}-${TOKEN}`;
-const recoveryBase = () => join(config.root ?? tmpdir(), '.p6clone-recovery');
+const recoveryBase = () => join(config.root ?? tmpdir(), '.schedulecraft-recovery');
 export const recoveryDir = () => join(recoveryBase(), OWNER);
 /** A process's start time as the OS keeps it: Linux /proc/<pid>/stat field 22; Windows the process's CreationDate
  *  (CIM, else wmic, each with a timeout); null where it cannot be read (liveness is then the pid alone). */
@@ -228,7 +228,7 @@ function putAside(file: string, meta: Omit<ClosedMeta, 'closedAt'>): void {
 }
 // AGREED LIMIT (owner, 2026-11-28, rule 5): 7 days — a closed project's recovery copy whose saved file holds every change is deleted that long after
 // the close (unsaved work is kept for ever) — why: the copy is redundant once saved — arbitrary by agreement.
-const keepDays = () => num('P6CLONE_RECOVERY_KEEP_DAYS', 7);
+const keepDays = () => num('SCHEDULECRAFT_RECOVERY_KEEP_DAYS', 7);
 const mtime = (p: string) => { try { return statSync(p).mtimeMs; } catch { return null; } };
 /** Why a closed project's file must stay (unsaved work, or its saved file missing or older than its last change),
  *  or null when the saved file holds it all (then it goes keepDays after the close). */
@@ -333,7 +333,7 @@ let gcFn: (() => void) | null | undefined;
 let heapAfterGc = 0;
 export function releaseMemory(): void {
   if (gcFn === undefined) { try { setFlagsFromString('--expose-gc'); gcFn = runInNewContext('gc') as () => void; } catch { gcFn = null; } }
-  const trace = process.env.P6CLONE_GC_TRACE ? [process.memoryUsage(), Date.now()] as const : null;
+  const trace = process.env.SCHEDULECRAFT_GC_TRACE ? [process.memoryUsage(), Date.now()] as const : null;
   gcFn?.();
   heapAfterGc = getHeapStatistics().used_heap_size;
   if (trace) { const m = process.memoryUsage(); process.stderr.write(`${Date.now()} gc: heap ${Math.round(trace[0].heapUsed / 1048576)} -> ${Math.round(m.heapUsed / 1048576)} MB, rss ${Math.round(trace[0].rss / 1048576)} -> ${Math.round(m.rss / 1048576)} MB, ${Date.now() - trace[1]} ms\n`); }
@@ -435,7 +435,7 @@ export function checkpoint(s: Session): void {
     // WHIQ 4L-13 (G8): said once, in the next answer for this project (a full disk was silent, and a restart then lost the work
     // since the last good copy); the next change tries again.
     if (!s.ckFailed) { s.ckFailed = true; s.notice = `${s.notice ? `${s.notice} ` : ''}The recovery copy of this project could not be written (${(e as Error).message}): until it is, a restart of the server would lose the changes since the last save. Save the project (save) to keep them.`; }
-    process.stderr.write(`P6 Clone: checkpoint of ${s.handle} failed: ${(e as Error).message}\n`);
+    process.stderr.write(`ScheduleCraft: checkpoint of ${s.handle} failed: ${(e as Error).message}\n`);
   }
 }
 const pendingCk = new Map<string, NodeJS.Timeout>();
@@ -477,7 +477,7 @@ function adoptIndex(file: string, from: string | null, to: string | null): strin
   for (const [h, e] of Object.entries(all)) {
     if (!e || typeof e.file !== 'string' || sessions.has(h) || evicted.has(h)) continue;
     // WHIQ 4L-13: a recovery folder the host MOVED (copied into a new process's root after a crash) holds paths of where it was:
-    // the file is found by the owner folder's name (<…>/.p6clone-recovery/<owner>/<rest>) wherever that folder now sits.
+    // the file is found by the owner folder's name (<…>/.schedulecraft-recovery/<owner>/<rest>) wherever that folder now sits.
     let at = from && to && e.file.startsWith(from + sep) ? join(to, e.file.slice(from.length + 1)) : e.file;
     if (!existsSync(at) && from && to) {
       const parts = e.file.split(/[\\/]/), k = parts.lastIndexOf(basename(from));

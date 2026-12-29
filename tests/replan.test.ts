@@ -15,7 +15,7 @@ import { reasonerModelPath } from '../core/analysis/hrmRuntime.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'p6-replan-'));
 setRoots(null, root);
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 
 // the tools as an agent calls them (evaluate {scenarios} is evaluate_batch underneath)
 const call = async (name: string, args: Record<string, unknown>) => {

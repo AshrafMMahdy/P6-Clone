@@ -7,7 +7,7 @@ import { rows } from '../core/db.ts';
 import { getDb, getUi, mutate, openDialog, toast } from './store.ts';
 
 const XLSX = [{ name: 'Excel Workbook', extensions: ['xlsx'] }];
-const TEMPLATES_KEY = 'p6clone.excelTemplates';
+const TEMPLATES_KEY = 'schedulecraft.excelTemplates';
 
 /** The saved spreadsheet templates (kept with the app's other settings on this computer). */
 export function excelTemplates(): Record<string, ExportTemplate> {

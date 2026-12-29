@@ -11,7 +11,7 @@ import { readXerFile } from '../core/xer/parseFile.ts';
 import { project, type Built } from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots(); // (result files go to the run's temporary folder; the samples are copied there before they are opened)
 
 const ok = (db: Db, ops: unknown[]) => { const r = applyOps(db, ops, { calendarDays: true }); assert.ok(r.ok, JSON.stringify(r.error)); };

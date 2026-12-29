@@ -1,4 +1,4 @@
-// Extensions: what the clone does beyond P6, usable without the AI agent (DCMA 14-point, lint, crashing, what-ifs,
+// Extensions: what ScheduleCraft does beyond P6, usable without the AI agent (DCMA 14-point, lint, crashing, what-ifs,
 // the schedule reasoner, windows analysis, TIA, LOB and 4D). Each extension is a panel on the right.
 import { useState } from 'react';
 import { getDb, setUi, toast, useStore } from '../store.ts';

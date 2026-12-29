@@ -84,9 +84,9 @@ test('through an XER and back: the plan reopens from its notebook, a sidecar bes
   assert.equal(sv.err, false, JSON.stringify(sv.d).slice(0, 300));
   assert.ok(readdirSync(dir).includes('tower.xer.lob.json'));
   // the note says what is true: the plan is in the file, the sidecar is a spare copy (it said the plan was not in the file)
-  assert.ok((sv.d.notes as string[]).includes('The LOB plans are in tower.xer (the notebook topic "LOB model (P6 clone)"); a copy was written to tower.xer.lob.json in case P6 changes that notebook: keep it with the file.'), JSON.stringify(sv.d.notes));
+  assert.ok((sv.d.notes as string[]).includes('The LOB plans are in tower.xer (the notebook topic "LOB model (ScheduleCraft)"); a copy was written to tower.xer.lob.json in case P6 changes that notebook: keep it with the file.'), JSON.stringify(sv.d.notes));
   const o = await call('open_file', { path: join(dir, 'tower.xer') });
-  // (item 64) the clone's own file is not flagged for a layout real P6 7.0 exports have (ACTVCODE without color)
+  // (item 64) ScheduleCraft's own file is not flagged for a layout real P6 7.0 exports have (ACTVCODE without color)
   assert.ok(!((o.d.diagnostics?.findings ?? []) as Array<{ code: string; table?: string }>).some((f) => f.code === 'MISSING_FIELD'), JSON.stringify(o.d.diagnostics));
   assert.deepEqual(o.d.lob, [{ project: 'TOWER', model_from: 'notebook' }]);
   const f9 = await call('schedule', { handle: o.d.handle, owner_key: o.d.owner_key });
@@ -94,13 +94,13 @@ test('through an XER and back: the plan reopens from its notebook, a sidecar bes
   assert.equal((await call('lob_view', { handle: o.d.handle })).d.gaps.length, 0);
 });
 
-test('P6CLONE_TOOLSETS lists only the groups asked for', async () => {
+test('SCHEDULECRAFT_TOOLSETS lists only the groups asked for', async () => {
   const { toolsList, callTool, toolResult } = await import('../mcp/server.ts');
   const all = toolsList().map((t: { name: string }) => t.name);
   assert.ok(all.includes('lob_view') && all.includes('open_model') && all.includes('check_schedule'));
   const editOf = (list: Array<{ name: string; description: string }>) => list.find((t) => t.name === 'edit')!.description;
   assert.ok(/\{op: "lob_create"/.test(editOf(toolsList())) && /\{op: "link_elements"/.test(editOf(toolsList())));
-  process.env.P6CLONE_TOOLSETS = 'core,lob';
+  process.env.SCHEDULECRAFT_TOOLSETS = 'core,lob';
   try {
     const some = toolsList().map((t: { name: string }) => t.name);
     assert.ok(some.includes('lob_view') && some.includes('edit') && !some.includes('open_model') && !some.includes('check_schedule'));
@@ -116,7 +116,7 @@ test('P6CLONE_TOOLSETS lists only the groups asked for', async () => {
       assert.equal((toolResult(r.out, r.isError).structuredContent as any).error?.code, 'unknown_tool', `a hidden tool cannot be called either (L-8): ${name}`);
     }
     assert.equal((await call('dcma_14', { handle: 'x' })).d.error?.code, 'unknown_tool', 'nor its implementation');
-  } finally { delete process.env.P6CLONE_TOOLSETS; }
+  } finally { delete process.env.SCHEDULECRAFT_TOOLSETS; }
 });
 
 test('Tactplan: export, then the export imported again as a new plan with the same tasks and durations', async () => {
@@ -135,7 +135,7 @@ test('Tactplan: export, then the export imported again as a new plan with the sa
   assert.deepEqual(dur(after), dur(before));
 });
 
-const VICO = process.env.P6CLONE_VICO_SAMPLE || 'D:\\Backup\\Documents\\ConREM\\2. Semester 3 & 4 Berlin\\1. Semester 3\\Case Studies 2\\Term Project 2 Vico\\1. Outputs\\2. After Optimization\\0. Case Studies II -- Vico Term Project II -- After Optimization 16 January 2024.dpp';
+const VICO = process.env.SCHEDULECRAFT_VICO_SAMPLE || 'D:\\Backup\\Documents\\ConREM\\2. Semester 3 & 4 Berlin\\1. Semester 3\\Case Studies 2\\Term Project 2 Vico\\1. Outputs\\2. After Optimization\\0. Case Studies II -- Vico Term Project II -- After Optimization 16 January 2024.dpp';
 test('lob_import of the user\u2019s Vico project: 14 trades on 2 parts × 9 floors, Concrete skeleton 14-04-2025 to 13-02-2026', { skip: !existsSync(VICO) && 'the Vico sample is not here' }, async () => {
   const np = (await call('new_project', { currency: 'USD', id: 'X', start: '2025-01-31' })).d;
   const i = await call('lob_import', { handle: np.handle, owner_key: np.owner_key, path: VICO, id: 'VICO' });
@@ -180,7 +180,7 @@ test('anonymising an LOB plan: clear_udfs keeps it an LOB plan; rename reaches t
   await call('save', { handle: h, owner_key, path: join(dir, 'a.xer') });
   const { readFileSync } = await import('node:fs');
   const xer = readFileSync(join(dir, 'a.xer'), 'utf8'), side = readFileSync(join(dir, 'a.xer.lob.json'), 'utf8');
-  const notebook = (xer.match(/P6CLONE-LOB v1 \d+\/\d+ [0-9a-f]+ ([A-Za-z0-9+/=]+)/g) ?? []).map((x) => Buffer.from(x.split(' ').at(-1)!, 'base64').toString('utf8')).join('');
+  const notebook = (xer.match(/SCHEDULECRAFT-LOB v1 \d+\/\d+ [0-9a-f]+ ([A-Za-z0-9+/=]+)/g) ?? []).map((x) => Buffer.from(x.split(' ').at(-1)!, 'base64').toString('utf8')).join('');
   for (const old of ['Concrete', 'Drywall', 'Paint', 'Part 1', '"Part"', 'TOWER']) assert.ok(!xer.includes(old) && !side.includes(old) && !notebook.includes(old), `${old} left in the file`);
   const o = await call('open_file', { path: join(dir, 'a.xer') });
   assert.deepEqual(o.d.lob, [{ project: 'P-001', model_from: 'notebook' }]);

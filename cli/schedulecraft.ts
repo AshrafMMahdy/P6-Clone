@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// P6 Clone CLI — same core as the desktop app.
+// ScheduleCraft CLI — same core as the desktop app.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { detectFormat, importChecks, readRaw, type Format } from '../renderer/io.ts';
 import type { TextEncodingName } from '../core/encoding.ts';
@@ -38,7 +38,7 @@ function queryText(v: unknown, indent = ''): string {
 }
 
 
-const USAGE = `p6clone <command> [options]
+const USAGE = `schedulecraft <command> [options]
 
   Input files: XER, P6 XML, Microsoft Project XML or MPX (detected from the content). --out writes P6 XML
   when the path ends in .xml, else XER. XER text encoding is recognised (Windows-1252, 1256 Arabic, 1251, 1253,
@@ -65,7 +65,7 @@ const USAGE = `p6clone <command> [options]
   print    <file.xer> --out schedule.pdf|.html [--settings json|file.json] [--project ID] [--filter F] [--group wbs|none]
            [--sort S] [--paper A3] [--portrait] [--content both|table|gantt] [--columns task_code,task_name,...]
            [--links] [--no-legend] [--font file.ttf]   Prints the Activities layout like P6 (all pages). Arabic and
-           other scripts use a TrueType font: --font, P6CLONE_FONT, or a system font (DejaVu Sans, Noto, Arial...)
+           other scripts use a TrueType font: --font, SCHEDULECRAFT_FONT, or a system font (DejaVu Sans, Noto, Arial...)
   export-excel <file.xer> --out schedule.xlsx [--project ID] [--sheets TASK,PROJCOST,...] [--columns '{"TASK":["task_code","actv_code_*"]}'] [--describe]   P6-style spreadsheet (TASK, TASKPRED, PROJCOST, RSRC, TASKRSRC; --columns picks each sheet's columns, --describe lists them)
   import-excel <file.xer> <sheet.xlsx> [--project ID] --out out.xer [--schedule] [--dry-run] [--json]
            Updates the project from the spreadsheet (one transaction). Exit 65 if a row is refused
@@ -296,7 +296,7 @@ async function main(): Promise<number> {
       const defSrc = opt('definition');
       let name: string, report;
       if (defSrc) { const spec = parseSpec(JSON.parse(defSrc.trim().startsWith('{') ? defSrc : readFileSync(defSrc, 'utf8'))); if (!spec) throw new Error('--definition needs "name" and "subject"'); report = runSpec(db, ids, spec, { prefs }); name = spec.name; }
-      else { if (!positional[1]) throw new Error('report <file.xer> <report id or name> (see: p6clone reports <file.xer>)'); const r = runReport(db, ids, positional[1], { prefs, weeks: opt('weeks') ? Number(opt('weeks')) : undefined }); report = r.report; name = r.entry.name; }
+      else { if (!positional[1]) throw new Error('report <file.xer> <report id or name> (see: schedulecraft reports <file.xer>)'); const r = runReport(db, ids, positional[1], { prefs, weeks: opt('weeks') ? Number(opt('weeks')) : undefined }); report = r.report; name = r.entry.name; }
       const out = opt('out');
       // (item 68) settings lay out a PDF only; with no --out or another kind of file they did nothing, without a word
       if (opt('settings') && !/\.pdf$/i.test(out ?? '')) { console.error(`--settings lay out a report's PDF; ${out ? `${out} is not a PDF` : 'without --out the rows are printed here'}, so nothing was run. Leave --settings out, or write a .pdf.`); return 65; }

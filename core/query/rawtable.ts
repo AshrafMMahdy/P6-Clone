@@ -1,12 +1,12 @@
-// Every table the clone holds, read as it is (MCP list_tables / read_table): the rows of an XER's tables as the file
+// Every table ScheduleCraft holds, read as it is (MCP list_tables / read_table): the rows of an XER's tables as the file
 // had them, and what a P6 XML or a Microsoft Project file carries beyond them. Nothing summarised, nothing dropped:
-//   xml:<Tag>  a P6 XML element's value the clone has no column for (kept by p6xml.ts as _xml_<Tag>)
+//   xml:<Tag>  a P6 XML element's value ScheduleCraft has no column for (kept by p6xml.ts as _xml_<Tag>)
 //   msp:<Name> a Microsoft Project element as the file wrote it (keep.ts: _msp_keep, a calendar's _msp_xml); the text of a simple element,
 //              the element's XML for one with elements inside; several of the same name, a list
-//   XML:<Element>  a P6 XML object the clone has no table for (kept by p6xml.ts as _XML_<Element> rows)
+//   XML:<Element>  a P6 XML object ScheduleCraft has no table for (kept by p6xml.ts as _XML_<Element> rows)
 //   MSP:<Kind> a Microsoft Project element that is not a P6 row (the summary task, blank rows, unassigned assignments...)
 // A calendar's row also gives its work week and its exceptions, decoded from clndr_data (work_week, exceptions).
-//   clone:<field>, CLONE:<TABLE>  the clone's own data beside the file's (a project's EPS, baseline links, saved
+//   clone:<field>, CLONE:<TABLE>  ScheduleCraft's own data beside the file's (a project's EPS, baseline links, saved
 //              filters, layouts, reports, portfolios, timesheet lines, risk estimates...): fields and tables starting with "_"
 import { ermhdrFields, type Db, type Row } from '../db.ts';
 import { parseClndrData, parseClndrDataLeniently, type CalendarDef, type Shift } from '../calendar/clndr-data.ts';
@@ -122,7 +122,7 @@ function ghostTables(db: Db): Record<string, { fields: string[]; rows: Row[] }> 
 }
 /** The XER's first line (ERMHDR) as a one-row table: what the file says of itself - the P6 version, the export date, what was exported, by whom,
  *  from which database, the currency - as P6 names the fields, then any further field of the line (field_8...), the whole line, and the text
- *  encoding the clone read the file in. */
+ *  encoding ScheduleCraft read the file in. */
 function headerTable(db: Db): { fields: string[]; rows: Row[] } | null {
   const h = db.header;
   if (!h) return null;

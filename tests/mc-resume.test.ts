@@ -17,7 +17,7 @@ import { config, getSession, setRoots, usedMemory } from '../mcp/runtime.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'p6-mc-resume-'));
 setRoots(null, root);
-process.env.P6CLONE_COMPUTE_WORKERS = '0'; // the test hooks live in this process (one test below starts its own servers)
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0'; // the test hooks live in this process (one test below starts its own servers)
 
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
@@ -119,7 +119,7 @@ test('a resume that is not this run is refused and nothing kept is touched; a wr
 
 /** A server in its own process with this write root. */
 function server(writeRoot: string) {
-  const p = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts'), '--automation-write-root', writeRoot], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, P6CLONE_COMPUTE_WORKERS: '' } });
+  const p = spawn(process.execPath, [join(import.meta.dirname, '..', 'mcp', 'server.ts'), '--automation-write-root', writeRoot], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, SCHEDULECRAFT_COMPUTE_WORKERS: '' } });
   let buf = '', id = 0;
   const waiting = new Map<number, (m: any) => void>();
   p.stdout.on('data', (d) => { buf += d; for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { const m = JSON.parse(l); waiting.get(m.id)?.(m); waiting.delete(m.id); } catch { /* not json */ } } });

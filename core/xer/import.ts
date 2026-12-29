@@ -1,4 +1,4 @@
-// Merge a parsed XER into the clone database the way P6's Import wizard does.
+// Merge a parsed XER into ScheduleCraft database the way P6's Import wizard does.
 import { rawOf, removeWhere } from '../journal.ts';
 import { KEYS, refTarget, rows, table, type Db, type Row } from '../db.ts';
 import type { Finding } from '../findings.ts';
@@ -359,7 +359,7 @@ export function importIntoDb(db: Db, src: Db, plan: ImportPlan): ImportResult {
         const a = actions.get(r.proj_id)!;
         if (a.action === 'add_into') continue; // its WBS and activities go into the target
         if (a.action === 'update') {
-          // Update Existing Project: the project's own data from the file; its ID, EPS and the clone's own fields stay
+          // Update Existing Project: the project's own data from the file; its ID, EPS and ScheduleCraft's own fields stay
           const p = rows(db, 'PROJECT').find((x) => x.proj_id === a.targetProjId)!;
           for (const f of Object.keys(nr)) if (f !== 'proj_id' && f !== 'proj_short_name' && !f.startsWith('_')) p[f] = nr[f];
           count(t, 'updated');

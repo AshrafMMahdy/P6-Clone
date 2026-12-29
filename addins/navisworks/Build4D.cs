@@ -1,4 +1,4 @@
-// OPTIONAL (M7), untested without a Navisworks licence. Runs inside Navisworks: reads the P6 clone's Navisworks package
+// OPTIONAL (M7), untested without a Navisworks licence. Runs inside Navisworks: reads ScheduleCraft's Navisworks package
 // (export_4d target navisworks: the IFC with a WHIQ_4D property set, timeliner.csv), and for each task finds the
 // elements whose WHIQ_4D / Task equals the task's 4D key (User 1), saves them as a search set named like the task, and
 // adds a TimeLiner task with the planned and actual dates, the task type and those elements attached.
@@ -12,9 +12,9 @@ using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Plugins;
 using Autodesk.Navisworks.Api.Timeliner;
 
-namespace P6Clone4D
+namespace ScheduleCraft4D
 {
-    [Plugin("P6Clone4D", "WHIQ", DisplayName = "P6 clone 4D", ToolTip = "Build the TimeLiner from a P6 clone 4D package")]
+    [Plugin("ScheduleCraft4D", "WHIQ", DisplayName = "ScheduleCraft 4D", ToolTip = "Build the TimeLiner from a ScheduleCraft 4D package")]
     public class Build4D : AddInPlugin
     {
         public override int Execute(params string[] parameters)
@@ -52,7 +52,7 @@ namespace P6Clone4D
                 task.Selection.CopyFrom(items);
                 tl.TaskAddCopy(task);
             }
-            Console.WriteLine("P6Clone4D: " + linked + " tasks attached, " + empty + " found no elements.");
+            Console.WriteLine("ScheduleCraft4D: " + linked + " tasks attached, " + empty + " found no elements.");
             return 0;
         }
 

@@ -12,7 +12,7 @@ import { criticalityNote, sensitivityNote } from '../mcp/mcNotes.ts';
 import { LISTED } from '../core/analysis/common.ts';
 import { MC_BARS } from '../mcp/workset.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 const root = mkdtempSync(join(tmpdir(), 'p6-listed-'));
 setRoots(null, root);
 const call = async (name: string, args: Record<string, unknown>) => {

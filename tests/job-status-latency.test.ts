@@ -12,7 +12,7 @@ const JWM = join(SAMPLES_DIR, 'Copy of JWM - Baseline Programme Rev 05A.xer');
 
 test('job_status answers within 1 s all through a JWM Monte Carlo (the stdio front answers while the main thread is busy)', { skip: !existsSync(JWM) && 'no JWM sample', timeout: 240_000 }, async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'p6-latency-'));
-  const p = spawn(process.execPath, ['--max-old-space-size=2048', join(import.meta.dirname, '..', 'mcp', 'server.ts'), '--automation-read-root', SAMPLES_DIR, '--automation-write-root', cwd], { stdio: ['pipe', 'pipe', 'pipe'], cwd, env: { ...process.env, P6CLONE_MEM_BUDGET_MB: '1536', TMPDIR: cwd, TMP: cwd, TEMP: cwd } });
+  const p = spawn(process.execPath, ['--max-old-space-size=2048', join(import.meta.dirname, '..', 'mcp', 'server.ts'), '--automation-read-root', SAMPLES_DIR, '--automation-write-root', cwd], { stdio: ['pipe', 'pipe', 'pipe'], cwd, env: { ...process.env, SCHEDULECRAFT_MEM_BUDGET_MB: '1536', TMPDIR: cwd, TMP: cwd, TEMP: cwd } });
   p.stderr.on('data', (d) => { if (process.env.DEBUG_LATENCY) process.stderr.write(d); });
   let buf = '', id = 0;
   const waiting = new Map<number, (m: any) => void>();

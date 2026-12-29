@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// P6 Clone MCP server: a headless Primavera P6 for AI agents, shared by many agents without dead stops.
+// ScheduleCraft MCP server: a headless Primavera P6 for AI agents, shared by many agents without dead stops.
 // Projects stay open in memory between calls, every change is undoable (per caller), nothing reaches disk until
 // `save`, and every failure comes back with a code and a next step. Same engine as the desktop app and the CLI.
-//   stdio (one agent):  node mcp/server.ts            (or the bundled dist-cli/p6clone-mcp.cjs)
+//   stdio (one agent):  node mcp/server.ts            (or the bundled dist-cli/schedulecraft-mcp.cjs)
 //   HTTP (many agents): node mcp/server.ts --http --root <storage dir> [--port 8765] [--host 127.0.0.1] [--token T]
 //   Either: [--automation-read-root DIR] [--automation-write-root DIR] fence reads and writes like the craft forks.
 //   On stdin EOF, SIGTERM or SIGINT every project with unsaved changes is saved as <name>.recovered-<stamp>.xer in the
 //   write root (else the storage root, else the project's folder) before the process exits.
-//   Environment: P6CLONE_ROOT, P6CLONE_TOKEN, P6CLONE_PORT, P6CLONE_MAX_HANDLES, P6CLONE_MEM_BUDGET_MB,
-//   P6CLONE_IDLE_MINUTES. Run Node with --max-old-space-size above the memory budget for very large files.
+//   Environment: SCHEDULECRAFT_ROOT, SCHEDULECRAFT_TOKEN, SCHEDULECRAFT_PORT, SCHEDULECRAFT_MAX_HANDLES, SCHEDULECRAFT_MEM_BUDGET_MB,
+//   SCHEDULECRAFT_IDLE_MINUTES. Run Node with --max-old-space-size above the memory budget for very large files.
 import { minOf } from '../core/arrays.ts';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -120,15 +120,15 @@ const FILTERS = ['text', 'status', 'critical', 'wbs', 'resource', 'starts_after'
 /** Every implementation the engine has (the desktop app's panels call these by name: callEngineTool). An agent is given the tools of
  *  agentTools.ts (AGENT below): one tool per job, each running these. */
 export const ENGINE_TOOLS = [
-  { name: 'open_file', annotations: ro, description: 'Open an XER, P6 XML, Microsoft Project XML, MPX or Microsoft Project .mpp file (read without Microsoft Project, through MPXJ), or an Asta Powerproject .pp (read without Asta, through MPXJ; the clone does not write .pp: save as P6 XML, which Asta imports) and get a handle (for editing) and an owner_key (for save, close and undoing others\' changes). Returns P6 import diagnostics and a project summary. A file P6 would reject is refused (error p6_would_reject, with the fatal findings) unless lenient: true, which opens it anyway when its data could be read (the answer to the refusal says what P6 refuses, by kind and count, and how to carry on; the lenient answer says in file_as_given that the original is one P6 would refuse, and the user is to be told) and repairs what it safely can (a misspelled key column with unique ids is renamed; empty, missing or repeated ids nothing points at get fresh ones): diagnostics.repaired lists each repair, the notes say what was left and what to do about it, and still_rejected says whether a save would still be refused by P6. Nothing is written until save. Large files can take a while: pass async: true to get a job_id.' + ERRORS_DOC, inputSchema: { type: 'object', properties: { path: { type: 'string' }, hours_per_day: { type: 'number' }, lenient: { type: 'boolean', description: 'open a file P6 would reject, to repair it' }, encoding: { type: 'string', description: 'XER/MPX text encoding (default: recognised automatically): windows-1252, windows-1256 (Arabic), windows-1251, windows-1253, windows-1255, windows-1250, windows-1254, gbk, big5, shift_jis, utf-8' }, ...common }, required: ['path'] } },
+  { name: 'open_file', annotations: ro, description: 'Open an XER, P6 XML, Microsoft Project XML, MPX or Microsoft Project .mpp file (read without Microsoft Project, through MPXJ), or an Asta Powerproject .pp (read without Asta, through MPXJ; ScheduleCraft does not write .pp: save as P6 XML, which Asta imports) and get a handle (for editing) and an owner_key (for save, close and undoing others\' changes). Returns P6 import diagnostics and a project summary. A file P6 would reject is refused (error p6_would_reject, with the fatal findings) unless lenient: true, which opens it anyway when its data could be read (the answer to the refusal says what P6 refuses, by kind and count, and how to carry on; the lenient answer says in file_as_given that the original is one P6 would refuse, and the user is to be told) and repairs what it safely can (a misspelled key column with unique ids is renamed; empty, missing or repeated ids nothing points at get fresh ones): diagnostics.repaired lists each repair, the notes say what was left and what to do about it, and still_rejected says whether a save would still be refused by P6. Nothing is written until save. Large files can take a while: pass async: true to get a job_id.' + ERRORS_DOC, inputSchema: { type: 'object', properties: { path: { type: 'string' }, hours_per_day: { type: 'number' }, lenient: { type: 'boolean', description: 'open a file P6 would reject, to repair it' }, encoding: { type: 'string', description: 'XER/MPX text encoding (default: recognised automatically): windows-1252, windows-1256 (Arabic), windows-1251, windows-1253, windows-1255, windows-1250, windows-1254, gbk, big5, shift_jis, utf-8' }, ...common }, required: ['path'] } },
   { name: 'new_project', annotations: edit, description: 'Start a new, empty project in memory (WBS root, a default calendar "Standard 5 Day Workweek", Mon–Fri 8 h, which new activities take as P6 gives a new project its default calendar (add_calendar, update_calendar and set_project calendar change it), P6 schedule options, the base currency given); returns handle and owner_key.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Project ID' }, name: { type: 'string' }, start: { type: 'string', description: 'Planned start YYYY-MM-DD' }, must_finish_by: { type: 'string', description: 'Must finish by (YYYY-MM-DD): late dates and float are measured to it' }, hours_per_day: { type: 'number' }, currency: { description: 'The base currency every cost is kept in (P6 asks for it when its database is set up): an ISO 4217 code ("EUR", "GBP", "SAR" …), or {code, [name], [symbol], [decimal_places], [decimal_symbol], [group_symbol]}. Changed later with edit set_currency.' }, ...common }, required: ['id', 'start', 'currency'] } },
   { name: 'server_status', annotations: ro, description: 'Memory use and budget, limits, open projects (busy, idle, unsaved), projects moved out, running jobs, and reasoner: whether the schedule reasoner (optimize_schedule\u2019s trained model) loaded, its model and runtime, or why not (checked in the background: the first call after the server starts may say checking: true, loaded: null).', inputSchema: { type: 'object', properties: {} } },
   { name: 'job_status', annotations: ro, description: 'Result of a job started with async: true (or one that outlived the call time). A finished job\'s result is kept for an hour, then forgotten (a restart of the server forgets it too): read it before then. wait_seconds (at most 20; more is refused) waits for it to finish.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, wait_seconds: { type: 'number' }, wake_after_s: { type: 'number', description: 'wake me (a no_progress pulse) if the job still shows no progress after this many seconds — counted from now or its next progress; the job is never stopped by it' } }, required: ['job_id'] } },
   { name: 'cancel_job', annotations: edit, description: 'Stop a running job (Monte Carlo and evaluate {scenarios} stop at their next step and return what they finished, marked partial; open_file, save and schedule stop between their phases, keeping or writing nothing; other work finishes its current step). MCP notifications/cancelled stops a running call the same way.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] } },
   { name: 'edit', annotations: edit, description: `Change the project with a list of operations, applied as ONE transaction: if any fails nothing changes and the error names it. Undo with undo.\n${OP_GUIDE}`, inputSchema: withHandle({ type: 'object', properties: { operations: { type: 'array', items: { type: 'object' } } }, required: ['operations'] }) },
   { name: 'activity_table', annotations: ro, description: `Every activity's computed fields as one compact table (columns, then one array per activity, in table order), paged with offset and limit (no cap on limit; default all, next_offset for the next page). Columns: ${TABLE_GUIDE}; names: true adds name and wbs (the WBS path) after id. of: assignments gives every resource assignment instead (project, activity, resource, role, budgeted / remaining / actual units, units_per_day, budgeted / remaining / actual cost), of: codes every activity code assignment (project, activity, code_type, code, description), paged the same way. Filters (the table of the activities they find, sorted by sort, default start; total is how many they found): text (in the ID or name), status, critical (on the longest path or critical; true also answers longest_path_flags_present), wbs (the WBS and everything under it), resource, starts_after / starts_before / finishes_after / finishes_before (YYYY-MM-DD), max_total_float_days / min_total_float_days, milestones_only, activity_code (\"civil\" or \"TYPE OF WORK=civil\"), sort (start, finish, total_float, duration).`, inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID (default: every project in the file)' }, offset: { type: 'number' }, limit: { type: 'number' }, names: { type: 'boolean' }, of: { type: 'string', enum: ['activities', 'assignments', 'codes'] }, ...FIND_PROPS } }) },
-  { name: 'list_tables', annotations: ro, description: 'Every table the open file holds (the XER tables: PROJECT, PROJWBS, TASK, TASKPRED, CALENDAR, RSRC, ROLES, TASKRSRC, ACTVTYPE, ACTVCODE, TASKACTV, UDFTYPE, UDFVALUE, TASKMEMO, WBSMEMO, TASKPROC (steps), PROJCOST (expenses), EPS (PROJWBS of the EPS), OBS, ACCOUNT, RSRCRATE, SCHEDOPTIONS ... whatever the file has; a P6 XML object the clone has no table for as XML:<Element>; the clone’s own data as CLONE:<TABLE>: saved FILTER, REPORT, PORTFOLIO, TSLINE timesheet lines, RISKEST risk estimates), each with its columns and row count (of the project asked for, where the table has proj_id). Read any of them with read_table.', inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID, or a baseline’s (default: every project and baseline)' } } }) },
-  { name: 'read_table', annotations: ro, description: 'Read any table of the open file as it is: every row, every column the file has, nothing summarised. Without table: the tables the file holds, each with its rows and columns. Answers columns, then one array per row: every row, or a part with offset and limit (no cap on limit; next_offset while more remain). Columns are the file’s own fields (XER names: dates "YYYY-MM-DD HH:MM", durations and lags in hours, as P6 writes them), then what a P6 XML file carries beyond them (xml:<Tag>) and a Microsoft Project file’s own elements (msp:<Name>: notes, baselines, custom fields, timephased data... as written); the clone’s own fields beside the file’s as clone:<field> (a project’s clone:eps_id, a baseline’s clone:baseline_of...); CALENDAR rows also give work_week (each day’s shifts) and exceptions ([{date, work}], work [] = non-work day) decoded from clndr_data. Baselines are projects: read their rows with project = the baseline’s Project ID. columns: only those columns.', inputSchema: withHandle({ type: 'object', properties: { table: { type: 'string' }, project: { type: 'string', description: 'Project ID, or a baseline’s (default: every row)' }, offset: { type: 'number' }, limit: { type: 'number', description: 'rows per page (default: every row)' }, columns: { type: 'array', items: { type: 'string' } } } }) },
+  { name: 'list_tables', annotations: ro, description: 'Every table the open file holds (the XER tables: PROJECT, PROJWBS, TASK, TASKPRED, CALENDAR, RSRC, ROLES, TASKRSRC, ACTVTYPE, ACTVCODE, TASKACTV, UDFTYPE, UDFVALUE, TASKMEMO, WBSMEMO, TASKPROC (steps), PROJCOST (expenses), EPS (PROJWBS of the EPS), OBS, ACCOUNT, RSRCRATE, SCHEDOPTIONS ... whatever the file has; a P6 XML object ScheduleCraft has no table for as XML:<Element>; ScheduleCraft’s own data as CLONE:<TABLE>: saved FILTER, REPORT, PORTFOLIO, TSLINE timesheet lines, RISKEST risk estimates), each with its columns and row count (of the project asked for, where the table has proj_id). Read any of them with read_table.', inputSchema: withHandle({ type: 'object', properties: { project: { type: 'string', description: 'Project ID, or a baseline’s (default: every project and baseline)' } } }) },
+  { name: 'read_table', annotations: ro, description: 'Read any table of the open file as it is: every row, every column the file has, nothing summarised. Without table: the tables the file holds, each with its rows and columns. Answers columns, then one array per row: every row, or a part with offset and limit (no cap on limit; next_offset while more remain). Columns are the file’s own fields (XER names: dates "YYYY-MM-DD HH:MM", durations and lags in hours, as P6 writes them), then what a P6 XML file carries beyond them (xml:<Tag>) and a Microsoft Project file’s own elements (msp:<Name>: notes, baselines, custom fields, timephased data... as written); ScheduleCraft’s own fields beside the file’s as clone:<field> (a project’s clone:eps_id, a baseline’s clone:baseline_of...); CALENDAR rows also give work_week (each day’s shifts) and exceptions ([{date, work}], work [] = non-work day) decoded from clndr_data. Baselines are projects: read their rows with project = the baseline’s Project ID. columns: only those columns.', inputSchema: withHandle({ type: 'object', properties: { table: { type: 'string' }, project: { type: 'string', description: 'Project ID, or a baseline’s (default: every row)' }, offset: { type: 'number' }, limit: { type: 'number', description: 'rows per page (default: every row)' }, columns: { type: 'array', items: { type: 'string' } } } }) },
   { name: 'schedule', annotations: edit, description: 'Schedule (F9) like P6: CPM with calendars, constraints, retained logic. Returns the finish date, stats (activity counts by status, finish and data date as dates), data_dates (by Project ID, when the projects\u2019 data dates differ: each is scheduled from its own), the full schedule log as data (log: errors, warnings and exceptions, each section with its activities and what it counts: loops, no predecessors, no successors, out of sequence, actuals after the data date, milestones with invalid relationships, critical activities, unsatisfied constraints and relationships, external dates, negative float; each section lists its first 25 activities, with activities_total and activities_note naming the file that holds the whole log; log: false leaves it out), notes (what the run left out or replaced: the data date it used, a calendar it replaced, the links it left out to break a loop; what P6\u2019s own schedule log says is in log, said once), and loops ([[activity IDs]] of each loop, each a set of activities that feed back into themselves; [] when none). break_loops: true schedules a network with loops by leaving out the links that close them (returned in broken_links; the links stay in the project); without it a loop fails the schedule, as in P6. options overrides the project\'s schedule options for this run only (set_schedule_options writes them): ' + SCHEDULE_OPTIONS_GUIDE + '. A project opened from Microsoft Project XML in which nothing that drives the dates changed keeps Microsoft Project\'s dates (kept_msp_dates); otherwise msp_dates_changed lists the dates the schedule replaced. data_date moves the data date of every project in the file first, or with project of that project only (the others schedule on their own data dates). level_resources: true is P6\'s "Level resources during scheduling": the resources are leveled after the calculation with the leveling settings the project stores, or with the options given as an object (those of the level_resources tool: {within_float: true, priority_by: "total_float"}); leveling holds what level_resources answers. Without it a calculation leaves no leveling in the dates.', inputSchema: withHandle({ type: 'object', properties: { data_date: { type: 'string' }, project: { type: 'string', description: 'Project ID: data_date applies to this project only' }, break_loops: { type: 'boolean' }, level_resources: { anyOf: [{ type: 'boolean' }, { type: 'object' }] }, options: { type: 'object' }, log: { type: 'boolean' } } }) },
   { name: 'update_progress', annotations: edit, description: 'Tools > Update Progress: move the data date and statuse activities from their planned dates, then reschedule. Answers data_date, finish, projects (by Project ID: started, completed, updated, data_date), and the reschedule\u2019s log and notes as schedule gives them. If scheduling fails nothing is kept.', inputSchema: withHandle({ type: 'object', properties: { data_date: { type: 'string' } }, required: ['data_date'] }) },
   { name: 'import_file', annotations: edit, description: 'File > Import into this open file, like P6\'s Import wizard: a project from a file (path: XER, P6 XML, Microsoft Project XML, MPX, .mpp or Asta Powerproject .pp) or another open project (other_handle). action: new (a new project; a Project ID already used gets -1, -2…), replace (Replace Existing Project: project\'s content becomes the file\'s; activities of the same Activity ID keep their identity, so relationships from other projects to them survive; the ones that cannot are reported), update (Update Existing Project: activities matched by Activity ID, WBS by code path, relationships by predecessor, successor and type, assignments by activity, resource and role, code and UDF values, notes, steps and expenses by their activity and name; matched objects are updated or kept per data type, new ones inserted, what the file lacks is kept unless remove_missing), add_into (Add Into Existing Project: the file\'s project becomes a WBS node of project, under wbs (a WBS code, default its top); an Activity ID already used gets -1). project: the target Project ID (replace, update, add_into). from_project: the Project ID in the file (default: its only project; new: every project in it). data (update): per data type — activities, wbs, relationships, assignments, activity_code_assignments, udf_values, notebooks, steps, expenses, issues, project_calendars, project_code_types, or a P6 table name — update (default), keep, skip (Do Not Import) or remove_missing (activities, relationships and assignments: also removes what the file lacks). dictionaries: per type — calendars, resources, roles, cost_accounts, activity_codes, udfs, obs, currencies, units, notebook_topics, expense_categories, resource_curves, project_codes, resource_codes, assignment_codes, financial_periods, resource_rates, role_rates, or a table name — keep (default: a row of the same name is used as it is), update, insert (a copy) or skip (Do Not Import: a match is used, the rest is left out with what needs it). dry_run: true answers the counts and findings without changing anything. Answers projects, counts per table {inserted, updated, kept, removed, skipped} and findings (IMPORT_ID_RENAMED, IMPORT_LINK_DROPPED, IMPORT_EPS_MATCHED, IMPORT_UNRESOLVED). One undoable change. A baseline cannot be the target.', inputSchema: withHandle({ type: 'object', properties: { path: { type: 'string' }, other_handle: { type: 'string' }, action: { type: 'string', enum: ['new', 'replace', 'update', 'add_into'] }, project: { type: 'string' }, from_project: { type: 'string' }, wbs: { type: 'string' }, data: { type: 'object' }, dictionaries: { type: 'object' }, dry_run: { type: 'boolean' } }, required: ['action'] }) },
@@ -231,7 +231,7 @@ function importActions<T extends string>(v: unknown, names: Record<string, strin
   return out;
 }
 
-/** A file the clone cannot open (task continuity): the second route, outside the clone. A text file (an XER, XML, MPX) can still be read
+/** A file ScheduleCraft cannot open (task continuity): the second route, outside ScheduleCraft. A text file (an XER, XML, MPX) can still be read
  *  by the agent's own file tools and the work done from its tables directly, said to the user as work done outside the P6 engine. */
 const TEXT_FORMAT: Record<string, string> = { xer: 'an XER is tab-separated tables: %T table, %F fields, %R rows', xml: 'P6 XML: elements for the project, its WBS, activities, relationships and resources', mspdi: 'Microsoft Project XML: a Task element for each activity, with its predecessor links', mpx: 'MPX is comma-separated records, one kind of record per line' };
 const startsWith = (h: Uint8Array, ...b: number[]) => b.every((x, i) => h[i] === x);
@@ -240,15 +240,15 @@ const startsWith = (h: Uint8Array, ...b: number[]) => b.every((x, i) => h[i] ===
 const notText = (head: Uint8Array | undefined): string | undefined => {
   if (!head) return undefined;
   if (!head.length) return 'the file is empty (0 bytes): there is nothing in it to read, and it is not damaged, nothing was ever written to it (a copy or download that failed leaves one); tell the user it is empty and ask for the file again';
-  if (startsWith(head, 0x50, 0x4b)) return 'the file is a zip-packed Office file (an Excel workbook or another Office document), not a schedule file: a P6 Excel export (the P6 spreadsheet layout) is read by the import_file {kind: spreadsheet} tool, which updates a project that is open (open or create that project first, then call import_file {kind: spreadsheet} with this path); any other workbook or document holds no schedule the clone reads, so tell the user what it is and ask for the schedule as an XER, P6 XML or Microsoft Project XML file';
-  if (startsWith(head, 0x25, 0x50, 0x44, 0x46)) return 'the file is a PDF: a document, not a schedule file, and it is not damaged. Read it with the document reader (your PDF or file-reading tool) as any document, and tell the user it is a PDF, so it holds no schedule the clone can open and whatever was taken from it was done outside the P6 engine; ask for the schedule as an XER, P6 XML or Microsoft Project XML file if the analysis needs one';
+  if (startsWith(head, 0x50, 0x4b)) return 'the file is a zip-packed Office file (an Excel workbook or another Office document), not a schedule file: a P6 Excel export (the P6 spreadsheet layout) is read by the import_file {kind: spreadsheet} tool, which updates a project that is open (open or create that project first, then call import_file {kind: spreadsheet} with this path); any other workbook or document holds no schedule ScheduleCraft reads, so tell the user what it is and ask for the schedule as an XER, P6 XML or Microsoft Project XML file';
+  if (startsWith(head, 0x25, 0x50, 0x44, 0x46)) return 'the file is a PDF: a document, not a schedule file, and it is not damaged. Read it with the document reader (your PDF or file-reading tool) as any document, and tell the user it is a PDF, so it holds no schedule ScheduleCraft can open and whatever was taken from it was done outside the P6 engine; ask for the schedule as an XER, P6 XML or Microsoft Project XML file if the analysis needs one';
   const utf16 = startsWith(head, 0xff, 0xfe) || startsWith(head, 0xfe, 0xff);
-  if (!utf16 && head.includes(0)) return 'the file is binary (not text) and not one of the schedule formats the clone reads (XER, P6 XML, Microsoft Project XML, MPX, .mpp, Asta Powerproject .pp): it cannot be read as text either. Tell the user the file is not a schedule file the clone can open, what it appears to be if you can tell from its name, and ask for the schedule as an XER, P6 XML or Microsoft Project XML file';
+  if (!utf16 && head.includes(0)) return 'the file is binary (not text) and not one of the schedule formats ScheduleCraft reads (XER, P6 XML, Microsoft Project XML, MPX, .mpp, Asta Powerproject .pp): it cannot be read as text either. Tell the user the file is not a schedule file ScheduleCraft can open, what it appears to be if you can tell from its name, and ask for the schedule as an XER, P6 XML or Microsoft Project XML file';
   return undefined;
 };
 const MPP_ROUTE = 'this .mpp is a binary file that cannot be read as text: open it in Microsoft Project and save it as Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
 /** item 61: an Asta Powerproject .pp (a SQLite database from Powerproject 13 on) the reader could not read: Asta's own exports are the way on */
-const PP_ROUTE = 'this .pp is in Asta Powerproject\'s own format, which the clone reads only through MPXJ: export it from Asta Powerproject as P6 XML or Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
+const PP_ROUTE = 'this .pp is in Asta Powerproject\'s own format, which ScheduleCraft reads only through MPXJ: export it from Asta Powerproject as P6 XML or Microsoft Project XML, then open that; if that cannot be done, tell the user the file could not be read, the cause given, and that no analysis of it was possible';
 const isSqlite = (h?: Uint8Array) => !!h && startsWith(h, ...[...'SQLite format 3'].map((c) => c.charCodeAt(0)), 0);
 /** A real .mpp is an OLE2 file (D0 CF 11 E0 A1 B1 1A E1): binary by nature, so it is decided before notText, which calls any binary file "not a schedule". A file only named
  *  .mpp whose bytes are a PDF, a zip, empty ... is still told for what it is. */
@@ -283,7 +283,7 @@ async function readMpp(path: string, kind: MpxjKind = 'mpp'): Promise<{ db: Db; 
   catch (e) {
     if (e instanceof StuckError) return fail('file_unreadable', `Cannot read ${basename(path)}: ${e.message}`, e.stuck.alternatives, { data: { cause: 'stuck', stuck: e.stuck } });
     if (e instanceof MppReaderMissing) return fail('mpp_reader_missing', e.message, kind === 'pp' ? 'Export the schedule from Asta Powerproject as P6 XML or Microsoft Project XML and open that.' : 'Save the file as Microsoft Project XML in Microsoft Project (File > Save As > XML) and open that.');
-    return fail('file_unreadable', `Cannot read ${basename(path)}: ${(e as Error).message}`, `Carry on outside the clone: ${outsideRoute(kind, readHead(path))}.`, { data: readCause(e) });
+    return fail('file_unreadable', `Cannot read ${basename(path)}: ${(e as Error).message}`, `Carry on outside ScheduleCraft: ${outsideRoute(kind, readHead(path))}.`, { data: readCause(e) });
   }
   const r = parseMspdi(xml, { converted: true, ...(kind === 'pp' ? { source: 'pp' as const, activityIds: ids } : {}) }); // (what MPXJ made of the file: the format's own representation)
   if (kind === 'pp') markAsta(r.db); // whose dates they are, in what is said of them
@@ -378,7 +378,7 @@ const writeOut = (p: string, data: string | Uint8Array) => writeOutWith(p, (put)
 const writeOutWith = (p: string, make: (put: (piece: string | Uint8Array) => void) => void) => {
   // (in a compute worker the name carries the job's tag, and is logged where the main thread can read it even if the worker is ended
   //  at once: the main thread removes the file if the call is ended meanwhile)
-  const tmp = join(dirname(p), `.${basename(p)}.${writeTag.value}${randomBytes(4).toString('hex')}.p6clone-tmp`);
+  const tmp = join(dirname(p), `.${basename(p)}.${writeTag.value}${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
   writeNotice?.(tmp);
   try {
     if (writeBase()) mkdirSync(dirname(p), { recursive: true });
@@ -505,8 +505,8 @@ const MUTATES = new Set([...ENGINE_TOOLS.filter((t) => !t.annotations.readOnlyHi
 /** A levelled Monte Carlo that holds its turn already (run: the gate is passed once). */
 const HAS_TURN = Symbol('has its turn');
 async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unknown> {
-  // a tool outside P6CLONE_TOOLSETS is not there at all: listed or called (L-8)
-  if (ENGINE_TOOLS.some((t) => t.name === name) && !inToolsets(toolsetOf(name))) fail('unknown_tool', `${name} is not offered by this server (P6CLONE_TOOLSETS=${process.env.P6CLONE_TOOLSETS}).`, 'tools/list shows the tools.');
+  // a tool outside SCHEDULECRAFT_TOOLSETS is not there at all: listed or called (L-8)
+  if (ENGINE_TOOLS.some((t) => t.name === name) && !inToolsets(toolsetOf(name))) fail('unknown_tool', `${name} is not offered by this server (SCHEDULECRAFT_TOOLSETS=${process.env.SCHEDULECRAFT_TOOLSETS}).`, 'tools/list shows the tools.');
   if (name === 'open_model' && a.discard_kept === true) return discardKeptMeshing(a.path, a.length_unit);
   // a value outside an argument's declared enum is refused, naming the accepted values: a tool would otherwise run as if the argument were absent
   // (find_activities status "inprogress" found no rows) or take another value for it (render_4d format "gif" made an mp4). An absent, null or empty value is not a value.
@@ -576,19 +576,19 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
         // lenient: the file is opened to be repaired, when there is a project to hold (a file that could not be read has none)
         if (fatal && !(a.lenient === true && allIds(r.db).length)) {
           // what P6 refuses (every kind, with its count, and the first few in words; the total is said when the words are cut), and how to
-          // carry on: lenient first when there is a project to repair, else (or if that fails) the file read as text outside the clone
+          // carry on: lenient first when there is a project to repair, else (or if that fails) the file read as text outside ScheduleCraft
           const bad = f.filter((x) => x.severity === 'fatal'), total = fatalTotal(f), listed = fatalListed(f), kinds = fatalKinds(f);
           const noProject = !allIds(r.db).length, cause = bad.slice(0, LISTED).map((x) => x.message).join(' ');
           fail('p6_would_reject', `Not opened: P6 would refuse ${basename(path)} (${plural(total, 'fault')}: ${bad.slice(0, LISTED).map((x) => x.message.replace(/\.$/, '')).join('; ')}${total > Math.min(LISTED, bad.length) ? `; and ${total - Math.min(LISTED, bad.length)} more (data.fatal lists ${total > LISTED ? `${LISTED}; every one is in the file data.fatal_note names` : 'them'})` : ''}).`,
             noProject
-              ? `The clone could not read a project from this file, so lenient: true cannot open it either. Carry on outside the clone: ${outsideRoute(format, head)}.`
+              ? `ScheduleCraft could not read a project from this file, so lenient: true cannot open it either. Carry on outside ScheduleCraft: ${outsideRoute(format, head)}.`
               : `Call open_file again with lenient: true to open a repaired copy.`,
             { data: { cause: 'damaged', fatal_total: total, fatal_kinds: kinds, fatal_listed: listed, ...fatalWhole(f), diagnostics: brief(f, { fatalListedElsewhere: 'fatal' }) } });
         }
         s0.db = r.db; s0.openProblems = openProblemsOf(r.db); s0.format = format; /* (openProblems: what P6 would reject in the file as it is; save refuses only what edits add) */ s0.encoding = r.meta ? xerEncoding(r.db, r.meta) : readEncoding(bytes!, format, r.db, a.encoding);
         if (size >= MEASURE_FILE_BYTES) { s0.bytes = retainedBytes(heap0); } // what the project really holds (heap after a full gc, +25 % for undo and schedule work), and the parse's garbage given back
         const side4d = load4dSidecar(r.db, path); // <file>.4d.json: the 4D model and links saved with it (a damaged one is said: item 26)
-        // <file>.lob.json: the LOB models as last saved (used when a notebook was damaged outside the clone)
+        // <file>.lob.json: the LOB models as last saved (used when a notebook was damaged outside ScheduleCraft)
         const lobSide = readLobSidecar(path);
         if (lobSide) lobSidecars.set(s0.handle, lobSide);
         const lobInfo = [...loadLobModels(r.db, lobSide)].map(([pid, x]) => ({ project: r.db.tables.PROJECT.rows.find((p) => p.proj_id === pid)!.proj_short_name, model_from: x.from, ...(x.problems.length ? { problems: x.problems } : {}) }));
@@ -693,7 +693,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
   switch (name) {
     case 'edit': {
       // Microsoft Project has no project notebook to put one in (its project notes are one plain text on the summary
-      // task, without topics, and the clone does not write notebooks to its files): refused, not silently lost
+      // task, without topics, and ScheduleCraft does not write notebooks to its files): refused, not silently lost
       const ops = Array.isArray(a.operations) ? a.operations : [];
       const pn = ops.findIndex((o: any) => o?.op === 'set_notebook' && (o.activity == null || o.activity === ''));
       if (pn >= 0 && (s.format === 'mspdi' || s.format === 'mpx')) return { ok: false, error: { code: 'unsupported_for_format', index: pn, op: ops[pn], format: s.format, message: `A project notebook cannot be kept in a ${s.format === 'mpx' ? 'MPX' : 'Microsoft Project XML'} file: Microsoft Project has no notebook topics, and its project notes do not map onto a P6 notebook.`, hint: 'Nothing was changed. Save the project as XER or P6 XML (save with format xer or p6xml), open that, and set the notebook there; or put the text on an activity notebook.' } };
@@ -790,7 +790,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       const code = new Map((s.db.tables.TASK?.rows ?? []).map((x) => [x.task_id, x.task_code]));
       const loopInfo = { loops: res.loops ?? [], ...(over.breakLoops ? { broken_links: (res.broken ?? []).map((x) => ({ pred: code.get(x.pred_task_id) ?? x.pred_task_id, succ: code.get(x.task_id) ?? x.task_id, type: (x.pred_type || 'PR_FS').slice(3) })) } : {}) };
       try { await checkpoint(ctx); } catch (e) { dropLast(s); s.dirty = was; throw e; }
-      // F9 on a project from Microsoft Project XML: say which of Microsoft Project's dates the clone's schedule replaced
+      // F9 on a project from Microsoft Project XML: say which of Microsoft Project's dates ScheduleCraft's schedule replaced
       const fromMsp = todo.filter((id) => mspUntouched(s.db, id) !== null);
       // (every change by the list rule: the first 25 with changes_total, every one in a file)
       const mspCut = (c: ReturnType<typeof mspDateChanges>) => (c.changes.length <= LISTED ? c : (() => {
@@ -1088,9 +1088,9 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       // the format from format, else from the path's extension; an extension that names none is refused, never written as an XER (item 26)
       const fromExt = /\.mpx$/i.test(path) ? 'mpx' : /\.xml$/i.test(path) ? 'p6xml' : /\.xer$/i.test(path) ? 'xer' : null;
       // a file only its own program writes: refused, with the format that program opens (item 61: Asta imports P6 XML with its baselines)
-      if (/\.ppb?$/i.test(path) || /^ppb?$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^ppb?$/i.test(String(a.format)) ? `${basename(path)} ends in the extension of Asta Powerproject's own files, which only Asta writes: a ${String(a.format)} file saved under it would be taken for one.` : `The clone does not write Asta Powerproject files (${basename(path)}): only Asta writes them.`, 'Save as P6 XML (a path ending .xml), which Asta Powerproject imports with its baselines, or as Microsoft Project XML (format: "mspdi"); the user saves it as .pp in Asta after importing.');
-      if (/\.mpp$/i.test(path) || /^mpp$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^mpp$/i.test(String(a.format)) ? `${basename(path)} ends .mpp, the extension of Microsoft Project's own files, which only Microsoft Project writes: a ${String(a.format)} file saved under it would be taken for one.` : `The clone does not write .mpp (${basename(path)}): only Microsoft Project writes it.`, 'Save as Microsoft Project XML (format: "mspdi", a path ending .xml), which Microsoft Project opens and saves as .mpp.');
-      if (a.format == null && fromExt == null && !isFolder(path)) fail('bad_input', `${basename(path)} names no format the clone writes (.xer, .xml or .mpx).`, 'Give the path one of those extensions, or pass format.');
+      if (/\.ppb?$/i.test(path) || /^ppb?$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^ppb?$/i.test(String(a.format)) ? `${basename(path)} ends in the extension of Asta Powerproject's own files, which only Asta writes: a ${String(a.format)} file saved under it would be taken for one.` : `ScheduleCraft does not write Asta Powerproject files (${basename(path)}): only Asta writes them.`, 'Save as P6 XML (a path ending .xml), which Asta Powerproject imports with its baselines, or as Microsoft Project XML (format: "mspdi"); the user saves it as .pp in Asta after importing.');
+      if (/\.mpp$/i.test(path) || /^mpp$/i.test(String(a.format ?? ''))) fail('bad_input', a.format != null && !/^mpp$/i.test(String(a.format)) ? `${basename(path)} ends .mpp, the extension of Microsoft Project's own files, which only Microsoft Project writes: a ${String(a.format)} file saved under it would be taken for one.` : `ScheduleCraft does not write .mpp (${basename(path)}): only Microsoft Project writes it.`, 'Save as Microsoft Project XML (format: "mspdi", a path ending .xml), which Microsoft Project opens and saves as .mpp.');
+      if (a.format == null && fromExt == null && !isFolder(path)) fail('bad_input', `${basename(path)} names no format ScheduleCraft writes (.xer, .xml or .mpx).`, 'Give the path one of those extensions, or pass format.');
       const fmt = String(a.format ?? fromExt ?? 'xer').toLowerCase(); // (an existing folder: the write is refused as file_unwritable, naming it)
       // an XER names the currency its costs are in: a file that names none (a project made with none, a converted file that named none) is not written as one
       if (fmt === 'xer' && !s.db.header?.raw && !baseCurrency(s.db)) fail('no_currency', 'The file names no base currency, and an XER names the currency its costs are in.', 'Set it first with edit set_currency (an ISO 4217 code such as "EUR"), then save.');
@@ -1151,7 +1151,7 @@ async function run(name: string, a: Record<string, any>, ctx: Ctx): Promise<unkn
       if (sidecar) notes.push(`4D links are not in ${basename(path)}: they were written to ${basename(sidecar)}; keep it with the file.`);
       // the LOB plans travel inside the XER / P6 XML (a notebook); a copy beside it in case P6 damages that notebook
       const lobText = fmt === 'xer' || fmt === 'p6xml' || fmt === 'xml' ? lobSidecarText(s.db, projIds ?? allIds(s.db)) : null;
-      if (lobText) { writeOut(`${path}.lob.json`, lobText); notes.push(`The LOB plans are in ${basename(path)} (the notebook topic "LOB model (P6 clone)"); a copy was written to ${basename(path)}.lob.json in case P6 changes that notebook: keep it with the file.`); }
+      if (lobText) { writeOut(`${path}.lob.json`, lobText); notes.push(`The LOB plans are in ${basename(path)} (the notebook topic "LOB model (ScheduleCraft)"); a copy was written to ${basename(path)}.lob.json in case P6 changes that notebook: keep it with the file.`); }
       if (!projIds || allIds(s.db).length === 1) { s.dirty = false; s.savedTo = path; }
       if (fmt === 'mspdi' || fmt === 'mpx') { const lost = mspLossNote(s.db, projIds ?? allIds(s.db).slice(0, 1), fmt); if (lost) notes.push(lost); }
       if (repairs) {
@@ -1568,7 +1568,7 @@ async function withWorkingSet<T>(name: string, a: Record<string, any>, handle: s
   try { s = getSession(handle); } catch { return fn(); } // an unknown handle: the tool says so
   const need = workNeed(name, a, s, freeMemory);
   // AGREED LIMIT (owner, 2026-11-28): 16 MB — a call whose working set is under this reserves nothing of its own — why: item 26 rule 5 (classified in
-  // item 76) — necessary because an open project is counted at 3 × its file (P6CLONE_MEM_FACTOR: the parsed tables, undo and schedule work), which already
+  // item 76) — necessary because an open project is counted at 3 × its file (SCHEDULECRAFT_MEM_FACTOR: the parsed tables, undo and schedule work), which already
   // holds the room a small call works in; reserving it again would count that room twice and refuse work that fits.
   if (!need || need.bytes < 16 * 1048576) return fn();
   const release = reserveMemory(need.bytes, need.what, need.hint, handle);
@@ -1614,12 +1614,12 @@ export function saveUnsavedAtExit(reason: string): string[] {
     const dir = writeBase() ?? (path ? dirname(path) : safeCwd());
     let file = join(dir, `${name}.recovered-${stamp}.xer`);
     for (let i = 2; existsSync(file) || saved.includes(file); i++) file = join(dir, `${name}.recovered-${stamp}-${i}.xer`);
-    // (unsaved work is kept whatever the file names: a file with no base currency is written with none named — the clone reads it back as it was)
-    try { writeOutWith(file, (put) => writeXerTo(db, { version: db.header?.version ?? NEW_XER_VERSION, encoding: 'auto', readAs, ...(!db.header?.raw && !baseCurrency(db) ? { currency: '' } : {}) }, put)); saved.push(file); process.stderr.write(`P6 Clone: unsaved changes of ${handle} saved to ${file} (${reason})\n`); }
-    catch (e) { process.stderr.write(`P6 Clone: the unsaved changes of ${handle} could not be saved (${reason}): ${(e as Error).message}\n`); return; }
+    // (unsaved work is kept whatever the file names: a file with no base currency is written with none named — ScheduleCraft reads it back as it was)
+    try { writeOutWith(file, (put) => writeXerTo(db, { version: db.header?.version ?? NEW_XER_VERSION, encoding: 'auto', readAs, ...(!db.header?.raw && !baseCurrency(db) ? { currency: '' } : {}) }, put)); saved.push(file); process.stderr.write(`ScheduleCraft: unsaved changes of ${handle} saved to ${file} (${reason})\n`); }
+    catch (e) { process.stderr.write(`ScheduleCraft: the unsaved changes of ${handle} could not be saved (${reason}): ${(e as Error).message}\n`); return; }
     // the 4D model / links (XER has no place for them) and the LOB plans' copy go beside it, as an explicit save writes them
     try { save4dSidecar(db, file, allIds(db), writeOut); const lob = lobSidecarText(db, allIds(db)); if (lob) writeOut(`${file}.lob.json`, lob); }
-    catch (e) { process.stderr.write(`P6 Clone: the 4D links / LOB plans of ${handle} could not be saved beside ${file} (${reason}): ${(e as Error).message}\n`); }
+    catch (e) { process.stderr.write(`ScheduleCraft: the 4D links / LOB plans of ${handle} could not be saved beside ${file} (${reason}): ${(e as Error).message}\n`); }
   };
   for (const s of sessions.values()) if (s.dirty) one(s.handle, s.path, s.db, s.encoding);
   for (const e of unsavedEvicted()) one(e.handle, e.path, e.db, e.encoding);
@@ -1645,7 +1645,7 @@ export function shutdown(reason: string): void {
 /** A result written whole to a JSON file in the write root (else the storage root, else the system's temporary folder): its path, or null when it cannot be written. */
 function writeResultFile(tool: string, text: string, ext = 'json'): string | null {
   try {
-    const dir = writeBase() ?? join(tmpdir(), 'p6clone-results');
+    const dir = writeBase() ?? join(tmpdir(), 'schedulecraft-results');
     mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
     const base = tool.replace(/[^\w-]+/g, '_');
@@ -1722,7 +1722,7 @@ export function toolResult(out: unknown, isError: boolean, tool?: string) {
   return { content: [{ type: 'text', text }], structuredContent: structured, isError };
 }
 
-export const SERVER_INFO = { name: 'p6-clone', title: 'P6 Clone (headless Primavera P6)', version: VERSION };
+export const SERVER_INFO = { name: 'schedulecraft', title: 'ScheduleCraft (headless)', version: VERSION };
 export const INSTRUCTIONS = 'Open an XER with open_file (or new_project): keep the handle (for editing) and the owner_key (for save, close and undoing others\' work). Then query, edit, schedule, check, run reports, Monte Carlo; save writes the file. Several agents may share one handle: calls run one at a time, undo and redo act on your own changes (pass caller). Every error has a code and a hint: follow the hint (busy: retry after retry_after seconds; unknown_handle: open the file again). Long work can run with async: true and job_status.';
 /** The arguments naming files a tool reads (the White Hat IQ platform stages them before the call; a tool not listed reads
  *  none). "updates[].path" and "settings.font_path" are inside an argument. */
@@ -1745,7 +1745,7 @@ const FILES: Record<string, { read: string[]; opens: boolean }> = {
 // (point 162) close: a close without `discard` loses nothing (a project with unsaved changes is refused), as closing one in P6 that was only
 // read; `discard: true` drops the unsaved changes.
 export const WRITES_WHEN: Record<string, string[]> = { float_paths: ['write'], crash_schedule: ['apply'], optimize_schedule: ['apply'], tia: ['keep'], close: ['discard'] };
-/** P6CLONE_TOOLSETS (e.g. "core,analysis,4d,lob"): a host that wants fewer tools lists only some groups; default all. */
+/** SCHEDULECRAFT_TOOLSETS (e.g. "core,analysis,4d,lob"): a host that wants fewer tools lists only some groups; default all. */
 const toolsetOf = (name: string) => (FOURD_NAMES.has(name) ? '4d' : LOB_NAMES.has(name) ? 'lob' : ANALYSIS_NAMES.has(name) ? 'analysis' : 'core');
 const ANALYSIS_NAMES = new Set([...ANALYSIS_TOOLS((x) => x).map((t) => t.name), ...forensicNames()]);
 /** Tools that can run long on a project (the analysis tools; Monte Carlo, levelling, F9, progress updates, imports into the project and progress transfers, what-if evaluation; LOB plans;
@@ -1769,7 +1769,7 @@ const forThisServer = (text: string): string => (config.requireOwnerKey ? text :
   .replace('(for save, close and undoing others\' changes)', '(for undoing others\' changes; this server does not require it for save or close)')
   .replace('(for save, close and undoing others\' work)', '(for undoing others\' work; this server does not require it for save or close)'));
 export const instructions = (): string => forThisServer(INSTRUCTIONS + RESULT_FILES_DOC);
-const inToolsets = (set: string) => { const sets = process.env.P6CLONE_TOOLSETS ? new Set(process.env.P6CLONE_TOOLSETS.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) : null; return !sets || sets.has(set); };
+const inToolsets = (set: string) => { const sets = process.env.SCHEDULECRAFT_TOOLSETS ? new Set(process.env.SCHEDULECRAFT_TOOLSETS.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) : null; return !sets || sets.has(set); };
 /** Removed for the agent (item 29.4, owner 2026-11-29), kept for the desktop app's panels: their guidance is in the platform's skills.
  *  (optimize_schedule, the HRM reasoner, is the agent's again: owner 2026-11-30, item 29.6.) */
 const DESKTOP_ONLY = new Set(['tia', 'windows_analysis', 'crash_schedule', 'review']);
@@ -1781,7 +1781,7 @@ const agentSet = (name: string) => SPECS.find((x) => x.name === name)?.set ?? to
  *  calls unknown). */
 const lobHint = (): string => (offered('lob_edit')
   ? 'Use the edit operation lob_edit ({op: "lob_edit", operations: […]}) for an LOB plan\u2019s durations, crews, locations and logic; progress, notes, resources and other codes edit as usual.'
-  : 'This server does not offer the LOB operations (P6CLONE_TOOLSETS has no lob): change the plan where they are offered (Extensions > LOB in the app); progress, notes, resources and other codes edit as usual.');
+  : 'This server does not offer the LOB operations (SCHEDULECRAFT_TOOLSETS has no lob): change the plan where they are offered (Extensions > LOB in the app); progress, notes, resources and other codes edit as usual.');
 /** An implementation this server offers (its toolset is on): edit's operations that run one follow it (item 64 C). */
 const offered = (impl: string): boolean => inToolsets(toolsetOf(impl));
 /** The engine's implementations with their definitions (the desktop app's panels and the engine's own tests; an agent is given toolsList). */
@@ -1802,19 +1802,19 @@ export const toolsList = () => {
 // ---------------------------------------------------------------- start
 export function housekeeping(): void { setInterval(() => { try { sweepIdle(); sweepJobs(); } catch { /* keep serving */ } }, 60000).unref(); }
 
-const isMain = isMainThread && (() => { try { return /server\.(ts|js|cjs)$|p6clone-mcp/.test(process.argv[1] ?? ''); } catch { return false; } })();
+const isMain = isMainThread && (() => { try { return /server\.(ts|js|cjs)$|schedulecraft-mcp/.test(process.argv[1] ?? ''); } catch { return false; } })();
 // a compute worker (compute.ts): the same server code, serving one tool call at a time on a copy of a project
 if (!isMainThread && (workerData as { p6Compute?: boolean } | null)?.p6Compute) startComputeWorker(run, (f) => { writeNotice = f; return writeTag; });
 answerReasoner(reasonerStatus);
 if (isMain) {
   const args = process.argv.slice(2);
   const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
-  setRoot(opt('root') ?? process.env.P6CLONE_ROOT ?? null);
+  setRoot(opt('root') ?? process.env.SCHEDULECRAFT_ROOT ?? null);
   setRoots(opt('automation-read-root'), opt('automation-write-root'));
-  // AGREED LIMIT (owner, 2026-11-28): 2 s — a changed project is written to its recovery copy this long after its last change (P6CLONE_CHECKPOINT_MS sets another) — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
-  config.checkpointMs = envNumber('P6CLONE_CHECKPOINT_MS', 2000);
+  // AGREED LIMIT (owner, 2026-11-28): 2 s — a changed project is written to its recovery copy this long after its last change (SCHEDULECRAFT_CHECKPOINT_MS sets another) — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
+  config.checkpointMs = envNumber('SCHEDULECRAFT_CHECKPOINT_MS', 2000);
   const adopted = adoptRecovery();
-  if (adopted.length) process.stderr.write(`P6 Clone: ${adopted.length} project(s) from a server that is no longer running are back under their handles.\n`);
+  if (adopted.length) process.stderr.write(`ScheduleCraft: ${adopted.length} project(s) from a server that is no longer running are back under their handles.\n`);
   housekeeping();
   // SIGHUP: a terminal closed (on Windows, the console window); SIGBREAK: Ctrl+Break on Windows
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] as const : [])] as const) process.on(sig, () => shutdown(sig));
@@ -1822,9 +1822,9 @@ if (isMain) {
     config.requireOwnerKey = !args.includes('--no-owner-key');
     // not awaited: http/stdio import this module, so it must finish evaluating first
     // AGREED LIMIT (owner, 2026-11-28): port 8765, host 127.0.0.1 — the HTTP mode's address when none is given — why: item 26 rule 4, "Defaults - agreed" — arbitrary by agreement (loopback is the safe default).
-    const portGiven = opt('port') ?? process.env.P6CLONE_PORT, port = portGiven == null || portGiven === '' ? 8765 : Number(portGiven);
-    if (!Number.isInteger(port) || port < 0 || port > 65535) { process.stderr.write(`P6 Clone: ${opt('port') != null ? '--port' : 'P6CLONE_PORT'} must be a whole number from 0 (any free port) to 65535 (got ${JSON.stringify(portGiven)}).\n`); process.exit(2); }
-    void import('./http.ts').then(({ startHttp }) => startHttp({ port, host: opt('host') ?? '127.0.0.1', token: opt('token') ?? process.env.P6CLONE_TOKEN ?? null }));
+    const portGiven = opt('port') ?? process.env.SCHEDULECRAFT_PORT, port = portGiven == null || portGiven === '' ? 8765 : Number(portGiven);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) { process.stderr.write(`ScheduleCraft: ${opt('port') != null ? '--port' : 'SCHEDULECRAFT_PORT'} must be a whole number from 0 (any free port) to 65535 (got ${JSON.stringify(portGiven)}).\n`); process.exit(2); }
+    void import('./http.ts').then(({ startHttp }) => startHttp({ port, host: opt('host') ?? '127.0.0.1', token: opt('token') ?? process.env.SCHEDULECRAFT_TOKEN ?? null }));
   } else {
     config.requireOwnerKey = args.includes('--require-owner-key');
     void import('./stdio.ts').then(({ startStdio }) => startStdio());

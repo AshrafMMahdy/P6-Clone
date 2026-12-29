@@ -158,7 +158,7 @@ export function runMenu(id: string): void {
     case 'tools.reportWizard': setUi({ view: 'reports' }); return openDialog('reportWizard', {});
     case 'tools.validate': return void validateFileTool().then(() => getUi().importLog && openDialog('importLog', {}));
     case 'admin.preferences': return openDialog('prefs');
-    case 'admin.reset': return void window.p6.confirm('Delete ALL projects and data from the clone database?', 'This cannot be undone.').then((ok) => { if (ok) { replaceDb(emptyDb()); setUi({ openProjects: [], view: 'projects' }); } });
+    case 'admin.reset': return void window.p6.confirm('Delete ALL projects and data from ScheduleCraft database?', 'This cannot be undone.').then((ok) => { if (ok) { replaceDb(emptyDb()); setUi({ openProjects: [], view: 'projects' }); } });
     case 'help.about': return openDialog('about');
     default:
       if (id.startsWith('report.')) return setUi({ view: 'reports', detailTab: id.slice(7) });
@@ -274,7 +274,7 @@ export function App() {
         <div>Data Date: {p0 ? fmtDate(p0.last_recalc_date, ui.prefs, true) : ''}</div>
         <div>Baseline: {p0?.sum_base_proj_id ? 'Project Baseline' : 'Current Project'}</div>
         <div>User: admin</div>
-        <div>DB: P6CLONE (local)</div>
+        <div>DB: SCHEDULECRAFT (local)</div>
         <div style={{ flex: 1, borderRight: 'none' }}>{rows(db, 'PROJECT').filter((p) => !p._baseline_of).length} projects in database</div>
       </div>
       {/* every dialog in the stack stays mounted (a wizard keeps its state under the dialog it opened); only the top one reacts to Esc */}

@@ -1,9 +1,9 @@
 // Open a (big) model through the MCP server under a memory budget and report what it took: the server's peak memory,
 // the Navisworks reader's (its own process), every process of the run together, the time, and what the model answered.
 // With "video": the model is opened into a new project with an activity per IFC class (one after the other), linked
-// by class, and its 4D video rendered (render_4d; needs P6CLONE_CHROMIUM, and P6CLONE_FFMPEG for MP4), at
+// by class, and its 4D video rendered (render_4d; needs SCHEDULECRAFT_CHROMIUM, and SCHEDULECRAFT_FFMPEG for MP4), at
 // MEASURE_QUALITY when set (auto, draft, standard, high).
-// Usage: P6CLONE_MEM_BUDGET_MB=2048 node scripts/measure-federation.mjs <model> [video]
+// Usage: SCHEDULECRAFT_MEM_BUDGET_MB=2048 node scripts/measure-federation.mjs <model> [video]
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,8 +11,8 @@ import { join } from 'node:path';
 
 const [model, video] = process.argv.slice(2);
 const work = mkdtempSync(join(tmpdir(), 'p6c-measure-'));
-const server = process.env.P6CLONE_SERVER || 'mcp/server.ts';
-const child = spawn(process.execPath, [server], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, TEMP: work, TMP: work, TMPDIR: work, P6CLONE_MODEL_CACHE: process.env.P6CLONE_MODEL_CACHE || join(work, 'cache') } }); // its own temp folder: no other server's recovery copies
+const server = process.env.SCHEDULECRAFT_SERVER || 'mcp/server.ts';
+const child = spawn(process.execPath, [server], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, TEMP: work, TMP: work, TMPDIR: work, SCHEDULECRAFT_MODEL_CACHE: process.env.SCHEDULECRAFT_MODEL_CACHE || join(work, 'cache') } }); // its own temp folder: no other server's recovery copies
 let buf = '', id = 0;
 const waiting = new Map();
 child.stdout.on('data', (d) => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) if (l.trim()) { const m = JSON.parse(l); waiting.get(m.id)?.(m); } });
@@ -52,7 +52,7 @@ const p = video ? await call('new_project', { id: 'FED', start: '2026-03-02', cu
 const H = p ? { handle: p.handle, owner_key: p.owner_key } : {};
 const o = await call('open_model', { ...H, path: model });
 const open = { seconds: Math.round((Date.now() - t0) / 1000), server_peak_mb: peak() };
-const report = { model, budget_mb: Number(process.env.P6CLONE_MEM_BUDGET_MB) || null, open, answer: o?.error ? o : { elements: o.elements, geometry: o.geometry, meshed: o.meshed_elements, display: o.display, reader_peak_mb: o.source?.peak_memory_mb, files: o.source?.files?.length, warnings: o.source?.warnings?.length } };
+const report = { model, budget_mb: Number(process.env.SCHEDULECRAFT_MEM_BUDGET_MB) || null, open, answer: o?.error ? o : { elements: o.elements, geometry: o.geometry, meshed: o.meshed_elements, display: o.display, reader_peak_mb: o.source?.peak_memory_mb, files: o.source?.files?.length, warnings: o.source?.warnings?.length } };
 if (o?.handle || (p && o?.elements)) {
   const t1 = Date.now();
   const q = await call('quantities', { handle: H.handle ?? o.handle, group_by: 'class' });

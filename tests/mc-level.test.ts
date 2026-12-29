@@ -12,7 +12,7 @@ import { monteCarloCounts } from '../mcp/workset.ts';
 import { setRoots } from '../mcp/runtime.ts';
 
 setRoots(null, mkdtempSync(join(tmpdir(), 'p6-mc-level-')));
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);

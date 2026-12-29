@@ -87,9 +87,9 @@ const fake = await fakeModel((r) => {
   if (!(r.tools ?? []).some((t) => t.function.name === 'load_tools')) return { text: 'ok' };
   const done = r.messages.filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
   results.length = 0; for (const d of done.slice(1)) { try { results.push(JSON.parse(d)); } catch { results.push({ text: d }); } }
-  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*'] } };
+  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__schedulecraft_live__*'] } };
   const i = done.length - 1;
-  return i < steps.length ? { call: `mcp__p6clone_live__${steps[i].name}`, args: steps[i].args } : { text: 'Report made.' };
+  return i < steps.length ? { call: `mcp__schedulecraft_live__${steps[i].name}`, args: steps[i].args } : { text: 'Report made.' };
 });
 await win.evaluate((u) => (window as any).p6.aiSetConfig({ enabled: true, provider: 'openai', baseUrl: u, model: 'fake-1', actions: true }, 'not-a-key'), fake.url);
 await win.waitForSelector('.ai-strip'); await win.waitForTimeout(400); if (!(await win.locator('.ai-panel').count())) await win.click('.ai-strip');

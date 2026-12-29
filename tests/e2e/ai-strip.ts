@@ -15,7 +15,7 @@ const port = (srv.address() as { port: number }).port;
 const root = join(import.meta.dirname, '..', '..'), ud = mkdtempSync(join(tmpdir(), 'p6strip-'));
 
 async function launch(importFile = false) {
-  const app = await electron.launch({ env: { ...process.env, P6CLONE_WHIQ: 'off' } as Record<string, string>, args: [root, '--user-data', ud, ...(importFile ? ['--import', join(root, 'Sample XERs/cairo festival city.xer')] : [])], cwd: root });
+  const app = await electron.launch({ env: { ...process.env, SCHEDULECRAFT_WHIQ: 'off' } as Record<string, string>, args: [root, '--user-data', ud, ...(importFile ? ['--import', join(root, 'Sample XERs/cairo festival city.xer')] : [])], cwd: root });
   const win = await app.firstWindow();
   await win.setViewportSize({ width: 1400, height: 850 }).catch(() => {});
   return { app, win, menu: (id: string) => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0].webContents.send('menu', id), id) };
@@ -33,8 +33,8 @@ ok(await win.locator('.ai-panel').count() === 1, 'first time: the panel opens by
 const strip = await win.locator('.ai-strip').boundingBox(), panel = await win.locator('.ai-panel').boundingBox(), body = await win.locator('.winbody').boundingBox();
 ok(!!strip && !!panel && Math.abs(panel.x + panel.width - strip.x) <= 2, 'the strip stays visible to the right of the open panel');
 ok(!!body && !!panel && body.x + body.width <= panel.x + 1, 'the window makes room: nothing under the panel is covered');
-// the agent turned off (P6CLONE_WHIQ=off): the panel says it is not available and why (item 26: the panel has no loop of its own)
-ok((await win.locator('.ai-panel .ai-body').innerText()).includes('The Scheduler Agent is not available, so the assistant cannot answer: Turned off (P6CLONE_WHIQ=off).'), 'the panel says the agent is off and why');
+// the agent turned off (SCHEDULECRAFT_WHIQ=off): the panel says it is not available and why (item 26: the panel has no loop of its own)
+ok((await win.locator('.ai-panel .ai-body').innerText()).includes('The Scheduler Agent is not available, so the assistant cannot answer: Turned off (SCHEDULECRAFT_WHIQ=off).'), 'the panel says the agent is off and why');
 ok(await win.locator('.ai-panel textarea').count() === 0, 'no message box of its own');
 ok(!(await win.locator('.ai-auto input').isChecked()), '"Open on startup" is off by default');
 if (shots) await win.screenshot({ path: join(shots, 'ai-open.png') });

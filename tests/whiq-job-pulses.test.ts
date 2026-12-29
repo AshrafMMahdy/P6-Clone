@@ -1,5 +1,5 @@
 // WHIQ 4L-13 (2026-11-05): a job tells its client — notifications/job as its progress moves and once when it ends (status, no
-// result), over stdio as the platform runs the clone. The caller no longer polls job_status to learn that a job finished.
+// result), over stdio as the platform runs ScheduleCraft. The caller no longer polls job_status to learn that a job finished.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

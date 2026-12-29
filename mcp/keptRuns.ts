@@ -238,7 +238,7 @@ class UnitFile {
 export class IterationFile implements IterationStore {
   private u: UnitFile;
   /** claim: how a run claims its file (claimHere on the server's main thread; a compute worker asks the main thread). */
-  constructor(resume: unknown, claim: Claim, onKept?: (path: string) => void) { this.u = new UnitFile('monte_carlo', 'p6clone-monte-carlo', 'iterations.p6mc', resume, claim, onKept); }
+  constructor(resume: unknown, claim: Claim, onKept?: (path: string) => void) { this.u = new UnitFile('monte_carlo', 'schedulecraft-monte-carlo', 'iterations.p6mc', resume, claim, onKept); }
   async open(inputs: unknown, layout: IterationLayout, asked: number | undefined, freshSeed: number): Promise<{ seed: number; kept: Iterable<Uint8Array> }> {
     const fingerprint = hashOf({ inputs, layout });
     if (!this.u.resuming) { const seed = asked ?? freshSeed; await this.u.start({ fingerprint, seed, layout }, `${fingerprint.slice(0, 12)}-s${seed}`); return { seed, kept: [] }; }
@@ -259,7 +259,7 @@ export class IterationFile implements IterationStore {
 export class ScenarioFile implements RowStore {
   private u: UnitFile;
   /** claim: how a run claims its file (claimHere on the server's main thread; a compute worker asks the main thread). */
-  constructor(resume: unknown, claim: Claim, onKept?: (path: string) => void) { this.u = new UnitFile('evaluate_batch', 'p6clone-evaluate-batch', 'scenarios.ndjson', resume, claim, onKept); }
+  constructor(resume: unknown, claim: Claim, onKept?: (path: string) => void) { this.u = new UnitFile('evaluate_batch', 'schedulecraft-evaluate-batch', 'scenarios.ndjson', resume, claim, onKept); }
   async open(inputs: unknown): Promise<Iterable<KeptScenario>> {
     const fingerprint = hashOf(inputs);
     if (!this.u.resuming) { await this.u.start({ fingerprint }, fingerprint.slice(0, 12)); return []; }

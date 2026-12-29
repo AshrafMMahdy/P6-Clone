@@ -145,7 +145,7 @@ export function dcma14(db: Db, o: DcmaOptions = {}): DcmaReport {
   }
   out.push(criticalPathTest(s, T, o.cptSlipDays ?? CPT_SLIP_DAYS, o.cptActivity));
   out.push(cpli(s, o.targetFinish ?? null, bls, which, th('cpli')));
-  // BEI: tasks completed over tasks baselined to finish by the status date (forensic.ts beiFigures, the clone's one definition; judged on the exact ratio)
+  // BEI: tasks completed over tasks baselined to finish by the status date (forensic.ts beiFigures, ScheduleCraft's one definition; judged on the exact ratio)
   {
     const t = th('bei')!, bei = beiFigures(s, bls, which);
     if (bei.result === 'not_assessed') out.push(bei.reason === 'no_baseline' ? notAssessed('bei', NAMES.bei, 'ratio', th('bei'), noBaselineReason(s.db, s.projs, true, which)) : { ...notAssessed('bei', NAMES.bei, 'ratio', t, 'no task was baselined to finish by the status date'), numerator: bei.completed!, denominator: 0 });

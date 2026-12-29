@@ -139,7 +139,7 @@ test('text "" removes that topic\'s memo when there is one (removed: true), else
   assert.deepEqual(types(), before);
   assert.equal(rows(db, 'WBSMEMO').length, wbsNotes);
   assert.deepEqual(notebook(db, code), {});
-  // a topic the clone added stays too once its last memo goes
+  // a topic ScheduleCraft added stays too once its last memo goes
   ok(db, [{ op: 'set_notebook', project: code, topic: 'Review Status', text: DRAFT }]);
   assert.deepEqual(ok(db, [{ op: 'set_notebook', project: code, topic: 'Review Status', text: '' }]), [{ cleared: 'Review Status', project: code, removed: true }]);
   assert.ok(types().includes('Review Status'));

@@ -29,7 +29,7 @@ export interface Model {
 const memory = new Map<string, Model>();
 // the tiles depend on their size setting, so it is part of the name
 const cacheName = (hash: string) => `${hash}-v${INDEX_FORMAT}-t${Math.round(tileBytesOf() / 1048576)}`;
-const cacheDir = () => { const d = process.env.P6CLONE_MODEL_CACHE || join(tmpdir(), 'p6clone-ifc-cache'); mkdirSync(d, { recursive: true }); return d; };
+const cacheDir = () => { const d = process.env.SCHEDULECRAFT_MODEL_CACHE || join(tmpdir(), 'schedulecraft-ifc-cache'); mkdirSync(d, { recursive: true }); return d; };
 /** Caches of an older format are set aside here (renamed, then deleted with the rest once unused for more than 24 hours, see pruneCache): opening the model again reads it afresh. */
 export const SUPERSEDED = 'superseded';
 
@@ -57,7 +57,7 @@ const boxedWall = (e: IfcElement) => {
   const sides = [x1 - x0, y1 - y0, z1 - z0].sort((a, b) => a - b); // the height is not the thin side of a wall
   return Math.abs(g.volume - box) <= 0.01 * box && sides[0] > 1.2 && sides[1] > 1.2;
 };
-const boxOnly = (e: IfcElement) => /box/i.test(String(e.props['RvtElementRecordGeometry.BodySource'] ?? '')) || e.props['P6Clone.Geometry'] === 'bounding boxes' || boxedWall(e);
+const boxOnly = (e: IfcElement) => /box/i.test(String(e.props['RvtElementRecordGeometry.BodySource'] ?? '')) || e.props['ScheduleCraft.Geometry'] === 'bounding boxes' || boxedWall(e);
 const wrap = (hash: string, index: IfcIndex, tiles: string | null): Model => {
   for (const e of index.elements) if (boxOnly(e)) noVolume(e);
   return { hash, index, tiles: index.geometryStatus === 'ok' && tiles && readManifest(tiles) ? tiles : null, byGuid: elementsByGuid(index), bytes: indexBytes(index) };
@@ -237,7 +237,7 @@ export function keptChunks(hash: string): KeptChunkSet[] | null {
   let ways: string[];
   try { ways = readdirSync(dir); } catch { return null; }
   for (const w of ways) {
-    const cut = /^(\d+(?:\.\d+)?)-([0-9a-f]+)$/.exec(w); // (the chunk bytes as given: P6CLONE_GEOM_CHUNK_MB may be a fraction)
+    const cut = /^(\d+(?:\.\d+)?)-([0-9a-f]+)$/.exec(w); // (the chunk bytes as given: SCHEDULECRAFT_GEOM_CHUNK_MB may be a fraction)
     if (!cut) continue;
     let names: string[];
     try { names = readdirSync(join(dir, w)); } catch { continue; }
@@ -343,7 +343,7 @@ export interface LoadNeeds {
 const meshNeed = (bytes: number) => Math.round(bytes * MESH_PER_BYTE + MESH_FIXED);
 
 /** What reading the IFC at path needs, given the memory free for it: the index (unless cached), and one geometry run on
- *  a chunk sized to what is left (never more than P6CLONE_GEOM_CHUNK_MB, never less than MIN_CHUNK). */
+ *  a chunk sized to what is left (never more than SCHEDULECRAFT_GEOM_CHUNK_MB, never less than MIN_CHUNK). */
 /** chunkBytes: the chunk size asked for (that of chunks kept from an earlier meshing), else the default, made smaller to fit free. */
 export function loadNeeds(path: string, o: { geometry?: boolean; free?: number; hash?: string; chunkBytes?: number } = {}): LoadNeeds {
   const size = existsSync(path) ? statSync(path).size : 0;
@@ -373,7 +373,7 @@ export function loadNeeds(path: string, o: { geometry?: boolean; free?: number; 
 /** The bytes loadNeeds would reserve with no memory limit (the default chunk). */
 export function loadEstimate(path: string, o: { geometry?: boolean } = {}): number { return loadNeeds(path, o).total; }
 
-// ── the disk cache (OS temp folder unless P6CLONE_MODEL_CACHE): a cached model not used for more than 24 hours is deleted
+// ── the disk cache (OS temp folder unless SCHEDULECRAFT_MODEL_CACHE): a cached model not used for more than 24 hours is deleted
 // ("used" = the touch above, on every use). There is NO size limit: a cache of any size loses nothing that was used within
 // 24 hours. Checked at most once an hour. The superseded/ folder (older formats, set aside) follows the same 24 hours.
 //

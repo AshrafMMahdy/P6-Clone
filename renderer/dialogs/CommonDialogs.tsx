@@ -216,7 +216,7 @@ export function PreferencesDialog() {
 export function AboutDialog() {
   return (
     <Dialog title="About" width={460} buttons={<button className="btn primary" onClick={closeDialog}>OK</button>}>
-      <h3 style={{ marginTop: 0 }}>P6 Clone</h3>
+      <h3 style={{ marginTop: 0 }}>ScheduleCraft</h3>
       <p>A local, open re-implementation of a Primavera P6 Professional-style scheduler for testing XER / P6 XML files produced by scheduling agents.</p>
       <p className="muted">Not affiliated with Oracle. Primavera is a trademark of Oracle Corporation.</p>
     </Dialog>

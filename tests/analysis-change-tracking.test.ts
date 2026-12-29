@@ -12,7 +12,7 @@ import { changeTracking, CATEGORIES, DATE_MATERIAL_DAYS, PROGRESS_MATERIAL_POINT
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8'));
 const src = golden.gaming.change_tracking.data;
@@ -73,7 +73,7 @@ test('the source\'s gaming fixture (two saved updates and the current schedule):
 test('EXPECTED DIFFERENCES from the source on that fixture, each with its reason', () => {
   const g = B.gaming(), ups = [...g.history.map((h) => upd(h.snapshot_date, h.build)), upd('current', g.current)];
   const r = changeTracking({ updates: ups });
-  // 1. forecast dates: the source's fixture carries no forecast dates (0 forecast changes); in the clone each update is a scheduled project (F9 at its own data date), so the forecast dates move:
+  // 1. forecast dates: the source's fixture carries no forecast dates (0 forecast changes); in ScheduleCraft each update is a scheduled project (F9 at its own data date), so the forecast dates move:
   //    period 1 (15 -> 22 Jan): T1 finish and T2 start and finish; period 2 (22 -> 29 Jan): the same three. 6 changes, each read straight from the two builds' early dates.
   assert.equal(src.changes_by_category.forecast_changes.total_changes, 0);
   const fc = r.changes.filter((c) => c.category === 'forecast_dates');
@@ -88,13 +88,13 @@ test('EXPECTED DIFFERENCES from the source on that fixture, each with its reason
     assert.equal(c.change, (parseP6Date(b[col])! - parseP6Date(a[col])!) / 1440, '7-day 24-hour calendar: a working day is a calendar day');
     assert.equal(c.material, true);
   }
-  // 2. baseline dates: the source's fixture has none and reports 0 changes; the clone has no baseline in any update, so the category is not assessed (not 0), with the reason
+  // 2. baseline dates: the source's fixture has none and reports 0 changes; ScheduleCraft has no baseline in any update, so the category is not assessed (not 0), with the reason
   assert.equal(src.changes_by_category.baseline_changes.total_changes, 0);
   assert.equal(cat(r, 'baseline_dates').result, 'not_assessed');
   assert.equal(cat(r, 'baseline_dates').note, undefined);
   assert.ok(r.notes.includes('Baseline dates not assessed in period 2026-01-15 to 2026-01-22: neither 2026-01-15 nor 2026-01-22 carries a project baseline; assign one with edit assign_baseline on that update\u2019s project.'), JSON.stringify(r.notes));
   assert.equal(r.status, 'fail');
-  // 3. totals: the source counts 3 (1 actual + 2 percent); the clone 9 (the same 3 and the 6 forecast changes)
+  // 3. totals: the source counts 3 (1 actual + 2 percent); ScheduleCraft 9 (the same 3 and the 6 forecast changes)
   assert.equal(src.comparison_summary.total_changes_detected, 3);
   assert.deepEqual(r.totals, { changes: 9, material: 9, not_material: 0 });
   // 4. not carried over: compliance_tags and risk_indicators (constant text restating the patterns), the unused options (change_categories, include_impact_analysis, include_trends, specific_dates)

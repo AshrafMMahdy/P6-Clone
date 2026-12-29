@@ -237,7 +237,7 @@ function allColumns(db: Db, c: Ctx): Record<SheetName, Col[]> {
   return { TASK: task, TASKPRED: pred, PROJCOST: cost, RSRC: res, TASKRSRC: asg };
 }
 
-/** The columns written when a template does not name a sheet's columns (the clone's long-standing layout, plus the
+/** The columns written when a template does not name a sheet's columns (ScheduleCraft's long-standing layout, plus the
  *  columns P6 requires). */
 const DEFAULTS: Record<SheetName, string[]> = {
   TASK: ['proj_id', 'task_code', 'status_code', 'wbs_id', 'task_name', 'task_type', 'target_drtn_hr_cnt', 'remain_drtn_hr_cnt', 'start_date', 'end_date', 'act_start_date', 'act_end_date', 'complete_pct', 'cstr_type', 'cstr_date', 'total_float_hr_cnt', 'clndr_id', 'delete_record_flag'],
@@ -648,7 +648,7 @@ export function planImport(db: Db, sheets: Sheet[], projectId: string, hpd = 8, 
     const actQty = a ? n0(a.act_reg_qty) + n0(a.act_ot_qty) : null;
     numField('target_qty', 'units', a ? n0(a.target_qty) : null);
     numField('remain_qty', 'remaining_units', a ? n0(a.remain_qty) : null);
-    // Actual Units: P6's act_qty (regular + overtime); act_reg_qty is how the clone's own earlier exports named it
+    // Actual Units: P6's act_qty (regular + overtime); act_reg_qty is how ScheduleCraft's own earlier exports named it
     const actF = has(r, 'act_qty') ? 'act_qty' : 'act_reg_qty';
     const au = num(r[actF]);
     if (has(r, actF) && au != null && !near(au, actQty)) upd.actual_units = au - (a ? n0(a.act_ot_qty) : 0);

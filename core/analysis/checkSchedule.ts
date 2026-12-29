@@ -142,7 +142,7 @@ export function checkSchedule(db: Db, o: CheckScheduleOptions = {}): CheckSchedu
   });
   add('bei', () => {
     if (!anyBaseline) return notAssessed('bei', name('bei'), 'ratio', th('bei'), noBaselineReason(s.db, s.projs, false));
-    // forensic.ts beiFigures, the clone's one definition; here a task baselined to finish on the data date is not yet due
+    // forensic.ts beiFigures, ScheduleCraft's one definition; here a task baselined to finish on the data date is not yet due
     const bei = beiFigures(s, bls, 'project', { before: true });
     if (bei.result === 'not_assessed') return bei.reason === 'no_baseline' ? notAssessed('bei', name('bei'), 'ratio', th('bei'), noBaselineReason(s.db, s.projs, false)) : { ...notAssessed('bei', name('bei'), 'ratio', th('bei'), 'no baseline activity was due to finish before the data date'), numerator: bei.completed!, denominator: 0 };
     const due = bei.not_completed.map((o) => ({ ...o, value: 'baselined to finish before the data date, not completed' }));

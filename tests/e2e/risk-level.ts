@@ -14,7 +14,7 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m)
 const shots = process.argv[2];
 const root = join(import.meta.dirname, '..', '..'), ud = mkdtempSync(join(tmpdir(), 'p6lvl-'));
 const sample = join(root, 'Sample XERs', '129 trial.xer'); // 2,068 activities, resources with limits
-for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'p6clone-mcp-app.cjs'), sample]) if (!existsSync(f)) throw new Error(`${f} is missing: node scripts/build.mjs first`);
+for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'schedulecraft-mcp-app.cjs'), sample]) if (!existsSync(f)) throw new Error(`${f} is missing: node scripts/build.mjs first`);
 const app = await electron.launch({ args: [root, '--user-data', ud, '--import', sample], cwd: root });
 await app.evaluate(({ dialog }) => { dialog.showErrorBox = () => {}; process.on('uncaughtException', () => process.exit(1)); });
 const win = await app.firstWindow();

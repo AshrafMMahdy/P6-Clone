@@ -1,9 +1,9 @@
 // P6 custom fields (user-defined fields: UDFTYPE / UDFVALUE) in Microsoft Project XML. Real P6 carries them to Microsoft
-// Project only when the user maps each one by hand in a template; the clone does it by itself: an activity's field goes
+// Project only when the user maps each one by hand in a template; ScheduleCraft does it by itself: an activity's field goes
 // into a free custom field of the same kind on the Task, a resource's into one on the Resource, each under its P6 name
 // (<Alias>), and the same definitions read back make the same P6 fields. The slots are Microsoft Project's own: its
-// FieldIDs (the values MPXJ, the library the clone reads .mpp files with, uses for them; Task Text1..5 and Number1 and
-// Resource Text1 are also what real files and the clone's earlier files carry) and FieldNames. The format has a fixed
+// FieldIDs (the values MPXJ, the library ScheduleCraft reads .mpp files with, uses for them; Task Text1..5 and Number1 and
+// Resource Text1 are also what real files and ScheduleCraft's earlier files carry) and FieldNames. The format has a fixed
 // number of slots of each kind; the fields that do not fit are named in the save's answer (planCustomFields' notes).
 import { rows, type Db, type Row } from '../db.ts';
 import { writeValue, type Ctx } from './values.ts';
@@ -34,9 +34,9 @@ export const CF_SLOTS: Record<CfSubject, Record<CfKind, number[]>> = {
   },
 };
 
-/** The Flag and Duration custom fields of a task: slots the clone does not carry P6 custom fields in (P6 has no flag or duration custom field to put in them), listed so a file's
+/** The Flag and Duration custom fields of a task: slots ScheduleCraft does not carry P6 custom fields in (P6 has no flag or duration custom field to put in them), listed so a file's
  *  format stamp (mspdi.ts) can take any custom field that is free, whatever its kind. FieldIDs as MPXJ numbers them: FieldTypeHelper.getFieldID(TaskField.FLAG1..FLAG20 /
- *  DURATION1..DURATION10) in the jar the clone reads .mpp files with (the Text, Number, Cost, Start, Finish and Date lists above are the same function's values). */
+ *  DURATION1..DURATION10) in the jar ScheduleCraft reads .mpp files with (the Text, Number, Cost, Start, Finish and Date lists above are the same function's values). */
 const STAMP_ONLY: { kind: string; ids: number[] }[] = [
   { kind: 'Flag', ids: [188743752, 188743753, 188743754, 188743755, 188743756, 188743757, 188743758, 188743759, 188743760, 188743761, 188743972, 188743973, 188743974, 188743975, 188743976, 188743977, 188743978, 188743979, 188743980, 188743981] },
   { kind: 'Duration', ids: [188743783, 188743784, 188743785, 188743955, 188743956, 188743957, 188743958, 188743959, 188743960, 188743961] },
@@ -49,7 +49,7 @@ export const taskFieldSlots = (): { id: string; name: string }[] => [
 
 const SLOT_OF = new Map<string, { subject: CfSubject; kind: CfKind; n: number }>();
 for (const s of ['Task', 'Resource'] as const) for (const k of CF_KINDS) CF_SLOTS[s][k].forEach((id, i) => SLOT_OF.set(String(id), { subject: s, kind: k, n: i + 1 }));
-/** The slot a FieldID names (undefined: not a custom field the clone carries: Flag, Duration, another entity's). */
+/** The slot a FieldID names (undefined: not a custom field ScheduleCraft carries: Flag, Duration, another entity's). */
 export const slotOfField = (fieldId: string) => SLOT_OF.get(fieldId);
 export const slotName = (kind: CfKind, n: number) => `${kind}${n}`;
 
@@ -57,7 +57,7 @@ export const slotName = (kind: CfKind, n: number) => `${kind}${n}`;
 export const TYPE_OF_KIND: Record<CfKind, string> = { Text: 'FT_TEXT', Number: 'FT_FLOAT_2_DECIMALS', Cost: 'FT_MONEY', Start: 'FT_START_DATE', Finish: 'FT_END_DATE', Date: 'FT_DATE' };
 /** The Microsoft Project kind a P6 data type is written as, and (`as`) what the type loses when it has no kind of its own. */
 function kindOfType(logical: string): { kind: CfKind; as?: 'integer' | 'indicator' | 'code' | 'other' } {
-  // every number type with decimals (FT_FLOAT, FT_FLOAT_2_DECIMALS ...: P6 and the clone's XML reader/writer name them FT_FLOAT*) is a Number field
+  // every number type with decimals (FT_FLOAT, FT_FLOAT_2_DECIMALS ...: P6 and ScheduleCraft's XML reader/writer name them FT_FLOAT*) is a Number field
   if (/^FT_FLOAT/.test(logical)) return { kind: 'Number' };
   switch (logical) {
     case 'FT_TEXT': return { kind: 'Text' };
@@ -82,7 +82,7 @@ const byId = (a: Row, b: Row) => Number(a.udf_type_id) - Number(b.udf_type_id) |
 /** Why each subject without custom fields in Microsoft Project is not carried. */
 const NO_PLACE: Record<string, [word: string, why: string]> = {
   PROJECT: ['project', 'a Microsoft Project file has no place for custom values on the project itself'],
-  PROJWBS: ['WBS', 'a WBS element is written as a summary task, and the clone carries no custom fields on summary tasks'],
+  PROJWBS: ['WBS', 'a WBS element is written as a summary task, and ScheduleCraft carries no custom fields on summary tasks'],
   TASKRSRC: ['resource assignment', 'Microsoft Project\'s Custom Fields dialog defines fields for tasks, resources and the project only, not for assignments'],
   PROJCOST: ['activity expense', 'Microsoft Project has no activity expenses'],
   ROLES: ['role', 'Microsoft Project has no roles'],
@@ -97,8 +97,8 @@ const quoted = (l: string[]) => l.map((x) => `"${x}"`).join(', ');
  * being written (`valued`: their UDF type IDs), in UDF type ID order; (c) only for a NEW file (`newFile`), the declared fields with no value
  * in that project, in UDF type ID order, while slots remain. In a customer's own file saved in place, a field with no value in the project is
  * not added to the file (it was never that file's) and is not reported as not carried.
- * `reserved`: slots the clone uses for its own fields; `used`: every FieldID the file this project was read from already
- * has (a customer's own fields: never taken); `own`: whether a name is one the clone's own fields go by.
+ * `reserved`: slots ScheduleCraft uses for its own fields; `used`: every FieldID the file this project was read from already
+ * has (a customer's own fields: never taken); `own`: whether a name is one ScheduleCraft's own fields go by.
  */
 export function planCustomFields(db: Db, o: { reserved: Record<CfSubject, Set<string>>; used: Set<string>; own: (name: string) => boolean; valued: Set<string>; newFile: boolean }): CfPlan {
   const fields: CfField[] = [], notes: string[] = [];
@@ -117,7 +117,7 @@ export function planCustomFields(db: Db, o: { reserved: Record<CfSubject, Set<st
       if (o.own(u.udf_type_label)) { clash.push(`${subject === 'Task' ? 'activity' : 'resource'} "${u.udf_type_label}"`); return false; }
       const k: { kind: CfKind; as?: CfField['as']; column?: ValueColumn } = kindOfType(u.logical_data_type);
       if (k.as === 'other') {
-        // a data type the clone does not know: nothing is dropped. The field is carried as the kind of the value column its values are held in
+        // a data type ScheduleCraft does not know: nothing is dropped. The field is carried as the kind of the value column its values are held in
         // (the one column a value of any type lives in on the row: P6 XML and XER write the column the row holds); several columns, or no way to say: not carried
         const cols = (valueColumns.get(u.udf_type_id) ?? new Set<ValueColumn>());
         if (cols.size > 1) { unknownType.push(`${subject === 'Task' ? 'activity' : 'resource'} "${u.udf_type_label}" (data type ${u.logical_data_type || '(none)'}: its values are held in more than one value column (${[...cols].map((c) => c.replace('udf_', '')).join(', ')}), so which one is the field's cannot be established)`); return false; }
@@ -162,9 +162,9 @@ export function planCustomFields(db: Db, o: { reserved: Record<CfSubject, Set<st
   if (unknownType.length) notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${unknownType.join(', ')}.`);
   for (const g of unfit) {
     const total = CF_SLOTS[g.subject][g.kind].length, carried = fields.filter((f) => f.subject === g.subject && f.kind === g.kind).length;
-    notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${word(g.subject)} ${g.kind} fields ${quoted(g.names)} (Microsoft Project has ${total} ${g.kind} custom fields on a ${g.subject.toLowerCase()}: ${carried} carry P6 custom fields here and ${total - carried} are in use by the clone's own fields or by fields already in the file, so none was free).`);
+    notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${word(g.subject)} ${g.kind} fields ${quoted(g.names)} (Microsoft Project has ${total} ${g.kind} custom fields on a ${g.subject.toLowerCase()}: ${carried} carry P6 custom fields here and ${total - carried} are in use by ScheduleCraft's own fields or by fields already in the file, so none was free).`);
   }
-  if (clash.length) notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${clash.join(', ')} (the name is one the clone uses for its own custom field in a Microsoft Project file; rename the field to carry it).`);
+  if (clash.length) notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${clash.join(', ')} (the name is one ScheduleCraft uses for its own custom field in a Microsoft Project file; rename the field to carry it).`);
   for (const [table, [w, why]] of Object.entries(NO_PLACE)) {
     const names = all.filter((u) => u.table_name === table).sort(byId).map((u) => u.udf_type_label);
     if (names.length) notes.push(`Custom fields NOT carried to the Microsoft Project XML: ${w} custom fields ${quoted(names)} (${why}).`);

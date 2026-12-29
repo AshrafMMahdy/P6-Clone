@@ -1,8 +1,8 @@
-// Rendering the 4D viewer without a screen: the Chromium named by P6CLONE_CHROMIUM (the environment only: a tool
+// Rendering the 4D viewer without a screen: the Chromium named by SCHEDULECRAFT_CHROMIUM (the environment only: a tool
 // argument never chooses a program to run), driven over the DevTools protocol on a pipe (--remote-debugging-pipe: no
 // WebSocket, so Node 18/20 work too). WebGL runs in software (SwiftShader), slower than a GPU but the same frames.
 // Without a Chromium the caller gets the viewer and renders it on a GPU instead (the platform's client render, or the
-// desktop app). A WebM (browsers without an H.264 encoder) becomes an MP4 with the ffmpeg named by P6CLONE_FFMPEG.
+// desktop app). A WebM (browsers without an H.264 encoder) becomes an MP4 with the ffmpeg named by SCHEDULECRAFT_FFMPEG.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,8 +15,8 @@ import { machineMemBytes } from '../machine.ts';
 
 /** A program from the environment, if it names an existing file. */
 const fromEnv = (name: string): string | null => { const p = process.env[name]; return p && existsSync(p) ? p : null; };
-export const chromiumPath = (): string | null => fromEnv('P6CLONE_CHROMIUM');
-export const ffmpegPath = (): string | null => fromEnv('P6CLONE_FFMPEG');
+export const chromiumPath = (): string | null => fromEnv('SCHEDULECRAFT_CHROMIUM');
+export const ffmpegPath = (): string | null => fromEnv('SCHEDULECRAFT_FFMPEG');
 
 /** The headless browser could not be started or talked to, or could not hold the model: a clean failure for the tool
  *  to report, never a crash. code: what stopped it (the page's own code, e.g. webgl_context_lost, when it said). */
@@ -89,20 +89,20 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
   const failAll = (e: Error) => { died ??= e; for (const w of waiting.values()) w.rej(e); waiting.clear(); };
   const child = spawn(chromium, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
   let stderr = '', gpuCrashed = false;
-  child.on('error', (e) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM could not be started: ${e.message}`)));
-  child.on('exit', (code) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM exited (code ${code}) before the render finished.${stderr ? ` ${stderr.trim()}` : ''}`, /No space left on device|ENOSPC/i.test(stderr) ? 'disk_full' : o.gpu && gpuCrashed ? 'gpu_process_crashed' : undefined)));
+  child.on('error', (e) => failAll(new RenderFailed(`The Chromium at SCHEDULECRAFT_CHROMIUM could not be started: ${e.message}`)));
+  child.on('exit', (code) => failAll(new RenderFailed(`The Chromium at SCHEDULECRAFT_CHROMIUM exited (code ${code}) before the render finished.${stderr ? ` ${stderr.trim()}` : ''}`, /No space left on device|ENOSPC/i.test(stderr) ? 'disk_full' : o.gpu && gpuCrashed ? 'gpu_process_crashed' : undefined)));
   // Chromium logs "GPU process exited unexpectedly" / "GPU process isn't usable" when its graphics process dies
   child.stderr?.on('data', (d) => { stderr = childTail(stderr + String(d)); if (/GPU process (exited unexpectedly|crashed|launch failed|isn't usable)/i.test(stderr)) gpuCrashed = true; });
   const write = child.stdio[3] as NodeJS.WritableStream, read = child.stdio[4] as NodeJS.ReadableStream;
   // a program that is not Chromium closes the pipes at once: those errors end the render, not the server
-  write.on('error', (e: Error) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM does not speak the DevTools protocol: ${e.message}`)));
-  read.on('error', (e: Error) => failAll(new RenderFailed(`The Chromium at P6CLONE_CHROMIUM does not speak the DevTools protocol: ${e.message}`)));
+  write.on('error', (e: Error) => failAll(new RenderFailed(`The Chromium at SCHEDULECRAFT_CHROMIUM does not speak the DevTools protocol: ${e.message}`)));
+  read.on('error', (e: Error) => failAll(new RenderFailed(`The Chromium at SCHEDULECRAFT_CHROMIUM does not speak the DevTools protocol: ${e.message}`)));
   let buf = Buffer.alloc(0), id = 0, pageSession = '', loaded = ' while loading the viewer';
   read.on('data', (d: Buffer) => {
     buf = Buffer.concat([buf, d]);
     for (let z = buf.indexOf(0); z >= 0; z = buf.indexOf(0)) {
       let msg: any;
-      try { msg = JSON.parse(buf.subarray(0, z).toString('utf8')); } catch { failAll(new RenderFailed('The program at P6CLONE_CHROMIUM sent something that is not the DevTools protocol.')); return; } finally { buf = buf.subarray(z + 1); }
+      try { msg = JSON.parse(buf.subarray(0, z).toString('utf8')); } catch { failAll(new RenderFailed('The program at SCHEDULECRAFT_CHROMIUM sent something that is not the DevTools protocol.')); return; } finally { buf = buf.subarray(z + 1); }
       const w = msg.id != null ? waiting.get(msg.id) : undefined;
       if (w) { waiting.delete(msg.id); if (msg.error) w.rej(new Error(msg.error.message)); else w.res(msg.result); }
       // the page's process gone (killed for memory, most often): its calls never answer, so the render ends here
@@ -177,9 +177,9 @@ export async function inChromium<T>(chromium: string, page: string, work: (evalu
   }
 }
 
-/** P6CLONE_RENDER_GPU: auto (the default: the graphics card when Chrome finds one, else the processor draws), on, off
+/** SCHEDULECRAFT_RENDER_GPU: auto (the default: the graphics card when Chrome finds one, else the processor draws), on, off
  *  (always the processor: SwiftShader). */
-export const renderGpu = (): 'auto' | 'on' | 'off' => { const v = process.env.P6CLONE_RENDER_GPU; return v === 'on' || v === 'off' ? v : 'auto'; };
+export const renderGpu = (): 'auto' | 'on' | 'off' => { const v = process.env.SCHEDULECRAFT_RENDER_GPU; return v === 'on' || v === 'off' ? v : 'auto'; };
 /** The renderer that draws: the graphics card, or software (SwiftShader, Mesa's llvmpipe, Windows' WARP: the processor). */
 export interface Renderer { kind: 'gpu' | 'software'; name: string }
 const SOFTWARE = /SwiftShader|llvmpipe|softpipe|Basic Render|WARP|Software/i;
@@ -199,7 +199,7 @@ export function noteGpuFailure(chromium: string, e: RenderFailed, modelBytes: nu
   if (DRIVER_LEVEL.has(e.code!)) gpuDown.set(chromium, e.code!);
   else gpuTooBig.set(chromium, Math.min(gpuTooBig.get(chromium) ?? Infinity, modelBytes));
 }
-/** Forget what the probes and failures said (a test; a changed P6CLONE_RENDER_GPU needs nothing: it is in the key). */
+/** Forget what the probes and failures said (a test; a changed SCHEDULECRAFT_RENDER_GPU needs nothing: it is in the key). */
 export function resetRendererMemory(): void { probes.clear(); gpuDown.clear(); gpuTooBig.clear(); }
 /** What renders on this machine (asked once per Chromium and setting): Chromium started as a render starts it, on an
  *  empty page, naming its WebGL renderer. A card that failed before (noteGpuFailure) is reported as software, for any
@@ -210,7 +210,7 @@ export async function probeRenderer(chromium: string, modelBytes = 0): Promise<R
   let p = probes.get(key);
   if (!p) {
     p = (async () => {
-      if (!gpu) return { renderer: { kind: 'software' as const, name: 'SwiftShader (P6CLONE_RENDER_GPU=off)' }, keep: true };
+      if (!gpu) return { renderer: { kind: 'software' as const, name: 'SwiftShader (SCHEDULECRAFT_RENDER_GPU=off)' }, keep: true };
       // a Linux machine with no graphics device (a server, a container): software, without asking Chromium
       if (process.platform === 'linux' && !existsSync('/dev/dri') && renderGpu() === 'auto') return { renderer: { kind: 'software' as const, name: 'SwiftShader (no graphics device: /dev/dri)' }, keep: true };
       const dir = mkdtempSync(join(tmpdir(), 'p6c4d-probe-')), page = join(dir, 'probe.html');

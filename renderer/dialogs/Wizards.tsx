@@ -155,8 +155,8 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
         <label style={{ display: 'block', margin: '6px 0' }}><input type="radio" checked={format === 'xml'} onChange={() => setFormat('xml')} /> Primavera PM/EPPM - (XML)</label>
         <MspFormatChoice format={format} setFormat={setFormat} />
         <label style={{ display: 'block', margin: '6px 0' }}><input type="radio" checked={format === 'pp'} onChange={() => setFormat('pp')} /> Asta Powerproject - (PP)</label>
-        {format === 'pp' && <div className="muted" style={{ margin: '2px 0 10px 24px' }}>Read without Asta (MPXJ). The clone does not write .pp: to send the project back to Asta, export it as Primavera PM/EPPM - (XML), which Asta imports.</div>}
-        <label style={{ display: 'block', margin: '6px 0', color: '#999' }}><input type="radio" disabled /> Spreadsheet - (XLS) (not available in this clone)</label>
+        {format === 'pp' && <div className="muted" style={{ margin: '2px 0 10px 24px' }}>Read without Asta (MPXJ). ScheduleCraft does not write .pp: to send the project back to Asta, export it as Primavera PM/EPPM - (XML), which Asta imports.</div>}
+        <label style={{ display: 'block', margin: '6px 0', color: '#999' }}><input type="radio" disabled /> Spreadsheet - (XLS) (not available in ScheduleCraft)</label>
       </>}
       {step === 1 && <>
         <h3>Select the type of data to import</h3>
@@ -247,7 +247,7 @@ export function ImportWizard(props: { preload?: { name: string; bytes: Uint8Arra
         <p>File: <b>{file.name}</b></p>
         <p>{plan.filter((p) => p.action !== 'skip').length} project(s) will be imported.</p>
         {verdict === 'fatal' && <p className="sev-error">This file has fatal problems; like P6, the import will be refused. The import log will explain why.</p>}
-        {verdict === 'error' && <p className="sev-warning">This file has errors that make real P6 fail or drop data. The clone will import what it can so you can inspect it.</p>}
+        {verdict === 'error' && <p className="sev-warning">This file has errors that make real P6 fail or drop data. ScheduleCraft will import what it can so you can inspect it.</p>}
       </>}
     </WizardFrame>
   );
@@ -273,7 +273,7 @@ export function ExportWizard(props: { projIds?: string[] }) {
     const ids = msp ? sel.slice(0, 1) : sel;
     const report: string[] = []; // what the file cannot hold (P6 XML: fields with values it has no place for), said after the export
     let bytes: Uint8Array;
-    try { bytes = exportFile(getDb(), format, { version, projIds: ids, encoding, report }); } catch (e) { setError((e as Error).message); return; } // (a save the clone refuses says why and what to do)
+    try { bytes = exportFile(getDb(), format, { version, projIds: ids, encoding, report }); } catch (e) { setError((e as Error).message); return; } // (a save ScheduleCraft refuses says why and what to do)
     const first = projects.find((p) => p.proj_id === ids[0]);
     const base = (first?.proj_short_name ?? 'export').replace(/[\\/:*?"<>|]/g, '_');
     setError(null);
@@ -328,7 +328,7 @@ export function ExportWizard(props: { projIds?: string[] }) {
         <h3>File name</h3>
         <p>Click <b>Finish...</b> to choose where to save the {msp ? FORMAT_INFO[format].label : format.toUpperCase()} file{format === 'xer' ? ` (version ${version})` : ''}.</p>
         {msp && sel.length > 1 && <p className="sev-warning">{sel.length} projects are selected; a Microsoft Project file holds one project, so only the first one is exported.</p>}
-        <p className="muted">After writing, the clone re-reads the file and validates it the same way it validates imports.</p>
+        <p className="muted">After writing, ScheduleCraft re-reads the file and validates it the same way it validates imports.</p>
         {busy && <div style={{ marginTop: 8, padding: 8, border: '1px solid #ccc', background: '#f4f4f4' }}>{busy}</div>}
         {error && <div style={{ marginTop: 8, padding: 8, border: '1px solid #ccc', background: '#fde4e4' }}><b>The .mpp file could not be saved.</b><div style={{ marginTop: 4 }}>{error}</div><div className="muted" style={{ marginTop: 4 }}>Microsoft Project XML or MPX can be exported without Microsoft Project.</div></div>}
       </>}

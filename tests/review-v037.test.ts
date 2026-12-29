@@ -19,7 +19,7 @@ const FIX = join(import.meta.dirname, 'fixtures', 'navisworks');
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
 /** A child server's environment with a temp folder of its own: its recovery folder (and what it adopts from earlier
  *  runs, saved at exit beside their files) stays out of the shared one */
-const isolated = () => { const t = tmp('p6-child-'); return { ...process.env, TEMP: t, TMP: t, TMPDIR: t, P6CLONE_MAX_HANDLES: undefined }; };
+const isolated = () => { const t = tmp('p6-child-'); return { ...process.env, TEMP: t, TMP: t, TMPDIR: t, SCHEDULECRAFT_MAX_HANDLES: undefined }; };
 
 test('N-37-1: every 4D export of an .nwc model carries the IFC4 it was made into', { timeout: 120_000 }, async () => {
   const o = (await call('open_model', { path: join(FIX, 'hello.nwc') })).d;
@@ -121,7 +121,7 @@ test('push 2: a reservation for work needs memory, not a project slot (with ever
   assert.ok(sessions.has(a.handle) && sessions.has(b.handle));
 });
 
-const RVT = process.env.P6CLONE_RVT_SAMPLE || 'D:/Backup/Documents/ConREM/1. Semester 1 & 2 Helsinki/2. Semester 2/Applied Product Modelling/Project/APM GROUP 7 SUBMISSION FILES/3. Design Files/Architecture (REVIT)/Architecture Model Reference.rvt';
+const RVT = process.env.SCHEDULECRAFT_RVT_SAMPLE || 'D:/Backup/Documents/ConREM/1. Semester 1 & 2 Helsinki/2. Semester 2/Applied Product Modelling/Project/APM GROUP 7 SUBMISSION FILES/3. Design Files/Architecture (REVIT)/Architecture Model Reference.rvt';
 test('N-37-1: every 4D export of an .rvt model carries the IFC4 it was made into', { skip: !existsSync(RVT) && 'the Revit sample is not on this machine', timeout: 300_000 }, async () => {
   const o = (await call('open_model', { path: RVT, geometry: false })).d;
   const H = { handle: o.handle, owner_key: o.owner_key };
@@ -187,7 +187,7 @@ test('stdio: server_status answers within seconds while a long step holds the ma
 test('a project busy with a long call is checkpointed; one with a change in progress waits for the change to end', { timeout: 60_000 }, async () => {
   const { config, exclusive, scheduleCheckpoint, changeAsync } = await import('../mcp/runtime.ts');
   const { readdirSync } = await import('node:fs');
-  const files = (h: string) => { const out: string[] = []; const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(join(d, e.name)); else if (e.name.startsWith(h)) out.push(e.name); } }; walk(join(tmpdir(), '.p6clone-recovery')); return out; };
+  const files = (h: string) => { const out: string[] = []; const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(join(d, e.name)); else if (e.name.startsWith(h)) out.push(e.name); } }; walk(join(tmpdir(), '.schedulecraft-recovery')); return out; };
   const was = config.checkpointMs; config.checkpointMs = 30;
   try {
     const p = (await call('new_project', { currency: 'USD', id: 'CKB', start: '2026-03-02' })).d;

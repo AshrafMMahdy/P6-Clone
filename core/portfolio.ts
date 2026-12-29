@@ -1,4 +1,4 @@
-// Project portfolios. P6 keeps portfolios in its database (not in XER files); the clone stores them in the
+// Project portfolios. P6 keeps portfolios in its database (not in XER files); ScheduleCraft stores them in the
 // internal table _PORTFOLIO (never exported). A portfolio is either a fixed list of projects or a filter rule.
 import { addField, rows, table, type Db, type Row } from './db.ts';
 import { parseP6Date } from './dates.ts';

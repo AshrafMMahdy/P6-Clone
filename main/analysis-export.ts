@@ -1,5 +1,5 @@
 // Export of an analysis, run as a child process so a long tool never blocks the window: the app's saved database is read, a session
-// is made of it for the MCP server's own engine (the bundle dist/p6clone-mcp-app.cjs: the name is how mcp/compute.ts finds the file its
+// is made of it for the MCP server's own engine (the bundle dist/schedulecraft-mcp-app.cjs: the name is how mcp/compute.ts finds the file its
 // compute worker threads run), the tool is called with `export: <folder>` and its answer is printed as JSON on stdout.
 //   request on stdin, its first line: { file (the export's snapshot of the database), tool, args, hoursPerDay, scope?, others?, progress? }
 //     a later line "cancel" cancels the call as notifications/cancelled does: the tool stops at its next step and answers what it did

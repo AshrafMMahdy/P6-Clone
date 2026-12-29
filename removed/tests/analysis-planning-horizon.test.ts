@@ -14,7 +14,7 @@ import { planningHorizon, statusOf, WEIGHTS, type HorizonResult } from '../core/
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8'));
 const at = (d: string) => parseP6Date(`${d} 00:00`)!;
@@ -156,7 +156,7 @@ test('calendar days for the windows, working days for float and drift (Monday to
 // ------------------------------------------------------------------------------------------------ not assessed
 
 test('not assessed: no data date (no fall back to the earliest start or to 2000-01-01), no resources in the file, a milestone, no float, no planned finish, a loop', () => {
-  // the sample with no data date: the source would anchor at the earliest start; the clone has no anchor and says so; with a status_date it works
+  // the sample with no data date: the source would anchor at the earliest start; ScheduleCraft has no anchor and says so; with a status_date it works
   const aurora = readXerFile(sampleCopy('Aurora_Tower_Baseline.xer')).db;
   const none = planningHorizon(aurora, {});
   assert.equal(none.result, 'not_assessed');

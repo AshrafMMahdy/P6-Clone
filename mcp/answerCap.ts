@@ -1,9 +1,9 @@
 /**
  * The answer-size rule (item 26, owner 2026-11-28: "Answer Size - Agreed, unify it"): the White Hat IQ platform's own long-result
- * rule, copied from its shared/chat-engine/server/resultCap.ts so that the clone holds the same rule when it runs without the
+ * rule, copied from its shared/chat-engine/server/resultCap.ts so that ScheduleCraft holds the same rule when it runs without the
  * platform (the desktop app, an outside agent on its MCP). An answer over the limit is cut BY STRUCTURE — lists to their first
  * items with a count of the rest, long text clipped in the middle — and the whole answer is in a file whose path the answer names.
- * Behind the platform an answer the clone has cut already fits the platform's rule, so it is never cut twice.
+ * Behind the platform an answer ScheduleCraft has cut already fits the platform's rule, so it is never cut twice.
  */
 
 const MORE = (n: number): string => `… +${n} more (the whole answer is in the file named by result_truncated)`;

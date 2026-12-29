@@ -1,11 +1,11 @@
-// MPXJ is the reference for what a Microsoft Project file means: the same library the clone reads .mpp files with (core/msp/mpp.ts), asked for its own
-// reading of the file as JSON (tests/mpxj-reference.ts). The clone's reader and writer are held to it, quantity by quantity, so a value that is
+// MPXJ is the reference for what a Microsoft Project file means: the same library ScheduleCraft reads .mpp files with (core/msp/mpp.ts), asked for its own
+// reading of the file as JSON (tests/mpxj-reference.ts). ScheduleCraft's reader and writer are held to it, quantity by quantity, so a value that is
 // 100 times too high or in the wrong unit cannot hide behind a test that agrees with the code.
-//   READ   a file -> the clone's reading of it (an .mpp through the repo's own MPXJ conversion to Microsoft Project XML) must equal MPXJ's reading
+//   READ   a file -> ScheduleCraft's reading of it (an .mpp through the repo's own MPXJ conversion to Microsoft Project XML) must equal MPXJ's reading
 //          of the same file: costs (budget, actual, remaining), work and units, rates, durations and remaining durations, lags, total and free slack,
 //          percent complete, start / finish / actual dates.
-//   WRITE  a P6 project -> the clone writes Microsoft Project XML -> MPXJ reads it -> MPXJ's values must equal the P6 values.
-// Skipped, with the reason, where Java or MPXJ's pinned jars are not available, unless P6CLONE_REQUIRE_REFERENCE=1: then the skip is a failure with the same
+//   WRITE  a P6 project -> ScheduleCraft writes Microsoft Project XML -> MPXJ reads it -> MPXJ's values must equal the P6 values.
+// Skipped, with the reason, where Java or MPXJ's pinned jars are not available, unless SCHEDULECRAFT_REQUIRE_REFERENCE=1: then the skip is a failure with the same
 // message (the release workflow sets it, after fetching the jars and installing Java, so the reference check cannot be skipped there).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,13 +36,13 @@ const MPPS: [file: string, why: string][] = [
   ['Bel-Egypt Schedule Rev.1.mpp', 'no resources: 135 tasks with 62 lags and 84 slacks (the schedule side alone)'],
 ];
 
-test('READ: the clone reads the sample .mpp files with the values MPXJ reads from the same files', { timeout: 900_000 }, async (t) => {
+test('READ: ScheduleCraft reads the sample .mpp files with the values MPXJ reads from the same files', { timeout: 900_000 }, async (t) => {
   if (skipWithoutReference(t)) return;
   const total: Record<string, number> = {};
   for (const [f] of MPPS) {
     const path = join(SAMPLE_MPPS, f);
     const xml = await mppToMspdi(path), { db, findings } = parseMspdi(xml, { converted: true });
-    // an .mpp is never one of the clone's old files, with the conversion's flag or by its own bytes (MPXJ's writer adds what the old writer never wrote)
+    // an .mpp is never one of ScheduleCraft's old files, with the conversion's flag or by its own bytes (MPXJ's writer adds what the old writer never wrote)
     assert.equal(findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE').length, 0, f);
     assert.equal(parseMspdi(xml).findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE').length, 0, `${f}: also without the flag`);
     const r = compare(mpxjRead(path), viewOf(db, 'read'));
@@ -77,7 +77,7 @@ test('READ: a rate is per hour whatever its StandardRateFormat (minute, hour, da
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-/** The project MPXJ reads from what the clone wrote. */
+/** The project MPXJ reads from what ScheduleCraft wrote. */
 function viaClone(db: Db): { ref: MpxjProject; xml: string } {
   const dir = mkdtempSync(join(tmpdir(), 'p6write-'));
   try {
@@ -109,10 +109,10 @@ test('WRITE: money of one assignment, known by hand: 1234.50 with 200 spent is 1
   assert.deepEqual([m.cost, m.actual_cost, m.remaining_cost], [1234.5, 200, 1034.5]);
 });
 
-test('an old file of the clone (plain units, no stamp), saved again, is read by MPXJ with the right money; the same file read by the clone first says it is old', { timeout: 120_000 }, (t) => {
+test('an old file of ScheduleCraft (plain units, no stamp), saved again, is read by MPXJ with the right money; the same file read by ScheduleCraft first says it is old', { timeout: 120_000 }, (t) => {
   if (skipWithoutReference(t)) return;
   const db = sample('130 TRIAL.xer');
-  // the file as the clone wrote it before this revision: currency in plain units, no format stamp
+  // the file as ScheduleCraft wrote it before this revision: currency in plain units, no format stamp
   // (the old writer wrote no currency elements: a file with them is not one of its)
   const old = writeMspdi(db).replace(', format 2</Alias>', '</Alias>').replace(/<(Currency(?:Digits|Symbol|Code|SymbolPosition))>[^<]*<\/\1>/g, '').replace(/<(Cost|ActualCost|RemainingCost)>([^<]*)<\/\1>/g, (_x, tag, v) => `<${tag}>${Number(v) / 100}</${tag}>`);
   const opened = parseMspdi(old);
@@ -172,14 +172,14 @@ test('WRITE: money text is the reference\'s: an assignment\'s costs and a custom
     assert.deepEqual(asgOf(a.asg), asgOf(b.asg), 'assignment costs: the same text as the reference');
     assert.deepEqual(a.cost.filter(Boolean), b.cost.filter(Boolean), 'custom Cost values: the same text as the reference');
     assert.equal(a.cost.filter(Boolean).length, amounts.length);
-    // a Number field is written as it is stored (the reference normalises its own text; the clone does not round what it was given)
+    // a Number field is written as it is stored (the reference normalises its own text; ScheduleCraft does not round what it was given)
     const stored = tasks.map((x) => rows(db, 'UDFVALUE').find((q) => q.fk_id === x.task_id && q.udf_type_id === rows(db, 'UDFTYPE').find((u) => u.udf_type_label === 'Weight')!.udf_type_id)!.udf_number);
     assert.deepEqual(a.num.filter(Boolean).sort(), [...stored].sort(), 'Number custom values: as stored in the project (the edit that set them keeps up to 6 decimals; the writer adds no rounding of its own)');
     assert.ok(stored.some((x) => /\.\d{4,}/.test(x)), `a value with more than 3 decimals is among them: ${stored.join(' ')}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber, the clone aliases kept) is Microsoft Project\'s representation: format rule, no finding, the reference\'s values', { timeout: 120_000 }, (t) => {
+test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber, ScheduleCraft aliases kept) is Microsoft Project\'s representation: format rule, no finding, the reference\'s values', { timeout: 120_000 }, (t) => {
   if (skipWithoutReference(t)) return;
   const old = readFileSync(join(import.meta.dirname, 'fixtures', 'old-clone-writer.xml'), 'utf8');
   const dir = mkdtempSync(join(tmpdir(), 'p6old-'));
@@ -188,7 +188,7 @@ test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber,
     writeFileSync(file, old);
     const via = mpxjResave(file);
     writeFileSync(again, via);
-    // the premise: MPXJ's writer never writes BuildNumber and keeps the aliases of the clone's custom fields
+    // the premise: MPXJ's writer never writes BuildNumber and keeps the aliases of ScheduleCraft's custom fields
     assert.ok(!/<BuildNumber>/.test(via) && /P6 Activity ID/.test(via) && /P6 Schedule Rules/.test(via));
     const opened = parseMspdi(via);
     assert.equal(opened.findings.filter((f) => f.code === 'MSP_OLD_CLONE_FILE').length, 0, 'not read as the old writer\'s');
@@ -200,7 +200,7 @@ test('A1: the same old-writer file after a re-save through MPXJ (no BuildNumber,
     assert.equal(r.diffs.length, 0, report('old file re-saved by MPXJ', r));
     compared(r, 'assignment cost');
     assert.equal(mpxjRead(again).assignments.find((x) => x.cost)!.cost, 12.345);
-    // and saved in place by the clone, its costs are not multiplied again
+    // and saved in place by ScheduleCraft, its costs are not multiplied again
     const saved = writeMspdi(opened.db);
     assert.deepEqual([...saved.matchAll(/<Assignment>(?:(?!<\/Assignment>)[\s\S])*?<Cost>([^<]*)<\/Cost>/g)].map((m) => m[1]), [...via.matchAll(/<Assignment>(?:(?!<\/Assignment>)[\s\S])*?<Cost>([^<]*)<\/Cost>/g)].map((m) => m[1]));
   } finally { rmSync(dir, { recursive: true, force: true }); }

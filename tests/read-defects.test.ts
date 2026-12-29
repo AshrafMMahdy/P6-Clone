@@ -1,6 +1,6 @@
 // Two read problems found by the platform's corpus run on whiq-v0.1.51 (cloneParity, 2026-10-31):
 // - a file with %E after each table (and after rows) was read only up to its first %E: "No PROJECT rows";
-// - an activity the clone cannot identify (a row made from a damaged line) was listed by read_table, then missing from the
+// - an activity ScheduleCraft cannot identify (a row made from a damaged line) was listed by read_table, then missing from the
 //   repaired copy, with nothing at open time saying so: the platform logged it as a clone fault (clone_row_missing).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

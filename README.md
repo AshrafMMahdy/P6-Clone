@@ -1,4 +1,4 @@
-# P6 Clone
+# ScheduleCraft
 
 A local desktop clone of Primavera P6 Professional, built to test XER / P6 XML files written by a scheduling agent.
 It imports, validates, schedules (CPM), progresses, levels and exports schedules the way P6 does, and tells you exactly why P6 would accept or reject a file.
@@ -15,9 +15,9 @@ npm install
 npm start
 ```
 
-`npm start` builds `dist/` and opens the app. Projects are stored in a local database file (`%APPDATA%/p6-clone/p6clone-db.json`) and persist between sessions, like P6's database.
+`npm start` builds `dist/` and opens the app. Projects are stored in a local database file (`%APPDATA%/schedulecraft/schedulecraft-db.json`) and persist between sessions, like P6's database.
 
-**As a normal Windows program:** `npm run package` creates `release/P6 Clone/P6 Clone.exe` (no installer needed) and a shortcut `release/P6 Clone.lnk` with the app icon. Copy the shortcut to your Desktop or Start menu. The packaged app and `npm start` share the same database.
+**As a normal Windows program:** `npm run package` creates `release/ScheduleCraft/ScheduleCraft.exe` (no installer needed) and a shortcut `release/ScheduleCraft.lnk` with the app icon. Copy the shortcut to your Desktop or Start menu. The packaged app and `npm start` share the same database.
 
 Automation flags: `npm start -- --import "path\file.xer"` opens the Import wizard on that file; `--user-data <dir>` uses a separate database.
 
@@ -41,25 +41,25 @@ Automation flags: `npm start -- --import "path\file.xer"` opens the Import wizar
 - **Cut and Paste move activities** like P6 (same Activity IDs, relationships, assignments, codes, steps and notes; new IDs only if they clash in another project). Right-click menus in the table and Gantt chart include Cut / Copy / Paste, Link, Dissolve, Fill Down, Assign Activity Codes and Renumber Activity IDs.
 - **Reports** (Tools > Reports): P6's standard reports in groups (Schedule, Progress, Earned Value, Cost, Resources): schedule by WBS, critical, late, not started / in progress / completed, started or finished in the last 30 days, starting in the next 30 days, lookahead, milestones, total float, negative float, constraints, open ends, relationships (with relationship free float and driving), baseline variance, earned value by activity and by WBS, activity cost, WBS cost, cost by account, resource list, assignments by resource and by activity, resource usage by month. **Report Wizard** (subject area: activities, resource assignments, WBS, resources or relationships; columns; filter, including your own filters; group and sort; title and group) saves your reports with the project (Modify, Copy, Delete; one undoable step). **Run Report** outputs as in P6: Print Preview, Direct to Printer, HTML File, ASCII Text File (CSV), plus PDF and Excel; printed reports use Page Setup and print every row with column titles on each page.
 - **Earned value** as P6 calculates it (baseline budget at completion; planned value from the baseline dates at the data date; earned value from % complete; actual cost; ETC = remaining cost; EAC, SV, CV, SPI, CPI, VAC, schedule and performance % complete) as activity columns and in the built-in **Earned Value Layout** (View > Layout > Open; also Baseline Comparison and Cost Loading layouts). New default filters: Late Activities, Constrained, Started / Finished in the Last 30 Days, Starting / Finishing in the Next 30 Days.
-- **Any language in the schedule**: P6 writes XER in the Windows code page of the computer that exported it (Windows-1256 on Arabic Windows, 1251 Cyrillic, 1253 Greek, 1255 Hebrew, 1250 Central European, GBK / Big5 / Shift_JIS). The clone recognises the code page from the text (so Arabic P6 exports read correctly) and lets you choose it in the import wizard (CLI `--encoding`, MCP `open_file` `encoding`). Exports write the code page P6 would use for the text (Windows-1252, or e.g. 1256 when there is Arabic; UTF-8 only when no single code page holds it), selectable in the export wizard (CLI `--out-encoding`, MCP `save` `encoding`). An MCP handle remembers the encoding its XER / MPX file was read in (UTF-8 with or without BOM, Windows-1256, 1252...), and `save` without `encoding` writes in it, BOM as read, so an opened file comes back the same but for what was edited (and the export date); when the text no longer fits that code page it is written as P6 would and `save` says so in `notes`. A new project, or one read from XML, chooses as above; an explicit `encoding` always wins. P6 XML, Excel and HTML are Unicode; report CSVs carry a byte-order mark for Excel. PDFs from the CLI/MCP embed a TrueType font for non-Latin text, with Arabic letters joined and right-to-left text in visual order (the CLI and MCP ship DejaVu Sans in `fonts/`, copied to `dist-cli/fonts/` by `npm run build:cli`: keep that folder beside the bundles; `--font` / `settings.font_path` / `P6CLONE_FONT` choose another .ttf, e.g. a CJK font, and system fonts are tried last). The desktop app's own printouts use the system's fonts directly.
+- **Any language in the schedule**: P6 writes XER in the Windows code page of the computer that exported it (Windows-1256 on Arabic Windows, 1251 Cyrillic, 1253 Greek, 1255 Hebrew, 1250 Central European, GBK / Big5 / Shift_JIS). ScheduleCraft recognises the code page from the text (so Arabic P6 exports read correctly) and lets you choose it in the import wizard (CLI `--encoding`, MCP `open_file` `encoding`). Exports write the code page P6 would use for the text (Windows-1252, or e.g. 1256 when there is Arabic; UTF-8 only when no single code page holds it), selectable in the export wizard (CLI `--out-encoding`, MCP `save` `encoding`). An MCP handle remembers the encoding its XER / MPX file was read in (UTF-8 with or without BOM, Windows-1256, 1252...), and `save` without `encoding` writes in it, BOM as read, so an opened file comes back the same but for what was edited (and the export date); when the text no longer fits that code page it is written as P6 would and `save` says so in `notes`. A new project, or one read from XML, chooses as above; an explicit `encoding` always wins. P6 XML, Excel and HTML are Unicode; report CSVs carry a byte-order mark for Excel. PDFs from the CLI/MCP embed a TrueType font for non-Latin text, with Arabic letters joined and right-to-left text in visual order (the CLI and MCP ship DejaVu Sans in `fonts/`, copied to `dist-cli/fonts/` by `npm run build:cli`: keep that folder beside the bundles; `--font` / `settings.font_path` / `SCHEDULECRAFT_FONT` choose another .ttf, e.g. a CJK font, and system fonts are tried last). The desktop app's own printouts use the system's fonts directly.
 - **Big files**: an XER of any size up to and beyond 512 MB opens and saves (it is read and written in pieces, never as one string). A parsed file holds about 1.7x its size in memory (a 66 MB XER, 24,327 activities: 111 MB of heap after a collection; `projects_mb` counts that plus a quarter for undo and schedule work, 2.1x; a file under 4 MB is counted at the 3x estimate); opening it with P6's import checks (validation and the saved-dates comparison) peaks at about 6.8x of the file in the whole process (449 MB, Node's own ~79 MB included) and settles at 6.1x (400 MB) once the parse's garbage is collected; reading every table of it page by page (`read_table`, 955 pages) peaks at 7.0x (447-467 MB, with every page carrying its rows in `structuredContent` and again as compact JSON text, as the MCP spec asks - 187 MB on the wire for the 955 pages, 201 MB before; it was 10.7x, 702 MB, before the text was compact, a leak of every answer was closed and the leftovers collected). `MALLOC_ARENA_MAX=1` in the server's environment takes about 50 MB more off (the allocator's freed blocks). `node scripts/measure-memory.ts [file.xer ...]` prints heap and peak memory per stage.
 - **Printing and PDF** (File > Page Setup / Print Preview / Print / Save as PDF): the Activities window prints the whole layout, every row on as many pages as needed, like P6. Page Setup chooses the paper (Letter to A1), orientation, margins and text size; what to print (columns and Gantt chart side by side with an adjustable split, columns only, or Gantt chart only); which columns (any column, in any order, independent of the screen layout); relationship lines, baseline bars, legend, grid lines and the timescale range; header and footer bands (left / center / right) with variables such as [Project Name], [Data Date] and [Page] of [Pages]. Column titles and the timescale repeat on every page. Other windows print what is on screen.
 - **Excel** (File > Export to Excel / Import from Excel): P6-style workbook with TASK (activities), TASKPRED (relationships), RSRC (resources) and TASKRSRC (assignments) sheets, field names in row 1 and titles in row 2, durations in days and real Excel dates. Edit it and import it back: new and changed activities, relationships, resources and assignments, "Y" in Delete This Row deletes (a relationship row whose type was edited replaces that relationship; only a new row adds one, so a pair the file holds as SS + FF stays so); the import lists what will change, asks first and is one undoable step. Calculated columns (status, dates, float) are ignored like P6 ignores them.
 - **Microsoft Project**: File > Import / Export also read and write MSPDI XML and MPX; .mpp goes through your installed Microsoft Project (it converts to/from XML in the background). The MCP server reads .mpp without Microsoft Project, through MPXJ (LGPL, unmodified) and a small Java runtime shipped in `mpxj/` beside it.
-- **Asta Powerproject** (item 61): File > Import > Asta Powerproject - (PP), and the MCP server's `open_file` / `import_file`, read a .pp without Asta, through the same MPXJ (a .pp of Powerproject 13 on is a SQLite database: the sqlite-jdbc jar beside MPXJ), as the Microsoft Project XML MPXJ makes of it: Asta's report date is the data date, its unique task IDs the Activity IDs, its actual and remaining durations the progress (% complete is the duration % complete, as Asta's own export to Primavera gives; Asta's own % complete and the project's title are not read). Asta keeps a baseline in a .ppb file of its own beside the project, so a .pp carries none. The clone does not write .pp: send the project back to Asta as P6 XML (Asta imports it with its baselines) or Microsoft Project XML; `save` to a .pp path is refused, saying so.
-  An MSPDI file opened and saved back keeps everything the clone did not edit, element for element (`core/msp/keep.ts`):
+- **Asta Powerproject** (item 61): File > Import > Asta Powerproject - (PP), and the MCP server's `open_file` / `import_file`, read a .pp without Asta, through the same MPXJ (a .pp of Powerproject 13 on is a SQLite database: the sqlite-jdbc jar beside MPXJ), as the Microsoft Project XML MPXJ makes of it: Asta's report date is the data date, its unique task IDs the Activity IDs, its actual and remaining durations the progress (% complete is the duration % complete, as Asta's own export to Primavera gives; Asta's own % complete and the project's title are not read). Asta keeps a baseline in a .ppb file of its own beside the project, so a .pp carries none. ScheduleCraft does not write .pp: send the project back to Asta as P6 XML (Asta imports it with its baselines) or Microsoft Project XML; `save` to a .pp path is refused, saying so.
+  An MSPDI file opened and saved back keeps everything ScheduleCraft did not edit, element for element (`core/msp/keep.ts`):
   notes, baselines, fixed costs, deadlines, contours, custom fields and their definitions, outline codes, leaf WBS
   codes, initials, timephased data, the project summary task, blank rows, unassigned assignments, resource calendars,
   views and anything else the file carries, with every task, resource, assignment and calendar UID. An element whose
-  inputs were edited is written by the clone (and work figures Microsoft Project derives from it, such as an
+  inputs were edited is written by ScheduleCraft (and work figures Microsoft Project derives from it, such as an
   assignment's timephased data, are left for Project to recalculate); elements the file did not have are added only when
-  they carry a change; the clone's own custom fields (P6 Activity ID...) are not written into a file that did not have
+  they carry a change; ScheduleCraft's own custom fields (P6 Activity ID...) are not written into a file that did not have
   them. P6 custom fields (UDFs) of activities and resources are carried both ways (`core/msp/custom-fields.ts`): each is
   written into a free Microsoft Project custom field of its kind (Text, Number, Cost, Start, Finish, Date) under its P6
   name, a file's aliased custom fields open as P6 custom fields, and the fields that do not fit the format's slots (or
   have no Microsoft Project counterpart: project, WBS, assignment, expense, role) are named in the save's notes. A task's links are kept one by one: an edit rewrites
   only the link it changed (type and lag, in that link's own
-  lag format, a percentage staying a percentage); links the clone does not import (from summary tasks, other projects)
+  lag format, a percentage staying a percentage); links ScheduleCraft does not import (from summary tasks, other projects)
   stay. An edited calendar keeps its UID, GUID, base calendar, work weeks and exceptions: only the week days whose hours
   changed and the exceptions on changed days are written anew (an exception covering a changed day goes on for its
   other days under its own name, as day ranges). A resource whose calendar changed keeps its own resource calendar,
@@ -72,21 +72,21 @@ Automation flags: `npm start -- --import "path\file.xer"` opens the Import wizar
   remaining work after the status date), so an untouched chain lands where Project put it; a started task whose
   progress was set since (actual dates, remaining duration or % complete, by an edit, Update Progress or a timesheet)
   goes on from the data date as in P6, since the work done the file gave no longer holds; finished tasks keep
-  Project's dates. A file the clone wrote from P6 names the P6 build whose rules made its dates (`P6 Schedule Rules`
+  Project's dates. A file ScheduleCraft wrote from P6 names the P6 build whose rules made its dates (`P6 Schedule Rules`
   custom field definition, e.g. 6.x milestones one minute into a period) and F9 applies them again. Not kept: whitespace between elements and comments
   outside elements; a recurring exception one of whose days was edited (its other days stay, as day ranges).
 - **Timesheets** window (periods, entry, submit/approve/reject) and **Tools > Apply Actuals**; **Risks** window (register, probability/impact matrix, Monte Carlo schedule risk analysis); **Enterprise > Project Portfolios**.
 - **Resource curves**: an assignment's curve (Resources tab, Curve column) shapes how its units are spread in usage profiles and spreadsheets.
 - **AI assistant** (optional, off by default): Edit > AI Assistant Settings: provider (Anthropic, OpenAI, OpenRouter, LM Studio, Ollama or any OpenAI-compatible server), URL, model, API key, plus optional extra request parameters as JSON (temperature, top_p, max_tokens, ...). The key is encrypted with Windows' protection and kept by the app's background process (never in the project database). When enabled, a softly glowing strip stays on the right edge; clicking it (or Ctrl+Shift+A) opens the chat beside it and the window makes room, so nothing is covered. The panel opens by itself the first time; after that only with "Open on startup" ticked in its header. The message box grows with the text up to 10 lines and then scrolls; the send button is the arrow inside it (Enter also sends); the assistant reads the open project through lookups (summary, activity search, activity details, WBS, critical path, schedule health, resources), so it works on very large programmes, and activity IDs in its answers jump to the activity. It also teaches: ask how to do something and it gives the steps with this app's real menu paths and explains the P6 idea behind them. With "Let the assistant operate the app" on (the default), ask it to do the task and you watch it happen: a labelled cursor moves to each control, menus open on screen with the item highlighted, fields are typed in, and edits use the same operations as the headless CLI. Every change is one undoable step (Ctrl+Z) and deletions ask first. It can also plan from scratch: in an empty app ask for, say, "a schedule for a five-story office building" and it creates the project, the WBS, activities with durations and logic and a calendar, schedules it, checks it, and lists its assumptions (a real run built 95 activities and 137 relationships in about 4 minutes). Before planning it looks through the other projects in the database (project_summary with projects, and any lookup can read a project by ID) to learn how similar work was structured; if one is close, it may copy it (copy_project) and adapt it instead of starting fresh. Copying is its choice, never required, and the past project is never changed. Deletions inside a project the assistant itself created skip the confirmation; anywhere else they still ask. Project data goes to the provider you choose; use a local server to keep it on your computer.
 - **What the assistant can do** (with "Let the assistant operate the app" on), each step visible on screen, with the engine's tool names (item 29.5): `ui` works the screen as you do — `menu` opens a menu command visibly, `click` moves a cursor to a button, tab, label or list row (`row` names the row where several share a name), `type` types into a dialog's field by its label, `select` selects an activity, `screen` (the default) reads the window and the open dialog (its fields with their values, buttons and lists), and every answer gives the screen after it; Undo and Redo are Edit > Undo / Redo, and printing is File > Page Setup (every setting), then Print Preview / Print / Save as PDF for you to press. `edit` changes the project with the operations below (one undoable step; a report of its own is the operation `create_report`, sent alone, which plays the Report Wizard step by step); `report` lists the reports, and `run` shows one and reads its rows or, with `output`, opens Run Report with that output chosen; `save` writes the open project into the chat's working folder for the agent's engine tools. It can also read any project in the database (`project_summary {all_projects: true}`; every lookup takes a project ID), plan a new schedule or copy and adapt a past one, export or import Excel. An argument a call gave and the tool did not use is said in its answer. Lookups, in the engine's vocabulary: `project_summary` (with the projects, WBS and dictionaries), `get_activity` (with its trace), `activity_table` (with the engine's filters, `critical: true` the critical path), `usage` at the data date (earned value, the resources' assignments). The panel is the White Hat IQ Scheduler Agent running inside the app: its conversations, memory and context are the agent's own (the `Agent` folder of the app's data folder); with the agent off or not installed the panel says so and why.
-- **File > Export**: XER (choose P6 version 5.0 … 24.12) or P6 XML. After writing, the clone re-reads the file and validates it.
+- **File > Export**: XER (choose P6 version 5.0 … 24.12) or P6 XML. After writing, ScheduleCraft re-reads the file and validates it.
 
 ## Headless P6 for your agent: CLI and MCP server
 
 The same engine as the desktop app, with no window: an agent can create, open, edit, schedule, review and save real
 XER files the way a scheduler does in P6. Two front doors, one engine:
 
-- **CLI** (`cli/p6clone.ts`): one command per call; each call reads and writes files. Simplest when the agent can run shell commands.
+- **CLI** (`cli/schedulecraft.ts`): one command per call; each call reads and writes files. Simplest when the agent can run shell commands.
 - **MCP server** (`mcp/server.ts`): projects stay **open in memory** between calls (a 70 MB XER is read once), every change can be **undone**, and nothing touches disk until `save`. Best for long editing sessions on big programmes, or agents that cannot run commands.
 
 Both read XER, P6 XML, Microsoft Project XML and MPX (detected from the content; for P6 XML the XER field-list checks are skipped) and write P6 XML when the output path ends in `.xml`, else XER.
@@ -97,24 +97,24 @@ Both run on Node 24 directly. For older Node (18+), or to copy into a sandbox wi
 node scripts/build-cli.mjs
 ```
 
-That writes `dist-cli/p6clone.cjs` and `dist-cli/p6clone-mcp.cjs` (under 1 MB each, no dependencies), plus `dist-cli/models/` and `dist-cli/ort/` (the schedule reasoner's model and its 14 MB WebAssembly runtime with its licences, for the desktop app's optimiser; copy them along, or the tool says the model is missing, and `server_status` shows `reasoner.loaded`). The release smoke runs every analysis tool on a bundle folder: `node scripts/release-smoke.mjs dist-cli`.
+That writes `dist-cli/schedulecraft.cjs` and `dist-cli/schedulecraft-mcp.cjs` (under 1 MB each, no dependencies), plus `dist-cli/models/` and `dist-cli/ort/` (the schedule reasoner's model and its 14 MB WebAssembly runtime with its licences, for the desktop app's optimiser; copy them along, or the tool says the model is missing, and `server_status` shows `reasoner.loaded`). The release smoke runs every analysis tool on a bundle folder: `node scripts/release-smoke.mjs dist-cli`.
 
 ### CLI
 
 ```bash
-node cli/p6clone.ts new --id TWR-A --name "Tower A" --start 2026-03-01 --out tower.xer
+node cli/schedulecraft.ts new --id TWR-A --name "Tower A" --start 2026-03-01 --out tower.xer
 ```
 
 ```bash
-node cli/p6clone.ts edit tower.xer --ops ops.json --schedule --out tower.xer
+node cli/schedulecraft.ts edit tower.xer --ops ops.json --schedule --out tower.xer
 ```
 
 ```bash
-node cli/p6clone.ts query tower.xer find --critical --starts-before 2026-06-30 --json
+node cli/schedulecraft.ts query tower.xer find --critical --starts-before 2026-06-30 --json
 ```
 
 ```bash
-node cli/p6clone.ts review tower.xer --json
+node cli/schedulecraft.ts review tower.xer --json
 ```
 
 | Command | What it does | Exit code |
@@ -178,7 +178,7 @@ its lookups all count every day at the hours per day of Edit > User Preferences.
 | `update_wbs` | `code, new_code?, name?, parent?` (move; `""` = top level) |
 | `add_code_type`, `add_code_value`, `assign_code` | activity, project or resource codes (`subject`): `name, scope?, max_length?` (default 20, at most 60; a longer value is refused, never cut)`, values?: [{code, name?, parent?}]`; `type, code, name?, parent?`; `type, value` (`""` removes) on an `activity`, `project` or `resource` |
 | `add_udf`, `set_udf`, `update_udf`, `clear_udfs` | `name, subject?: activity\|wbs\|project\|resource\|assignment, data_type?: text\|number\|integer\|cost\|start_date\|finish_date`; `udf, value` on an `activity`, `wbs`, `project` or `resource`; `udf, new_name, subject?`; `project?, subject?, udf?`: every UDF value of the project's activities, WBS, assignments and the project in one step (shared resource values only with `subject: resource`) |
-| `set_notebook` | `text, topic?` (default Notes; a topic of that name is reused, else added once; text `""` removes that topic's memo, answering `removed: true` or `false` when there was none, and the topic itself always stays) and `activity` (+`project?`), or `project` alone: the project's notebook, as P6 keeps it (a WBSMEMO on the project's root WBS node, under a topic available for projects and WBS; written to XER and P6 XML `ProjectNote`, shown by `project_summary` as `notebook`). Refused on a Microsoft Project XML / MPX handle (`unsupported_for_format`): Project has no notebook topics, and the clone writes no notebooks to its files |
+| `set_notebook` | `text, topic?` (default Notes; a topic of that name is reused, else added once; text `""` removes that topic's memo, answering `removed: true` or `false` when there was none, and the topic itself always stays) and `activity` (+`project?`), or `project` alone: the project's notebook, as P6 keeps it (a WBSMEMO on the project's root WBS node, under a topic available for projects and WBS; written to XER and P6 XML `ProjectNote`, shown by `project_summary` as `notebook`). Refused on a Microsoft Project XML / MPX handle (`unsupported_for_format`): Project has no notebook topics, and ScheduleCraft writes no notebooks to its files |
 | `set_notebook` (more targets), `clear_notebooks` | `wbs` (+`project?`): that WBS element's notebook; `topic: "*"` with `text: ""`: every notebook of the activity, WBS element or project whatever its topic (one whose topic the file no longer lists too; `removed` says how many); `in_baseline: true` with `project` naming a baseline: the baseline's. `clear_notebooks`: `project?, baselines?` (default true): every activity, WBS and project notebook of the project and its baselines in one step (P6 writes the EPS notebooks of an XER as WBS / project notebooks: these go too); without `project`, of every project and baseline in the file |
 | `add_cost_account`, `update_cost_account`, `add_expense`, `update_expense`, `delete_expense`, `delete_expenses` | `id, name?, parent?`; `id, new_id?, name?`; `activity, name, account?, budgeted_cost?, actual_cost?, remaining_cost?, units?, price_per_unit?, vendor?, po_number?, description?`; `delete_expenses`: `project?` or `activity` (+`project?`), every expense of either in one step |
 | `add_step`, `update_step`, `delete_step` | `activity, name, new_name?, weight?, percent_complete?, completed?, description?` (physical % from weighted steps, like P6) |
@@ -225,14 +225,14 @@ once, and relationships that would make a loop are refused.
 One agent: a stdio server.
 
 ```json
-{ "mcpServers": { "p6-clone": { "command": "node", "args": ["/path/to/dist-cli/p6clone-mcp.cjs"] } } }
+{ "mcpServers": { "schedulecraft": { "command": "node", "args": ["/path/to/dist-cli/schedulecraft-mcp.cjs"] } } }
 ```
 
 Many agents on one machine: one shared **Streamable HTTP** server (MCP 2025-06-18), bound to 127.0.0.1, with a bearer
 token and one storage root (every path is taken inside it; `..` and symlinks out of it are refused):
 
 ```
-node --max-old-space-size=4096 dist-cli/p6clone-mcp.cjs --http --root /data/projects --port 8765 --token $P6CLONE_TOKEN
+node --max-old-space-size=4096 dist-cli/schedulecraft-mcp.cjs --http --root /data/projects --port 8765 --token $SCHEDULECRAFT_TOKEN
 ```
 
 Instead of `--root`, `--automation-read-root DIR` and `--automation-write-root DIR` (the craft forks' flags) fence reads
@@ -243,7 +243,7 @@ changes is saved as `<name>.recovered-<YYYYMMDD-HHMMSS>.xer` in the write root (
 each file named on stderr.
 
 Endpoint `POST http://127.0.0.1:8765/mcp` (`GET /health` for liveness). Limits come from the environment:
-`P6CLONE_MAX_HANDLES` (8), `P6CLONE_MEM_BUDGET_MB` (a quarter of the machine's memory, its container's limit when it has one, in 256 MB steps, at least 768), `P6CLONE_IDLE_MINUTES` (30), `P6CLONE_MEM_FACTOR` (3: memory reserved per byte of file before it is read, with room for the reader's peak; once a file of 4 MB or more is read, `projects_mb` is what it really holds, about 2x). Give Node a heap above the budget.
+`SCHEDULECRAFT_MAX_HANDLES` (8), `SCHEDULECRAFT_MEM_BUDGET_MB` (a quarter of the machine's memory, its container's limit when it has one, in 256 MB steps, at least 768), `SCHEDULECRAFT_IDLE_MINUTES` (30), `SCHEDULECRAFT_MEM_FACTOR` (3: memory reserved per byte of file before it is read, with room for the reader's peak; once a file of 4 MB or more is read, `projects_mb` is what it really holds, about 2x). Give Node a heap above the budget.
 Everything a call holds counts in the budget before it starts (`mcp/workset.ts`, measured): reading a file (its peak:
 about 6x an XER (read a chunk at a time), 6.5x a P6 XML and 12.5x an MSPDI (each read element by element)), and each heavy tool's working set beside its project (`schedule`,
 `monte_carlo` (plus 12 bytes per activity per iteration), `check_schedule` (every standard), `float_paths`,
@@ -284,18 +284,18 @@ period: none}`, `project_summary`'s `wbs` and `all_projects`) return what is ask
 - Pass `caller` (the bridge stamps it; the HTTP session is the fallback): `undo` and `redo` take back only your own
   changes, and are refused (`undo_conflict`) only when someone else's later change touched the same items.
 - At the handle or memory limit the least recently used project is written to a recovery file in
-  `<root or the temp folder>/.p6clone-recovery/<pid>-<token>/` (unsaved work included) and comes back by itself on its
+  `<root or the temp folder>/.schedulecraft-recovery/<pid>-<token>/` (unsaved work included) and comes back by itself on its
   next call, with a `_notice`. Idle projects go the same way after 30 minutes. Nothing is discarded; `server_status`
   shows where it is.
 - Handles survive a restart and a crash: each project in memory is also written to that folder 2 s after its last
-  change (`P6CLONE_CHECKPOINT_MS`) and at exit. The folder holds an owner lock (pid, start token, the process's start
+  change (`SCHEDULECRAFT_CHECKPOINT_MS`) and at exit. The folder holds an owner lock (pid, start token, the process's start
   time: Linux `/proc`, Windows the process's CreationDate through CIM or `wmic`, with a timeout; unknown, the pid alone
   decides). A server starting adopts every folder whose owner is gone (no such process, or that pid started at another
   time), and the shared `index.json` of servers before v0.1.15, by moving it into `adopted/` (one server wins when two
   start at once); their handles come back under their old owner keys. A folder whose owner is alive is never touched.
   Unsaved work is also saved as `<name>.recovered-<time>.xer` at exit.
 - Retention: a closed project's file goes to `closed/`; once its project was saved with no unsaved changes after it
-  (the saved file exists and is at least as new), it is removed `P6CLONE_RECOVERY_KEEP_DAYS` (7) days after the close.
+  (the saved file exists and is at least as new), it is removed `SCHEDULECRAFT_RECOVERY_KEEP_DAYS` (7) days after the close.
   Anything with unsaved work, or whose saved file is missing, is kept for ever. An adopted folder goes once every
   project in it has been restored. `server_status` gives `recovery`: the folder, its size (`bytes`,
   `bytes_all_servers`) and `kept_unsaved`, every item kept because it holds unsaved work or its saved file is missing.
@@ -390,12 +390,12 @@ the `readOnlyHint` annotation. Results come back as JSON (`structuredContent` as
 
 **4D** (an IFC model linked to the schedule; see `docs/4d-extension-plan.md` and `docs/4d-switch-over.md`): `open_model`
 (IFC2X3 / IFC4, cached by content; geometry in a child process with web-ifc, which ships in `ifc/` beside the bundle;
-Revit `.rvt` / `.rfa` read without Revit by rvt-rs (Apache-2.0, its WebAssembly in `ifc/rvt/` with the clone's memory
-changes in `p6clone.patch`, in its own process) and made into IFC4, written a piece at a time, with the GlobalIds Revit's
+Revit `.rvt` / `.rfa` read without Revit by rvt-rs (Apache-2.0, its WebAssembly in `ifc/rvt/` with ScheduleCraft's memory
+changes in `schedulecraft.patch`, in its own process) and made into IFC4, written a piece at a time, with the GlobalIds Revit's
 own IFC export writes (files up to about 450 MB: past that, an NWC or IFC export of them opens at any size); the answer's `source` says the Revit version, how the file was
 read and which elements are only bounding boxes (placed and counted, no derived volume); without a `handle` the file
 opens into a model-only workspace, so an agent with no schedule can read elements and quantities; Navisworks `.nwd` /
-`.nwc` / `.nwf` read by the clone's own clean-room reader (`core/bim/nwd/`): elements with their Revit category, family,
+`.nwc` / `.nwf` read by ScheduleCraft's own clean-room reader (`core/bim/nwd/`): elements with their Revit category, family,
 type, level, ElementId, parameters and Revit's own lengths, areas and volumes in SI, and the GlobalIds Revit's IFC export
 writes, so links carry between RVT, IFC and NWD; DWG-sourced items under their layers; the geometry read as its triangles and placed, for derived volumes, the 3D view and
 the 4D video (the user's 2016 project, concrete: 325 of 325 Revit volumes matched to 1%; steel sections come out about 2%
@@ -434,21 +434,21 @@ the viewer only, the model as it is with just the view buttons — the platform'
 names the page itself), `open_model {relink: true}` (links survive a
 model revision that changes GlobalIds). The links travel with the schedule in `<file>.4d.json`. Optional: a Navisworks add-in
 in `addins/navisworks` (source and build script; needs a Navisworks licence, untested without one).
-Server settings for 4D: `P6CLONE_CHROMIUM` (a Chromium or Chrome for `render_4d` images and video on the server; a
-tool argument never names a program), `P6CLONE_FFMPEG` (turns a WebM recording into MP4), `P6CLONE_MODEL_CACHE`
+Server settings for 4D: `SCHEDULECRAFT_CHROMIUM` (a Chromium or Chrome for `render_4d` images and video on the server; a
+tool argument never names a program), `SCHEDULECRAFT_FFMPEG` (turns a WebM recording into MP4), `SCHEDULECRAFT_MODEL_CACHE`
 (the parsed-model cache, default the OS temp folder; a cached model not used for more than 24 hours is deleted, checked
 at most once an hour, with no size limit: the owner's own choice, 2026-11-11, for aggressive cleaning). Models count in the memory budget, estimated before a model is read (the index, and one geometry run) and
 refused in words naming what it needs and the budget. The index streams and is compact (a 2.5 million element model
 in about 0.5 GB); linking, rules, keys and every `save {format: 4d}` package need only the index (the tagged IFC is streamed
 from the model file), so a model too big to mesh still links and exports in full. Meshing runs chunk by chunk in its
-own processes: a model bigger than `P6CLONE_GEOM_CHUNK_MB` (300), or than the memory left beside its index, is cut
+own processes: a model bigger than `SCHEDULECRAFT_GEOM_CHUNK_MB` (300), or than the memory left beside its index, is cut
 into chunks, and each chunk's meshes become display tiles on disk before the next is meshed, so meshing takes what
-one chunk takes, not the model. The viewer and video draw the full geometry from those tiles (`P6CLONE_TILE_MB`, 32
+one chunk takes, not the model. The viewer and video draw the full geometry from those tiles (`SCHEDULECRAFT_TILE_MB`, 32
 MB each; repeated meshes instanced), loaded one after another; a browser that cannot hold a model fails in words
 naming its size, and `boxes: true` (bounding boxes) is drawn only when asked. The layout, what the page fetches and
 signals, and the measurements: `docs/4d-tiles-contract.md`. What bounds a model is the server's memory: give the Node
 process a heap to match (`--max-old-space-size`,
-`P6CLONE_MEM_BUDGET_MB`).
+`SCHEDULECRAFT_MEM_BUDGET_MB`).
 
 **LOB** (Line of Balance, location-based scheduling; see `docs/superpowers/specs/2026-10-21-lob-design.md` and
 `docs/lob-switch-over.md`): an LOB plan is its own project in the same file as the CPM projects, linked to them either
@@ -464,7 +464,7 @@ everything and continuity (crews never waiting) is written as start-on-or-after 
 XER to the same dates. The model travels in the XER as a project notebook (checksummed) flagged by a project UDF, and in
 `<file>.lob.json` beside it; LOB activities' durations and logic are edited through the LOB tools only. The user's
 Vico project (2 parts × 9 floors, 14 trades) reproduces Schedule Planner's durations and dates.
-`P6CLONE_TOOLSETS` (e.g. `core,analysis,4d,lob`) lists only some tool groups.
+`SCHEDULECRAFT_TOOLSETS` (e.g. `core,analysis,4d,lob`) lists only some tool groups.
 
 Baselines: any number per project (P6 keeps any number; BL1-BL3 are only the ones assigned for display). Tools that
 take a baseline accept any saved baseline by name. Microsoft Project XML brings Baseline and Baseline1-10 in as saved
@@ -473,19 +473,19 @@ baselines (Baseline as the project baseline, 1-3 as BL1-BL3) and writes them bac
 ### Other commands
 
 ```bash
-node cli/p6clone.ts validate "Sample XERs/Tower-A.xer" --json
+node cli/schedulecraft.ts validate "Sample XERs/Tower-A.xer" --json
 ```
 
 ```bash
-node cli/p6clone.ts schedule my.xer --data-date 2026-11-01 --out scheduled.xer --version 19.12
+node cli/schedulecraft.ts schedule my.xer --data-date 2026-11-01 --out scheduled.xer --version 19.12
 ```
 
 ```bash
-node cli/p6clone.ts progress my.xer --data-date 2026-12-01 --out progressed.xer
+node cli/schedulecraft.ts progress my.xer --data-date 2026-12-01 --out progressed.xer
 ```
 
 ```bash
-node cli/p6clone.ts compare Rev0.xer RevA.xer
+node cli/schedulecraft.ts compare Rev0.xer RevA.xer
 ```
 
 Also `level` and `export --format xer|xml --version <v>`. `validate` exits 0 (P6 would import), 1 (P6 import fails or drops data), 2 (P6 rejects the file).

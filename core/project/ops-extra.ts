@@ -56,7 +56,7 @@ export const EXTRA_GUIDE = [
   `assign_code: type, value ("" removes), and activity (+[project]) | project | resource | activity + resource (that resource assignment's assignment code), [subject] (default from the target)`,
   `add_udf: name, [subject] (activity default, wbs, project, resource, assignment, expense), [data_type] (text default, number, integer, cost, start_date, finish_date)`,
   `set_udf: udf, value (null or "" removes), and activity (+[project]) | wbs (+[project]) | project | resource | activity + resource (a resource assignment) | activity + expense (an expense by its name)`,
-  `clear_udfs: [project], [subject] (activity, wbs, project, assignment, resource), [udf] (one UDF's label): removes every UDF value of the project's activities, WBS, assignments and the project itself in one step (resource UDF values, shared by every project, only with subject resource or a resource udf); an LOB plan's own UDFs (LOB Task, LOB Quantity, LOB Consumption, LOB Crew, Schedule Method = LOB (P6 clone)) stay unless udf names one`,
+  `clear_udfs: [project], [subject] (activity, wbs, project, assignment, resource), [udf] (one UDF's label): removes every UDF value of the project's activities, WBS, assignments and the project itself in one step (resource UDF values, shared by every project, only with subject resource or a resource udf); an LOB plan's own UDFs (LOB Task, LOB Quantity, LOB Consumption, LOB Crew, Schedule Method = LOB (ScheduleCraft)) stay unless udf names one`,
   `update_udf: udf (label), new_name, [subject] (activity default, wbs, project, resource, assignment)`,
   `set_notebook: [activity] | project, topic, text (text "" removes the topic; answer removed: true/false; the topic itself stays). activity (+[project]): its activity notebook; project alone: the project's notebook (P6's WBSMEMO on the project's root WBS node). topic default "Notes", created when missing, else reused`,
   `set_notebook, more targets: wbs (+[project]): that WBS element's notebook; topic "*" with text "": every notebook of the activity, WBS element or project, whatever its topic (one whose topic the file no longer lists too; answer removed: how many); in_baseline: true with project = a baseline's name: the baseline's notebooks`,
@@ -912,7 +912,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
         return isHtml(v) ? replaceHtml(v, c.terms, c.pairs, ci, count) : replacePlain(v, c.terms, c.pairs, ci, count);
       };
       for (const t of Object.values(db.tables)) {
-        if (t.name.startsWith('_') && !t.name.startsWith('_XML_')) continue; // (the clone's own tables)
+        if (t.name.startsWith('_') && !t.name.startsWith('_XML_')) continue; // (ScheduleCraft's own tables)
         const fs = realOf(t.fields).filter((f) => isTextField(t.name, f));
         if (!fs.length) continue;
         for (const r of pick(t.rows, () => true)) for (const f of fs) {
@@ -958,7 +958,7 @@ export function applyExtra(db: Db, op: Op, h: OpHelpers): unknown {
       const subj = op.subject != null ? UDF_SUBJECT[lc(op.subject)] ?? fail(`subject must be ${Object.keys(UDF_SUBJECT).join(', ')}.`) : null;
       const types = rows(db, 'UDFTYPE').filter((u) => (!subj || u.table_name === subj) && (op.udf == null || lc(u.udf_type_label) === lc(op.udf)));
       if (op.udf != null && !types.length) fail(`No ${subj ? `${lc(op.subject)} ` : ''}UDF "${op.udf}".`);
-      // unless named, the clone's LOB plan keeps its own UDFs (its activities' LOB Task... and the project's Schedule Method)
+      // unless named, ScheduleCraft's LOB plan keeps its own UDFs (its activities' LOB Task... and the project's Schedule Method)
       const lob = new Set<string>(op.udf == null ? [...Object.values(LOB_UDF), LOB_FLAG.udf] : []);
       const tableOf = new Map(types.map((u) => [u.udf_type_id, u.table_name]));
       const keep = (v: Row) => { const u = types.find((x) => x.udf_type_id === v.udf_type_id); return !!u && lob.has(u.udf_type_label) && (u.udf_type_label !== LOB_FLAG.udf || v.udf_text === LOB_FLAG.value); };

@@ -1,5 +1,5 @@
 // Recovery folder upkeep (whiq-v0.1.17): Windows process start times (a reused pid told apart), and retention:
-// a closed project's file whose saved file holds every change goes after P6CLONE_RECOVERY_KEEP_DAYS (7); anything
+// a closed project's file whose saved file holds every change goes after SCHEDULECRAFT_RECOVERY_KEEP_DAYS (7); anything
 // with unsaved work, or whose saved file is missing, stays for ever; adopted folders go once emptied; server_status
 // reports the folder's size and what is kept.
 import { test } from 'node:test';
@@ -76,18 +76,18 @@ test('a closed project saved with every change goes after 7 days, not before; un
   assert.deepEqual(rt.sweepRecovery(Date.now() + 3650 * DAY), []);
 });
 
-test('P6CLONE_RECOVERY_KEEP_DAYS sets the wait', async () => {
+test('SCHEDULECRAFT_RECOVERY_KEEP_DAYS sets the wait', async () => {
   const out = join(TMP, 'out2');
   mkdirSync(out, { recursive: true });
   const h = await project('KEEP1', join(out, 'k.xer'));
   await call('close', { handle: h });
-  process.env.P6CLONE_RECOVERY_KEEP_DAYS = '1';
-  try { assert.equal(rt.sweepRecovery(Date.now() + 1.5 * DAY).length, 1); } finally { delete process.env.P6CLONE_RECOVERY_KEEP_DAYS; }
+  process.env.SCHEDULECRAFT_RECOVERY_KEEP_DAYS = '1';
+  try { assert.equal(rt.sweepRecovery(Date.now() + 1.5 * DAY).length, 1); } finally { delete process.env.SCHEDULECRAFT_RECOVERY_KEEP_DAYS; }
 });
 
 test('an adopted folder goes once every project in it was taken out; one still holding a project stays', async () => {
   const pid = await new Promise<number>((res) => { const c = spawn(process.execPath, ['-e', '0']); c.on('exit', () => res(c.pid!)); });
-  const base = join(TMP, '.p6clone-recovery');
+  const base = join(TMP, '.schedulecraft-recovery');
   const leftover = (name: string, handles: string[]) => {
     const dir = join(base, name);
     mkdirSync(dir, { recursive: true });

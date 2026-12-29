@@ -10,7 +10,7 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m)
 const shots = process.argv[2];
 const root = join(import.meta.dirname, '..', '..'), ud = mkdtempSync(join(tmpdir(), 'p6ext-'));
 const sample = join(root, 'Sample XERs', 'cairo festival city.xer');
-for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'p6clone-mcp-app.cjs'), sample]) if (!existsSync(f)) throw new Error(`${f} is missing: node scripts/build.mjs first`);
+for (const f of [join(root, 'dist', 'main.cjs'), join(root, 'dist', 'schedulecraft-mcp-app.cjs'), sample]) if (!existsSync(f)) throw new Error(`${f} is missing: node scripts/build.mjs first`);
 let app = await electron.launch({ args: [root, '--user-data', ud, '--import', sample], cwd: root });
 // the harness never takes the front of the screen and never shows a modal error box
 await app.evaluate(({ dialog }) => { dialog.showErrorBox = () => {}; process.on('uncaughtException', () => process.exit(1)); });

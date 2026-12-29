@@ -26,14 +26,14 @@ export const childTail = (text: string): string => text.slice(-CHILD_TEXT);
 // children; one out of heap fails with V8's own words in its error — why: the 3D model readers' rule (main/heap.ts), marked here in item 76 — the half
 // arbitrary by agreement, the 1,024 and 512 necessary because a reader starts with a runtime of its own beside the budget.
 export const indexHeapMb = (budgetMb?: number, ramBytes: number = machineMemBytes()): number =>
-  Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), Math.ceil(budgetMb ?? envNumber('P6CLONE_MEM_BUDGET_MB', defaultBudgetMb(ramBytes))) + 512));
+  Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), Math.ceil(budgetMb ?? envNumber('SCHEDULECRAFT_MEM_BUDGET_MB', defaultBudgetMb(ramBytes))) + 512));
 
 export interface WorkerJob { script: string; job: Record<string, unknown>; heapMb?: number; what: string; tried: string; next: string }
 
 /** Run the worker on the job; when it has written "done", `after` reads the result from the job's folder (removed afterwards). A worker
  *  ended as frozen is a StuckError (step, how long, tried, alternatives); any other failure is an Error with the worker's last line. */
 export async function inWorker<T>(o: WorkerJob, after: (dir: string) => T | Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-job-')), jobFile = join(dir, 'job.json');
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-job-')), jobFile = join(dir, 'job.json');
   writeFileSync(jobFile, JSON.stringify({ ...o.job, dir }), { mode: 0o600 });
   try {
     let stuckErr: StuckError | null = null;

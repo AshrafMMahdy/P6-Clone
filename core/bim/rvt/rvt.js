@@ -474,7 +474,7 @@ export function openRvtBytesWithLimits(bytes, limits) {
 }
 
 /**
- * P6 Clone (testing): the windowed string scan against the whole one.
+ * ScheduleCraft (testing): the windowed string scan against the whole one.
  * @returns {number}
  */
 export function p6WindowedSelfCheck() {
@@ -542,7 +542,7 @@ export function renderPlanSvg(model, options) {
 }
 
 /**
- * P6 Clone: open a Revit file and write its IFC4 out a piece at a time (to `globalThis.__rvtIfcSink`), answering the
+ * ScheduleCraft: open a Revit file and write its IFC4 out a piece at a time (to `globalThis.__rvtIfcSink`), answering the
  * export diagnostics. The model never crosses into JavaScript and back (openRvtBytesWithDiagnosticsMode then
  * modelToIfcStep held it three times over), the file and its caches go before the STEP is written, and the STEP is
  * never one string. The STEP text is the same as modelToIfcStep's for the same model. `revit_property_sets`: add

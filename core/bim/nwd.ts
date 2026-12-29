@@ -1,4 +1,4 @@
-// Navisworks files (.nwd, .nwc, .nwf) for 4D: read by the clone's own clean-room reader (nwd/) as they are, straight
+// Navisworks files (.nwd, .nwc, .nwf) for 4D: read by ScheduleCraft's own clean-room reader (nwd/) as they are, straight
 // into the model index and its display tiles (nwd/native.ts, in a process of its own: nwdWorker.ts), cached by the
 // files' content. An IFC4 of the model is written only for the exports that deliver one (nwdToIfc). An .nwf holds no
 // model of its own: the .nwc / .nwd files it lists are read from beside it (or where it says they are) and joined.
@@ -164,7 +164,7 @@ export async function cacheNavisworks(path: string, base: string, o: { geometry:
 /** The IFC4 for a Navisworks file (written once per content and caller's unit, streamed, for the exports that deliver an IFC) and what
  *  was read. lengthUnit: the unit the caller says the models' lengths are in (the IFC is in metres by it). */
 export async function nwdToIfc(path: string, lengthUnit?: LengthUnit): Promise<{ ifc: string; source: NavisworksSource }> {
-  const dir = process.env.P6CLONE_MODEL_CACHE || join(tmpdir(), 'p6clone-ifc-cache');
+  const dir = process.env.SCHEDULECRAFT_MODEL_CACHE || join(tmpdir(), 'schedulecraft-ifc-cache');
   mkdirSync(dir, { recursive: true });
   const base = join(dir, `ifc-${unitKey(await navisworksKey(path), lengthUnit)}`); // not "<key>-": setAsideOld moves those of another format
   if (!existsSync(`${base}.ifc`) || !existsSync(`${base}.json`)) {
@@ -175,12 +175,12 @@ export async function nwdToIfc(path: string, lengthUnit?: LengthUnit): Promise<{
   return { ifc: `${base}.ifc`, source: JSON.parse(readFileSync(`${base}.json`, 'utf8')) };
 }
 
-/** The reader's heap (MB): it holds a model tree as objects, and what it takes is reserved out of the clone's memory budget
- *  (P6CLONE_MEM_BUDGET_MB; unset, the server's own default, a quarter of the machine), so its heap follows that budget plus headroom for the
+/** The reader's heap (MB): it holds a model tree as objects, and what it takes is reserved out of ScheduleCraft's memory budget
+ *  (SCHEDULECRAFT_MEM_BUDGET_MB; unset, the server's own default, a quarter of the machine), so its heap follows that budget plus headroom for the
  *  runtime itself, as the server's does; never more than half the machine's memory (its container's limit when it has one; no fixed ceiling,
  *  owner 2026-11-30: every launch scales with the machine), nor less than 1 GB. */
 export function nwdHeapMb(budgetMb?: number, ramBytes: number = machineMemBytes()): number {
-  const budget = Math.ceil(budgetMb ?? envNumber('P6CLONE_MEM_BUDGET_MB', defaultBudgetMb(ramBytes))) + NW_HEAP_HEADROOM_MB;
+  const budget = Math.ceil(budgetMb ?? envNumber('SCHEDULECRAFT_MEM_BUDGET_MB', defaultBudgetMb(ramBytes))) + NW_HEAP_HEADROOM_MB;
   return Math.max(1024, Math.min(Math.floor((ramBytes / 1048576) * 0.5), budget));
 }
 const NW_HEAP_HEADROOM_MB = 512;
@@ -189,7 +189,7 @@ const NW_HEAP_HEADROOM_MB = 512;
 async function runNavisworks(job: NwJob, onProgress?: Progress): Promise<NavisworksSource> {
   const worker = nwdWorkerPath();
   if (!worker) return runJob(job, onProgress);
-  const jobDir = mkdtempSync(join(tmpdir(), 'p6clone-nwjob-')), jobFile = join(jobDir, 'job.json');
+  const jobDir = mkdtempSync(join(tmpdir(), 'schedulecraft-nwjob-')), jobFile = join(jobDir, 'job.json');
   writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
   try {
     const heap = nwdHeapMb();
@@ -205,7 +205,7 @@ async function runNavisworks(job: NwJob, onProgress?: Progress): Promise<Naviswo
       // AGREED LIMIT (owner, 2026-11-28): 4,000 characters — a child's error is taken from the last 4,000 characters of its output — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement.
       child.stderr.on('data', (c) => { text = childTail(text + c); });
       // no fixed time limit (owner rules 2026-10-27, 2026-10-28): the reader is watched through its heartbeats (heartbeat.mjs, liveness.ts) and ended
-      // only when frozen: no progress and no processor time for two windows in a row (item 76: the optional overall limit P6CLONE_NWD_MINUTES is gone,
+      // only when frozen: no progress and no processor time for two windows in a row (item 76: the optional overall limit SCHEDULECRAFT_NWD_MINUTES is gone,
       // a setting nobody agreed that ended a working reader with its own error and no cause)
       const stop = heartbeatWatcher(child, { onText, onStuck: (i) => { stuck = i; child.kill(); } });
       const end = () => { stop(); };

@@ -1,5 +1,5 @@
 // Peak memory and wall time of the 4D work on an IFC, the way the MCP server does it (its tools called in-process),
-// under the server's memory budget (P6CLONE_MEM_BUDGET_MB, default here 1536 as on the hosted VM). Each model runs in
+// under the server's memory budget (SCHEDULECRAFT_MEM_BUDGET_MB, default here 1536 as on the hosted VM). Each model runs in
 // a fresh process; the process TREE is sampled every 50 ms (the server process plus its geometry workers and the
 // headless Chromium), so a peak counts everything the work holds at once. Linux (/proc) only.
 //   node scripts/measure-ifc.ts <model.ifc> [--cases open,mesh,link,exports,video] [--work <dir>] [--video-frames N]
@@ -74,9 +74,9 @@ if (process.argv[2] === '--one') {
       const dir = join(work, 'video');
       const d = await call('render_4d', { handle: h, owner_key, kind: 'video', path: dir, step: Math.max(1, Math.ceil((storeys.length * 3 * 5 * 7 / 5) / Number(framesArg || 12))), width: 1280, height: 720, file_name: 'model.mp4' });
       // the MP4 decoded end to end (every frame) with the ffmpeg the server converts with
-      let decoded: unknown = 'no P6CLONE_FFMPEG to decode with';
-      if (d.written && process.env.P6CLONE_FFMPEG) {
-        const r = spawnSync(process.env.P6CLONE_FFMPEG, ['-v', 'error', '-stats', '-i', d.written[0], '-f', 'null', '-'], { encoding: 'utf8' });
+      let decoded: unknown = 'no SCHEDULECRAFT_FFMPEG to decode with';
+      if (d.written && process.env.SCHEDULECRAFT_FFMPEG) {
+        const r = spawnSync(process.env.SCHEDULECRAFT_FFMPEG, ['-v', 'error', '-stats', '-i', d.written[0], '-f', 'null', '-'], { encoding: 'utf8' });
         const m = [...(r.stderr ?? '').matchAll(/frame=\s*(\d+)/g)].pop();
         decoded = { exit: r.status, frames: m ? Number(m[1]) : 0, errors: (r.stderr ?? '').split(/\r|\n/).filter((l) => l.trim() && !/^frame=/.test(l.trim())).slice(0, 3) };
       }
@@ -107,7 +107,7 @@ const opt = (k: string, d: string) => { const i = args.indexOf(k); return i >= 0
 const cases = opt('--cases', 'open,mesh,link,exports');
 const work = opt('--work', '') || mkdtempSync(join(tmpdir(), 'p6-measure-'));
 mkdirSync(work, { recursive: true });
-const env = { ...process.env, P6CLONE_MEM_BUDGET_MB: process.env.P6CLONE_MEM_BUDGET_MB ?? '1536', P6CLONE_MODEL_CACHE: process.env.P6CLONE_MODEL_CACHE ?? join(work, 'cache') };
+const env = { ...process.env, SCHEDULECRAFT_MEM_BUDGET_MB: process.env.SCHEDULECRAFT_MEM_BUDGET_MB ?? '1536', SCHEDULECRAFT_MODEL_CACHE: process.env.SCHEDULECRAFT_MODEL_CACHE ?? join(work, 'cache') };
 const child = spawn(process.execPath, [`--max-old-space-size=${process.env.MEASURE_HEAP_MB ?? 4096}`, import.meta.filename, '--one', model, work, cases, opt('--video-frames', '12')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 type Row = { phase: string; peak: number; peakRoot: number; ms?: number; note?: string };
 const rows: Row[] = [];
@@ -126,7 +126,7 @@ child.stdout.on('data', (d) => {
 await new Promise((r) => child.on('close', r));
 clearInterval(timer);
 const size = statSync(model).size;
-console.log(`model ${model.split(/[\\/]/).pop()} ${MB(size)} MB, budget ${env.P6CLONE_MEM_BUDGET_MB} MB`);
+console.log(`model ${model.split(/[\\/]/).pop()} ${MB(size)} MB, budget ${env.SCHEDULECRAFT_MEM_BUDGET_MB} MB`);
 console.log('case              peak tree MB  peak server MB    wall s  answer');
 for (const r of rows) console.log(`${r.phase.padEnd(18)}${String(MB(r.peak)).padStart(12)}${String(MB(r.peakRoot)).padStart(16)}${((r.ms ?? 0) / 1000).toFixed(1).padStart(10)}  ${r.note ?? '(did not finish)'}`);
 console.log(`JSON ${JSON.stringify({ model, bytes: size, rows: rows.map((r) => ({ ...r, peakMb: MB(r.peak), peakServerMb: MB(r.peakRoot) })) })}`);

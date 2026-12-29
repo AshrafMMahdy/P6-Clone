@@ -1,4 +1,4 @@
-// Item 76, the blind review of the clone's limits work: what was cut, clamped or left unsaid is refused or said, each
+// Item 76, the blind review of ScheduleCraft's limits work: what was cut, clamped or left unsaid is refused or said, each
 // check against the data itself (the rows, the dates), never against the helper the code uses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ test('LOB trades longer than a P6 code value are shortened and kept apart, said;
   const long = 'Mechanical, electrical and plumbing first fix including sleeves and hangers';
   const { db, projId, m } = lob([task('A', 'Rough-in', `${long} (north)`), task('B', 'Rough-in', `${long} (south)`), task('C', 'x'.repeat(130), 'Tiling')]);
   const r = expandLob(db, projId, m, { hoursPerDay: 8 });
-  assert.ok(r.ok, r.error);
+  assert.ok(r.ok, String(r.error));
   const type = rows(db, 'ACTVTYPE').find((t) => t.actv_code_type === 'Trade')!;
   const values = rows(db, 'ACTVCODE').filter((v) => v.actv_code_type_id === type.actv_code_type_id);
   // every value within P6's 60 characters, the two long trades kept as two values, each whole name as its description
@@ -56,7 +56,7 @@ test('LOB trades longer than a P6 code value are shortened and kept apart, said;
   assert.equal(name.length, 120);
   // the same plan again: nothing to add (the shortened values are found, not added a second time and refused)
   const again = expandLob(db, projId, m, { hoursPerDay: 8, previous: m });
-  assert.ok(again.ok, again.error);
+  assert.ok(again.ok, String(again.error));
   assert.equal(rows(db, 'ACTVCODE').filter((v) => v.actv_code_type_id === type.actv_code_type_id).length, 3);
   assert.equal(again.added, 0);
 });

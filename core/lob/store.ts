@@ -1,5 +1,5 @@
 // The LOB model inside the XER, read by both programs. Real P6 sees two ordinary things: a project UDF "Schedule Method"
-// = "LOB (P6 clone)" and a project notebook topic "LOB model (P6 clone)". The notebook holds the model as base64 JSON
+// = "LOB (ScheduleCraft)" and a project notebook topic "LOB model (ScheduleCraft)". The notebook holds the model as base64 JSON
 // with its SHA-256 (base64 survives P6 rewriting memos as HTML), split into numbered topics above 32 KB. A damaged or
 // missing model is rebuilt from the activities' Location / Trade codes and LOB UDFs, saying what could not be.
 import { rows, type Db } from '../db.ts';
@@ -9,8 +9,8 @@ import { locationDurations } from './edit.ts';
 import { fromBase64, sha256Hex, toBase64 } from './codec.ts';
 import type { LobLocation, LobModel, LobTask } from './model.ts';
 
-export const LOB_FLAG = { udf: 'Schedule Method', value: 'LOB (P6 clone)' } as const;
-export const LOB_TOPIC = 'LOB model (P6 clone)';
+export const LOB_FLAG = { udf: 'Schedule Method', value: 'LOB (ScheduleCraft)' } as const;
+export const LOB_TOPIC = 'LOB model (ScheduleCraft)';
 const PART = 32 * 1024;
 const sha = sha256Hex;
 
@@ -25,7 +25,7 @@ export function saveLobOps(db: Db, projId: string, m: LobModel): unknown[] {
   for (let i = 0; i < b64.length; i += PART) parts.push(b64.slice(i, i + PART));
   const n = Math.max(1, parts.length);
   const topic = (k: number) => (n === 1 ? LOB_TOPIC : `${LOB_TOPIC} ${k}/${n}`);
-  parts.forEach((p, k) => ops.push({ op: 'set_notebook', project: P, topic: topic(k + 1), text: `P6CLONE-LOB v1 ${k + 1}/${n} ${hash} ${p}` }));
+  parts.forEach((p, k) => ops.push({ op: 'set_notebook', project: P, topic: topic(k + 1), text: `SCHEDULECRAFT-LOB v1 ${k + 1}/${n} ${hash} ${p}` }));
   // topics of an earlier, longer (or shorter) save
   for (const t of lobTopics(db, projId)) if (![...Array(n).keys()].some((k) => topic(k + 1) === t)) ops.push({ op: 'set_notebook', project: P, topic: t, text: '' });
   return ops;
@@ -55,7 +55,7 @@ export function readLobNotebook(db: Db, projId: string): { model: LobModel | nul
   const texts = rows(db, 'WBSMEMO').filter((m) => m.wbs_id === root?.wbs_id && (topics.get(m.memo_type_id) ?? '').startsWith(LOB_TOPIC)).map((m) => plain(m.wbs_memo ?? ''));
   if (!texts.length) return { model: null, problem: `no "${LOB_TOPIC}" notebook` };
   const parts: { k: number; n: number; hash: string; data: string }[] = [];
-  for (const t of texts) { const x = /P6CLONE-LOB v1 (\d+)\/(\d+) ([0-9a-f]{64}) ([A-Za-z0-9+/=\s]*)/.exec(t); if (x) parts.push({ k: Number(x[1]), n: Number(x[2]), hash: x[3], data: x[4].replace(/\s+/g, '') }); }
+  for (const t of texts) { const x = /SCHEDULECRAFT-LOB v1 (\d+)\/(\d+) ([0-9a-f]{64}) ([A-Za-z0-9+/=\s]*)/.exec(t); if (x) parts.push({ k: Number(x[1]), n: Number(x[2]), hash: x[3], data: x[4].replace(/\s+/g, '') }); }
   if (!parts.length) return { model: null, problem: 'the notebook holds no LOB model (it was edited)' };
   const n = parts[0].n, hash = parts[0].hash;
   const ordered = [...Array(n).keys()].map((k) => parts.find((p) => p.k === k + 1 && p.hash === hash));
@@ -108,11 +108,11 @@ export function reconcile(db: Db, projId: string, m: LobModel, o: { hoursPerDay:
   for (const t of m.tasks) for (const [c, d] of locationDurations(m, t)) want.set(activityId(t.code, c), d);
   for (const [code, d] of want) {
     const a = acts.get(code);
-    if (!a) { out.push(`${code} is in the LOB plan but not in the file (deleted outside the clone).`); continue; }
+    if (!a) { out.push(`${code} is in the LOB plan but not in the file (deleted outside ScheduleCraft).`); continue; }
     const have = Number(a.target_drtn_hr_cnt || 0) / o.hoursPerDay;
     if (Math.abs(have - d) > 0.01) out.push(`${code} lasts ${Math.round(have * 100) / 100} days in the file, ${Math.round(d * 100) / 100} in the LOB plan.`);
   }
-  for (const [code, a] of acts) if (owned.has(a.task_id) && !want.has(code)) out.push(`${code} carries the LOB task ${owned.get(a.task_id)} but is not in the LOB plan (added outside the clone).`);
+  for (const [code, a] of acts) if (owned.has(a.task_id) && !want.has(code)) out.push(`${code} carries the LOB task ${owned.get(a.task_id)} but is not in the LOB plan (added outside ScheduleCraft).`);
   return out;
 }
 

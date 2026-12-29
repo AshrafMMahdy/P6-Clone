@@ -44,7 +44,7 @@ export const storeyOf = (e: NwElement) => e.level || e.layer || '(no level)';
 /** Its type: "Family:Type", or whichever of them it has */
 export const typeLabelOf = (e: NwElement) => (e.family && e.type && e.type !== e.family ? `${e.family}:${e.type}` : (e.type ?? e.family ?? null));
 /** Its property sets as the IFC carries them (with the mark that its shape is boxes) */
-export const psetsOf = (e: NwElement, boxes: number): NwElement['psets'] => (boxes ? { ...e.psets, P6Clone: { Geometry: 'bounding boxes' } } : e.psets);
+export const psetsOf = (e: NwElement, boxes: number): NwElement['psets'] => (boxes ? { ...e.psets, ScheduleCraft: { Geometry: 'bounding boxes' } } : e.psets);
 /** Its quantities as the IFC carries them */
 export const quantitiesOf = (e: NwElement) => Object.entries(e.quantities).filter((q): q is [string, number] => Number.isFinite(q[1]));
 
@@ -140,7 +140,7 @@ export function ifcWriter(path: string, o: { name: string; file: string; by?: st
       const tmp = `${path}.${process.pid}.tmp`, ofd = openSync(tmp, 'w'), ifd = openSync(body, 'r');
       try {
         const stamp = new Date(0).toISOString().slice(0, 19); // the same file for the same input (cached by content)
-        writeSync(ofd, `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\nFILE_NAME(${esc(o.name)},'${stamp}',('P6 Clone'),('P6 Clone'),${esc(o.by ?? 'P6 Clone Navisworks reader')},'P6 Clone','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n`);
+        writeSync(ofd, `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\nFILE_NAME(${esc(o.name)},'${stamp}',('ScheduleCraft'),('ScheduleCraft'),${esc(o.by ?? 'ScheduleCraft Navisworks reader')},'ScheduleCraft','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n`);
         const renumber = (line: string) => line.split("'").map((seg, i) => (i % 2 ? seg : seg.replace(/#(E?)(\d+)/g, (_, el: string, d: string) => `#${el ? d : Number(d) + n}`))).join("'");
         const chunk = Buffer.alloc(1 << 22);
         let rest = '', got: number;

@@ -48,7 +48,7 @@ const killTree = (p: ChildProcess | null) => {
 
 /** Loaded into both servers before their own code (CommonJS, plain Node). */
 const GUARD = `'use strict';
-// P6 Clone (main/whiq-host.ts): end with the app; answer loopback requests only, never a web page.
+// ScheduleCraft (main/whiq-host.ts): end with the app; answer loopback requests only, never a web page.
 process.stdin.on('end', () => process.exit(0)); process.stdin.on('error', () => process.exit(0)); process.stdin.resume();
 const http = require('node:http');
 const emit = http.Server.prototype.emit;

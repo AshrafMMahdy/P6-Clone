@@ -1,7 +1,7 @@
 // Edit operations on any P6 table, as P6's own dialogs and Global Change reach every field: set_fields (one row, or every
 // row a "where" picks, with values or expressions), add_row, delete_rows; and activities moved or copied between
 // projects. Each value is checked as P6 would hold it: the field exists in that P6 table, its kind (date, flag, number,
-// a reference to a row that exists), its allowed values (ENUMS), its length; keys and the clone's own fields are refused.
+// a reference to a row that exists), its allowed values (ENUMS), its length; keys and ScheduleCraft's own fields are refused.
 import { addField, dropIndexes, KEYS, nextId, refTarget, rows, table, type Db, type Row } from '../db.ts';
 import { pick, realOf, removeWhere } from '../journal.ts';
 import { ENUMS, fieldType, knownFields, knownTables } from '../xer/schema.ts';
@@ -70,14 +70,14 @@ export function applyFields(db: Db, op: Op, h: OpHelpers): unknown {
   /** A P6 table of the file (or, for add_row, one P6 has) by name. */
   const tableOf = (v: unknown, create = false) => {
     const name = str(v, 'table').toUpperCase();
-    if (name.startsWith('_') || name.includes(':')) fail(`${name} is not a P6 table: the clone's own data and kept XML are read-only here.`);
+    if (name.startsWith('_') || name.includes(':')) fail(`${name} is not a P6 table: ScheduleCraft's own data and kept XML are read-only here.`);
     if (db.tables[name]) return table(db, name);
     if (create && knownTables().has(name)) return table(db, name);
     return fail(`No table "${name}" in this file. Its tables: ${Object.keys(db.tables).filter((t) => !t.startsWith('_')).join(', ')}.`);
   };
   /** A field of the table that a value may be written to. */
   const writable = (T: { name: string; fields: string[] }, f: string) => {
-    if (f.startsWith('_')) fail(`${f} is the clone's own field, not P6's.`);
+    if (f.startsWith('_')) fail(`${f} is ScheduleCraft's own field, not P6's.`);
     if (f === KEYS[T.name]) fail(`${T.name}.${f} is the row's key; it cannot be changed.`);
     if (f === 'proj_id' && T.name !== 'PROJECT') fail(`${T.name}.proj_id: moving rows between projects is move_activity (activities) or the operation of the thing itself.`);
     if (T.name === 'TASK' && f === 'status_code') fail('TASK.status_code follows the actual dates: set actual_start / actual_finish with update_activity.');

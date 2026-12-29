@@ -200,7 +200,7 @@ test('period actuals (Store Period Performance, set_period_actuals) are P6\'s Ac
   const v = (e: XNode, tag: string) => e.children.find((c) => c.name === tag)?.text ?? '';
   for (const e of [...apa, ...rpa]) { assert.ok(periods.has(v(e, 'FinancialPeriodObjectId')), `${e.name}: its FinancialPeriod is in the file`); assert.ok(act.has(v(e, 'ActivityObjectId'))); }
   for (const e of rpa) assert.ok(asg.has(v(e, 'ResourceAssignmentObjectId')), 'its ResourceAssignment is in the file');
-  // the clone's own reader: the same rows, field for field
+  // ScheduleCraft's own reader: the same rows, field for field
   const back = parseP6Xml(xml).db;
   const sig = (t: string, r: Row) => (t === 'TASKFIN' ? `${r.task_id}|${r.fin_dates_id}` : `${r.taskrsrc_id}|${r.fin_dates_id}`);
   for (const [t, { map }] of [['TASKFIN', P6XML_TABLES.TASKFIN], ['TRSRCFIN', P6XML_TABLES.TRSRCFIN]] as const) {
@@ -461,8 +461,8 @@ test('codes paired by name against Oracle\'s lists: written as Oracle\'s text, a
   for (const t of ['<EarnedValueETCComputeType>ETC = Remaining Cost for Activity</EarnedValueETCComputeType>', '<EarnedValueETCComputeType>PF = 1</EarnedValueETCComputeType>', '<EarnedValueETCComputeType>PF = 1 / CPI</EarnedValueETCComputeType>',
     '<ReviewStatus>OK</ReviewStatus>', '<DetailToMonitor>Activity</DetailToMonitor>', '<DetailToMonitor>WBS</DetailToMonitor>', '<Status>Enabled</Status>', '<Status>Open</Status>']) assert.ok(xml.includes(t), t);
   assert.ok(!xml.includes('EE_PF_cpi_spi') && !xml.includes('PF = 1 / (CPI * SPI)'), 'a code the data does not show is not paired');
-  assert.ok(xml.includes('<!--p6clone ev_etc_compute_type=EE_Rem-->') && xml.includes('<!--p6clone status_code=WBS_Active-->'));
-  assert.ok(!xml.includes('<!--p6clone ev_etc_compute_type=EE_Rem_hr-->'), 'the first code of a text needs no note');
+  assert.ok(xml.includes('<!--schedulecraft ev_etc_compute_type=EE_Rem-->') && xml.includes('<!--schedulecraft status_code=WBS_Active-->'));
+  assert.ok(!xml.includes('<!--schedulecraft ev_etc_compute_type=EE_Rem_hr-->'), 'the first code of a text needs no note');
   const back = parseP6Xml(xml).db;
   const got = (id: string, f: string) => back.tables.PROJWBS.rows.find((r) => r.wbs_id === id)?.[f];
   assert.deepEqual([a, b, c, d, e].map((r) => got(r.wbs_id, 'ev_etc_compute_type') ?? ''), ['EE_Rem_hr', 'EE_Rem', 'EE_PF_1', 'EE_PF_cpi', '']);

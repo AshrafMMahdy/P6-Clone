@@ -19,8 +19,8 @@ const fake = await fakeModel((r) => {
   // the turn: the question asked last (the platform's own context text may hold any word)
   const turn = ['first question', 'second question', 'third question'].sort((a, b) => u.lastIndexOf(b) - u.lastIndexOf(a))[0];
   if (turn === 'third question') {
-    if (tools === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*'] } };
-    if (tools === 1) return { call: 'mcp__p6clone_live__ui', args: { action: 'menu', path: 'View > Zoom > Zoom In' } };
+    if (tools === 0) return { call: 'load_tools', args: { names: ['mcp__schedulecraft_live__*'] } };
+    if (tools === 1) return { call: 'mcp__schedulecraft_live__ui', args: { action: 'menu', path: 'View > Zoom > Zoom In' } };
     menuResult = lastToolText(r);
     return { text: 'Answer three.' };
   }

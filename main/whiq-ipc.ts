@@ -40,7 +40,7 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
   const vendor = app.isPackaged ? join(process.resourcesPath, 'whiq-agent') : join(app.getAppPath(), 'vendor', 'whiq-agent');
   // the open schedule's MCP server: started with the agent's first start, kept for the app's life
   let live: Promise<{ url: string; token: string; close: () => void }> | null = null;
-  const liveMcp = async () => { live ??= startLiveMcp(getWin); const l = await live; return [{ id: 'p6clone_live', label: 'P6 Clone: the open schedule, on screen', url: l.url, token: l.token }]; };
+  const liveMcp = async () => { live ??= startLiveMcp(getWin); const l = await live; return [{ id: 'schedulecraft_live', label: 'ScheduleCraft: the open schedule, on screen', url: l.url, token: l.token }]; };
   // its files in the data folder beside the program (dataPaths.ts): Agent, Logs, Cache
   const data = dataDir('Agent'), logs = dataDir('Logs');
   // the code sandbox: picked at the agent's first start (WSL when its jail holds there, else Pyodide), kept while the app runs
@@ -148,10 +148,10 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
   const handle = (ch: string, fn: (...a: any[]) => Promise<unknown>) =>
     ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: true, data: await fn(...a) }; } catch (err) { return { ok: false, error: (err as Error).message }; } });
 
-  // P6CLONE_WHIQ=off turns the agent off; the panel then says it is not available and why (as for a build without the agent)
+  // SCHEDULECRAFT_WHIQ=off turns the agent off; the panel then says it is not available and why (as for a build without the agent)
   // the panel opened: start the agent now, so its engines have listed their tools by the first message
   handle('whiq:warm', async () => { void host.start().catch(() => { /* reported on use */ }); return true; });
-  handle('whiq:status', async () => ({ ...host.status, missing: process.env.P6CLONE_WHIQ === 'off' ? 'Turned off (P6CLONE_WHIQ=off).' : host.available() }));
+  handle('whiq:status', async () => ({ ...host.status, missing: process.env.SCHEDULECRAFT_WHIQ === 'off' ? 'Turned off (SCHEDULECRAFT_WHIQ=off).' : host.available() }));
   handle('whiq:createChat', async (title?: string, project?: string) => {
     const c = await host.api('POST', '/api/chats', { title: title || 'Scheduler', module: 'scheduler' }) as { id: string };
     if (project) projectOf.set(c.id, project);
@@ -183,7 +183,7 @@ export function registerWhiq(getWin: () => BrowserWindow | null, ai: () => AiSto
     const names = r.filePaths.map((p) => { const n = freeName(inputs, safeName(basename(p), 'attachment')); copyFileSync(p, join(inputs, n)); return n; });
     return { folder: wd, files: names.map((n) => `00_INPUTS/${n}`) };
   });
-  /** A file the agent's on-screen tools save for its own tools (the open project as XER for the p6clone engine's open_file): into
+  /** A file the agent's on-screen tools save for its own tools (the open project as XER for the schedulecraft engine's open_file): into
    *  00_INPUTS of the working folder of the chat that is talking (asked for when it has none). Its path in that folder. */
   handle('whiq:saveInput', async (name: string, data: Uint8Array) => {
     if (!lastChat) throw new Error('No chat with the agent is open.');

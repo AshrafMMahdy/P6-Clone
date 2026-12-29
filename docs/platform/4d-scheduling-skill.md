@@ -1,8 +1,8 @@
 <!--
 DRAFT for the White Hat IQ platform agent (M5 of docs/4d-extension-plan.md). Replaces skills/01-scheduler/4d-scheduling.md
 on origin/33-chat-only once the custom tools parse_bim_model, list_bim_elements, bim_takeoff, create_4d_links,
-simulate_4d, export_4d_video, export_4d_timeliner and export_4d_synchro are retired. Every tool below is the P6 clone's,
-registered on the platform as mcp__p6clone__<name>. Mapping and known gaps: docs/4d-switch-over.md.
+simulate_4d, export_4d_video, export_4d_timeliner and export_4d_synchro are retired. Every tool below is ScheduleCraft's,
+registered on the platform as mcp__schedulecraft__<name>. Mapping and known gaps: docs/4d-switch-over.md.
 Not yet tested inside the platform.
 -->
 # /4d-scheduling
@@ -20,7 +20,7 @@ Act as the planner who reads TWO documents before believing a schedule: the cont
 ## When to use
 - Creating a schedule grounded in the model, verifying an existing one covers the modelled scope, producing the 4D progress picture for a report/meeting, or comparing progress against a baseline element by element.
 
-## Tools you will use (all P6 clone: mcp__p6clone__<name>)
+## Tools you will use (all ScheduleCraft: mcp__schedulecraft__<name>)
 - open_file (the XER / P6 XML / MS Project XML / MPX) or new_project — the HANDLE every 4D tool takes; schedule (F9) — the dates, with the schedule's own calendars, constraints, actuals and data date.
 - open_model — attaches the IFC to the project once (elements, storeys, classes, units, geometry status); list_elements — GUIDs by storey/class/property, and linked / unlinked; element_info — every property of a few elements; quantities — counts, derived volumes and authored quantities by class, storey, material, activity or WBS.
 - link_by_rules — the matcher (storey × class scope, property = activity field, Navisworks set name), with dry_run; link_elements — the residue by hand, checked, undoable; link_status — the gaps; set_4d_keys — the "4D Key" field that travels in the XER / P6 XML.

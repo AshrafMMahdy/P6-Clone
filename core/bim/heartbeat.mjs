@@ -5,9 +5,9 @@
 // opaque call that cannot tick (a WebAssembly read, one inflate of a whole section) is wrapped in opaque(): it names the step and
 // what it is expected to take (expectedMs: input bytes x the measured rate on this machine) — an estimate for the messages, never a
 // limit; it is alive while it uses the processor.
-// A thread of its own writes one line to fd 1 every P6CLONE_HEARTBEAT_MS (5000): "\u0001HB {json}" with the step now running, the
+// A thread of its own writes one line to fd 1 every SCHEDULECRAFT_HEARTBEAT_MS (5000): "\u0001HB {json}" with the step now running, the
 // time since its last tick, the estimate, and the process's own processor time and memory. It runs while the main thread is inside one
-// long synchronous call, which is when a heartbeat matters. On only when the parent asks (P6CLONE_HEARTBEAT_MS set): the line is the
+// long synchronous call, which is when a heartbeat matters. On only when the parent asks (SCHEDULECRAFT_HEARTBEAT_MS set): the line is the
 // parent's, not a worker's output for anyone else.
 import { Worker } from 'node:worker_threads';
 
@@ -51,20 +51,20 @@ export function benchmarkMs() {
 }
 let machine = 0;
 /** How much slower this machine is than the one the rates were measured on: the benchmark once (about 300 ms), clamped to
- *  1..5. P6CLONE_MACHINE_FACTOR (the parent hands it to its workers; tests set it) replaces the measurement. */
+ *  1..5. SCHEDULECRAFT_MACHINE_FACTOR (the parent hands it to its workers; tests set it) replaces the measurement. */
 export function machineFactor() {
   if (!machine) {
-    const raw = process.env.P6CLONE_MACHINE_FACTOR, given = raw == null || raw === '' ? null : Number(raw);
+    const raw = process.env.SCHEDULECRAFT_MACHINE_FACTOR, given = raw == null || raw === '' ? null : Number(raw);
     // (a mis-set value is refused in words, as every setting is: core/env.ts envNumber)
-    if (given != null && !(given > 0)) throw new Error(`P6CLONE_MACHINE_FACTOR=${JSON.stringify(raw)} is not a positive number: set it to one, or unset it to measure the machine.`);
+    if (given != null && !(given > 0)) throw new Error(`SCHEDULECRAFT_MACHINE_FACTOR=${JSON.stringify(raw)} is not a positive number: set it to one, or unset it to measure the machine.`);
     // AGREED LIMIT (owner, 2026-11-28): 1-5 — how much slower than the measuring machine this one is taken to be (the bounds of the liveness rule's work
     // estimates) — why: item 26 rule 5, the liveness rule (core/bim/liveness.ts) — arbitrary by agreement (a 300 ms benchmark cannot judge past it).
     machine = Math.min(5, Math.max(1, given ?? benchmarkMs() / BENCH_REFERENCE_MS));
   }
   return machine;
 }
-// the job's own measured rates (s/MB): the slowest unit seen so far; the parent passes its own to a child (P6CLONE_OWN_RATES)
-const own = (() => { try { return JSON.parse(process.env.P6CLONE_OWN_RATES || '{}'); } catch { return {}; } })();
+// the job's own measured rates (s/MB): the slowest unit seen so far; the parent passes its own to a child (SCHEDULECRAFT_OWN_RATES)
+const own = (() => { try { return JSON.parse(process.env.SCHEDULECRAFT_OWN_RATES || '{}'); } catch { return {}; } })();
 /** A unit of the job finished: input bytes in ms. The estimate of the next unit uses the slower of this and the benchmark rate. */
 export function noteRate(kind, ms, bytes) {
   if (!(bytes >= 1048576) || !(ms > 0)) return; // under 1 MB the fixed costs are the time, not the rate
@@ -73,7 +73,7 @@ export function noteRate(kind, ms, bytes) {
 /** A new job starts: what the last one measured of itself is not this one's. */
 export function forgetRates(kind) { delete own[kind]; }
 /** The environment that hands the job's own rates and the machine factor to a child. */
-export const rateEnv = () => ({ P6CLONE_OWN_RATES: JSON.stringify(own), P6CLONE_MACHINE_FACTOR: String(machineFactor()) });
+export const rateEnv = () => ({ SCHEDULECRAFT_OWN_RATES: JSON.stringify(own), SCHEDULECRAFT_MACHINE_FACTOR: String(machineFactor()) });
 /** How long (ms) a call on `bytes` of input is expected to take: the slower of the benchmark-scaled reference rate and the
  *  job's own measured rate. An estimate (messages, render_4d's quality choice), never a limit. */
 export const expectedMs = (bytes, kind) => (Math.max(0, bytes) / 1048576) * Math.max(RATES[kind] * machineFactor(), own[kind] ?? 0) * 1000;
@@ -135,7 +135,7 @@ setInterval(() => {
 `;
 /** Start the heartbeat (once, first thing in the worker) when the parent asked for it. */
 export function startHeartbeat() {
-  const every = Number(process.env.P6CLONE_HEARTBEAT_MS);
+  const every = Number(process.env.SCHEDULECRAFT_HEARTBEAT_MS);
   if (!(every > 0)) return;
   publish(); // step "starting"
   const t = new Worker(THREAD, { eval: true, workerData: { shared, every, sample: Math.max(10, Math.min(100, every)) } });

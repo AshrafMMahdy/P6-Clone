@@ -1,4 +1,4 @@
-// The clone's reading of a project and MPXJ's, compared quantity by quantity (shared by tests/msp-reference.test.ts and the scratch calibration runs).
+// ScheduleCraft's reading of a project and MPXJ's, compared quantity by quantity (shared by tests/msp-reference.test.ts and the scratch calibration runs).
 import assert from 'node:assert/strict';
 import { rows, type Db } from '../core/db.ts';
 import { projectFromDb } from '../core/msp/shared.ts';
@@ -17,8 +17,8 @@ export interface View {
   baselines: { n: number; uid: string; start: string; finish: string; hours: number }[];
   assigns: Map<string, { material: boolean; cost: number; actual: number; remaining: number; work: number; actualWork: number; remainingWork: number; units: number; qty: number }>;
 }
-/** The clone's values of a project, by the Microsoft Project UID each task, resource and assignment has (one the file had, or the one the writer gives
- *  it). P6 fields where P6 has them. Dates: for a file read, the row's (what the clone holds of the file's Start / Finish / actuals); for a file written,
+/** ScheduleCraft's values of a project, by the Microsoft Project UID each task, resource and assignment has (one the file had, or the one the writer gives
+ *  it). P6 fields where P6 has them. Dates: for a file read, the row's (what ScheduleCraft holds of the file's Start / Finish / actuals); for a file written,
  *  the dates the writer puts in the file (projectFromDb); the percent complete is always the writer's own (P6 holds it as durations). */
 export function viewOf(db: Db, mode: 'read' | 'write'): View {
   const pid = rows(db, 'PROJECT').find((p) => !p._baseline_of)!.proj_id;
@@ -58,7 +58,7 @@ export function viewOf(db: Db, mode: 'read' | 'write'): View {
 export interface Diff { what: string; key: string; clone: unknown; ref: unknown }
 /** The precision the converted file itself carries (stated, not tolerated silently): MPXJ's XML writer rounds a duration or work to whole minutes
  *  (a 27 h 59 min 59.9 s reading in MPXJ is PT28H0M0S in the file), a slack is in tenths of a minute, a units value has 4 decimals, and a material's
- *  quantity is also the file's Work, whole seconds of an hour (a file the clone read and saved again may carry it that way). */
+ *  quantity is also the file's Work, whole seconds of an hour (a file ScheduleCraft read and saved again may carry it that way). */
 const PRECISION = { hours: 1 / 60 + 1e-9, slack: 1 / 600 + 1e-9, units: 5e-5 + 1e-12, quantity: 1 / 3600 + 1e-9, exact: 1e-9 };
 const h = (s: number | undefined | null) => (s == null ? 0 : s / 3600);
 const day = (s: string | undefined) => (s ? s.replace('T', ' ').slice(0, 16) : '');
@@ -100,7 +100,7 @@ export function compare(ref: MpxjProject, v: View, opts: { exactDurations?: bool
     const m = resources.get(uid);
     if (!m) { diffs.push({ what: 'resource', key: `resource ${uid} ${r.name}`, clone: 'present', ref: 'absent' }); continue; }
     const rate = /^([\d.]+)\/(\w+)$/.exec(m.standard_rate ?? '');
-    // MPXJ holds the rate in the unit of its format: per hour is the clone's (and the file's) unit
+    // MPXJ holds the rate in the unit of its format: per hour is ScheduleCraft's (and the file's) unit
     if (rate && m.type !== 'MATERIAL') {
       const per = ({ m: 1 / 60, h: 1, d: pp.minutes_per_day / 60, w: pp.minutes_per_week / 60, mo: pp.minutes_per_month / 60, y: pp.minutes_per_year / 60 } as Record<string, number>)[rate[2]];
       eq('resource rate (per hour)', `resource ${uid} ${m.name}`, r.rate, Number(rate[1]) / per, 0.006 / per + PRECISION.exact);
@@ -120,16 +120,16 @@ export function compare(ref: MpxjProject, v: View, opts: { exactDurations?: bool
     eq('assignment actual work (h)', k, a.actualWork, h(m.actual_work), hrs);
     eq('assignment remaining work (h)', k, a.remainingWork, h(m.remaining_work), hrs);
     // Deliberately modelled differently, by name: a material assignment's Microsoft Project units ARE its quantity (500 % = 5 units of the material);
-    // the clone's units per hour are the quantity over the duration, as P6's are. So a material's quantity is compared, not its units per hour.
+    // ScheduleCraft's units per hour are the quantity over the duration, as P6's are. So a material's quantity is compared, not its units per hour.
     if (a.material) eq('material assignment quantity', k, a.qty, (m.assignment_units ?? 0) / 100, PRECISION.quantity);
     else eq('assignment units', k, a.units, (m.assignment_units ?? 0) / 100, units);
   }
   // custom Number and Cost fields of tasks: MPXJ's own reading of the slot (cost1 is the amount: the hundredths of the file / 100)
   for (const c of v.custom) { const r = tasks.get(c.uid); eq(`custom ${c.kind.toLowerCase()} field`, `task ${c.uid} ${c.slot}`, c.value, Number(r?.[c.slot] ?? 0), c.kind === 'Cost' ? 1e-6 : PRECISION.exact); }
-  // the saved baselines the clone reads (start, finish, duration of each task in each baseline the file has)
+  // the saved baselines ScheduleCraft reads (start, finish, duration of each task in each baseline the file has)
   for (const b of v.baselines) {
     const r = tasks.get(b.uid), p = b.n === 0 ? 'baseline' : `baseline${b.n}`, k = `task ${b.uid} baseline ${b.n}`;
-    // (what the reference does not hold for a baseline cannot be compared: a baseline it lacks, or one with no duration, where the clone's saved baseline keeps the plan's own)
+    // (what the reference does not hold for a baseline cannot be compared: a baseline it lacks, or one with no duration, where ScheduleCraft's saved baseline keeps the plan's own)
     if (!r || r[`${p}_start`] == null) continue;
     eq('baseline start', k, b.start, day(r[`${p}_start`]));
     eq('baseline finish', k, b.finish, day(r[`${p}_finish`]));

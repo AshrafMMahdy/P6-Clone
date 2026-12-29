@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 const ROOT = join(import.meta.dirname, '..', '..');
 
 test('trace logic pane', { timeout: 180_000 }, async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'p6clone-e2e-trace-'));
+  const userData = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-trace-'));
   const app = await electron.launch({ args: [ROOT, '--user-data', userData, '--import', join(ROOT, 'Sample XERs', 'el ezz warehouse.xer')], cwd: ROOT });
   const errors: string[] = [];
   try {

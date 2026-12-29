@@ -9,7 +9,7 @@ import { readXerFile } from '../core/xer/parseFile.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 import { config } from '../mcp/runtime.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return toolResult(r.out, r.isError, name).structuredContent as any; };
 const open = async (sample: string) => { const path = sampleCopy(sample); let o = await call('open_file', { path }); if (o.error) o = await call('open_file', { path, lenient: true }); assert.ok(o.handle, JSON.stringify(o).slice(0, 300)); return o; };

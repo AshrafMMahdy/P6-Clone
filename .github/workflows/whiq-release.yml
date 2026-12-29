@@ -1,10 +1,10 @@
 name: whiq-release
 
-# The P6 clone's MCP server as the White Hat IQ platform runs it: one Node bundle (dist-cli/p6clone-mcp.cjs, node18 target, no
+# ScheduleCraft's MCP server as the White Hat IQ platform runs it: one Node bundle (dist-cli/schedulecraft-mcp.cjs, node18 target, no
 # dependencies) plus the schedule reasoner's models/ and ort/ (WebAssembly runtime, licences), built by scripts/build-cli.mjs,
 # tested on Node 24.14.0 (the whole suite, in four parallel jobs), and the archive itself extracted and smoked (scripts/release-smoke.mjs: every analysis tool, the
 # reasoner loaded) on Windows with Node 24.14.0 (the pilot install) and on Node 20 (the hosted box), and published with SHA256SUMS and an engines.lock the platform's
-# scripts/engines-pin.mjs reads. Copy this file to .github/workflows/whiq-release.yml in AshrafMMahdy/p6-clone, then:
+# scripts/engines-pin.mjs reads. Copy this file to .github/workflows/whiq-release.yml in AshrafMMahdy/schedulecraft-whiq, then:
 #
 #   git tag whiq-v0.1.0 && git push origin whiq-v0.1.0     (or Actions › whiq-release › Run workflow, tag whiq-v0.1.0)
 #
@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 env:
-  APP: p6clone
+  APP: schedulecraft
   ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
 
@@ -73,7 +73,7 @@ jobs:
       - name: Tests (a failure is also written as annotations, which the run page shows without signing in)
         shell: bash
         # the MPXJ reference check must run here: without Java or the jars it fails instead of skipping (tests/mpxj-reference.ts skipWithoutReference)
-        env: { P6CLONE_REQUIRE_REFERENCE: "1" }
+        env: { SCHEDULECRAFT_REQUIRE_REFERENCE: "1" }
         run: |
           node scripts/build-viewer4d.mjs
           node --import ./tests/setup.ts --test --test-shard=${{ matrix.part }}/4 --test-reporter=spec "tests/*.test.ts" > test.log 2>&1 && { grep -E "^ℹ (tests|pass|fail|cancelled|skipped|todo)" test.log; echo "skipped here (a sample or Chromium this machine does not have):"; grep -E "^\s*﹣" test.log | sed 's/ *(.*ms)$//' | sort | uniq -c | sed -n 1,60p; exit 0; }
@@ -105,15 +105,15 @@ jobs:
           echo "ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94  linux.tar.gz" | sha256sum -c -
           echo "f9d6e191ab098c0d416e7d588a24420a8621cd2f4720dab2459b8b7b2d2d8b4e  win.zip" | sha256sum -c -
           mkdir linux win && tar -xzf linux.tar.gz -C linux --strip-components=1 && unzip -q win.zip -d win
-          echo "P6CLONE_JLINK=$PWD/linux/bin/jlink" >> "$GITHUB_ENV"
-          echo "P6CLONE_JRE_TARGETS={\"linux-x64\":\"$PWD/linux/jmods\",\"win-x64\":\"$(echo $PWD/win/*/jmods)\"}" >> "$GITHUB_ENV"
+          echo "SCHEDULECRAFT_JLINK=$PWD/linux/bin/jlink" >> "$GITHUB_ENV"
+          echo "SCHEDULECRAFT_JRE_TARGETS={\"linux-x64\":\"$PWD/linux/jmods\",\"win-x64\":\"$(echo $PWD/win/*/jmods)\"}" >> "$GITHUB_ENV"
       - run: node scripts/build-cli.mjs
       - name: Archive (bundles, the 4D viewer, fonts, the reasoner's models/ and ort/ with its licences, the IFC engine, the .mpp reader)
         shell: bash
         run: |
           name="${{ needs.plan.outputs.name }}"
           mkdir -p "dist/$name"
-          cp dist-cli/p6clone-mcp.cjs dist-cli/p6clone.cjs dist-cli/viewer4d.js README.md "dist/$name/"   # viewer4d.js: the 4D viewer script render_4d writes inside each page (three.js and mediabunny licences inside)
+          cp dist-cli/schedulecraft-mcp.cjs dist-cli/schedulecraft.cjs dist-cli/viewer4d.js README.md "dist/$name/"   # viewer4d.js: the 4D viewer script render_4d writes inside each page (three.js and mediabunny licences inside)
           cp -r dist-cli/fonts dist-cli/models dist-cli/ort dist-cli/ifc dist-cli/mpxj "dist/$name/"   # mpxj/: the .mpp reader and its Java runtimes; the PDF font; optimize_schedule's model and runtime; the IFC engine for 4D (never node_modules: the platform manifest skips it)
           printf '%s\n' "$APP ${name#$APP-}, commit $(git rev-parse HEAD), bundle node18 target, reasoner runtime onnxruntime-web 1.30.0 (ort/)" > "dist/$name/BUILD.txt"
           # Reproducible: the same commit gives the same archive bytes (names sorted, times of the commit, no owners, no gzip stamp).
@@ -147,24 +147,24 @@ jobs:
         with: { node-version: "${{ matrix.node }}" }
       - uses: actions/download-artifact@v4
         with: { name: archive, path: archive }
-      - name: A Chromium and an ffmpeg for the 4D video (the server takes them from P6CLONE_CHROMIUM / P6CLONE_FFMPEG)
+      - name: A Chromium and an ffmpeg for the 4D video (the server takes them from SCHEDULECRAFT_CHROMIUM / SCHEDULECRAFT_FFMPEG)
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             choco install ffmpeg -y --no-progress > /dev/null
-            echo "P6CLONE_CHROMIUM=C:/Program Files/Google/Chrome/Application/chrome.exe" >> "$GITHUB_ENV"
-            echo "P6CLONE_FFMPEG=C:/ProgramData/chocolatey/bin/ffmpeg.exe" >> "$GITHUB_ENV"
+            echo "SCHEDULECRAFT_CHROMIUM=C:/Program Files/Google/Chrome/Application/chrome.exe" >> "$GITHUB_ENV"
+            echo "SCHEDULECRAFT_FFMPEG=C:/ProgramData/chocolatey/bin/ffmpeg.exe" >> "$GITHUB_ENV"
           else
             # a static ffmpeg from npm (ffmpeg-static), the one source on Linux: not apt (on 2026-11-11 the runner could not resolve its
             # Ubuntu mirror for hours and the install stalled every release)
             npm install --prefix "$RUNNER_TEMP/ffmpeg" --no-save --no-audit --no-fund ffmpeg-static@5.3.0
             ff="$(cd "$RUNNER_TEMP/ffmpeg" && node -p "require('ffmpeg-static')")"
             "$ff" -version | head -1
-            echo "P6CLONE_FFMPEG=$ff" >> "$GITHUB_ENV"
-            echo "P6CLONE_CHROMIUM=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+            echo "SCHEDULECRAFT_FFMPEG=$ff" >> "$GITHUB_ENV"
+            echo "SCHEDULECRAFT_CHROMIUM=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
           fi
           # record WebM as Chromium for Testing does, so the smoke covers the MP4 conversion with ffmpeg
-          echo "P6CLONE_RECORD_WEBM=1" >> "$GITHUB_ENV"
+          echo "SCHEDULECRAFT_RECORD_WEBM=1" >> "$GITHUB_ENV"
       - name: Extract the release archive and smoke every analysis tool and all 16 4D tools (video included) on it
         shell: bash
         run: |
@@ -209,5 +209,5 @@ jobs:
             if [ "$n" != "0" ]; then echo "::error::release $tag already has $n file(s); a published release is never overwritten — publish a new tag"; exit 1; fi
             gh release upload "$tag" ./*.tar.gz SHA256SUMS engines.lock
           else
-            gh release create "$tag" ./*.tar.gz SHA256SUMS engines.lock --target "$(git rev-parse HEAD)" --title "p6clone $tag" --notes "The P6 clone's MCP server (one Node bundle, node18+, with the schedule reasoner's models/ and ort/ beside it) for the White Hat IQ platform. Checksums: SHA256SUMS; engines.lock for the platform's scripts/engines-pin.mjs."
+            gh release create "$tag" ./*.tar.gz SHA256SUMS engines.lock --target "$(git rev-parse HEAD)" --title "schedulecraft $tag" --notes "ScheduleCraft's MCP server (one Node bundle, node18+, with the schedule reasoner's models/ and ort/ beside it) for the White Hat IQ platform. Checksums: SHA256SUMS; engines.lock for the platform's scripts/engines-pin.mjs."
           fi

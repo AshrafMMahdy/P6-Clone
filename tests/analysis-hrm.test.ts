@@ -253,9 +253,9 @@ test('MCP optimize_schedule: proposal, apply as one undoable change, one objecti
   assert.equal(cc.err, false, JSON.stringify(cc.d).slice(0, 300));
   assert.ok(cc.d.reasoner_finish && !('stop' in cc.d), 'the reasoner ran, not a crashing');
   assert.ok(['objective', 'target_days'].every((k) => cc.d.notes.some((n: string) => n.startsWith(`optimize_schedule has no argument "${k}"`))), JSON.stringify(cc.d.notes));
-  const prev = process.env.P6CLONE_REASONER;
-  process.env.P6CLONE_REASONER = 'Z:/nowhere/reasoner.onnx';
-  try { /* the session is already loaded, so this checks only the path lookup */ assert.equal((await import('../core/analysis/hrmRuntime.ts')).reasonerModelPath(), null); } finally { if (prev == null) delete process.env.P6CLONE_REASONER; else process.env.P6CLONE_REASONER = prev; }
+  const prev = process.env.SCHEDULECRAFT_REASONER;
+  process.env.SCHEDULECRAFT_REASONER = 'Z:/nowhere/reasoner.onnx';
+  try { /* the session is already loaded, so this checks only the path lookup */ assert.equal((await import('../core/analysis/hrmRuntime.ts')).reasonerModelPath(), null); } finally { if (prev == null) delete process.env.SCHEDULECRAFT_REASONER; else process.env.SCHEDULECRAFT_REASONER = prev; }
 });
 
 // ---- the reasoner's search: the starting rules and the final pass over the modes (owner 2026-11-10) ----
@@ -637,7 +637,7 @@ test('MCP optimize_schedule and crash_schedule apply: a field of another type wi
   let count = 0, abortAt = Infinity;
   const abort = new AbortController();
   (globalThis as any).setImmediate = (fn: any, ...rest: any[]) => { if (new Error().stack!.includes('checkpoint') && ++count >= abortAt) abort.abort(); return real(fn, ...rest); };
-  process.env.P6CLONE_COMPUTE_WORKERS = '0';
+  process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
   try {
     const plain = await call('optimize_schedule', args);
     assert.equal(plain.err, false, JSON.stringify(plain.d).slice(0, 300));
@@ -647,7 +647,7 @@ test('MCP optimize_schedule and crash_schedule apply: a field of another type wi
     assert.equal(r.d.partial, true); assert.equal(r.d.stopped, 'cancelled'); assert.equal(r.d.applied, false);
     assert.match(r.d.notes.join(' '), /Cancelled after the leveling in the proposed order, before the changes were made/);
     assert.ok(r.d.reasoner_finish && r.d.ops.length, 'the proposal and its checks are complete');
-  } finally { (globalThis as any).setImmediate = real; delete process.env.P6CLONE_COMPUTE_WORKERS; }
+  } finally { (globalThis as any).setImmediate = real; delete process.env.SCHEDULECRAFT_COMPUTE_WORKERS; }
   assert.deepEqual(await durations(), was, 'a cancel after the leveling in the proposed order applied nothing');
   const ok = await call('optimize_schedule', { ...args, apply: true });
   assert.equal(ok.d.applied, true, JSON.stringify(ok.d).slice(0, 300));

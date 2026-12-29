@@ -4,5 +4,5 @@ import { serveMcpHttp } from './httpTransport.ts';
 
 export function startHttp(o: { port: number; host: string; token: string | null }): void {
   void serveMcpHttp(o, (m, session) => handleMessage(m, session)).then(({ port }) =>
-    process.stderr.write(`P6 Clone MCP listening on http://${o.host}:${port}/mcp${o.token ? ' (bearer token required)' : ''}\n`));
+    process.stderr.write(`ScheduleCraft MCP listening on http://${o.host}:${port}/mcp${o.token ? ' (bearer token required)' : ''}\n`));
 }

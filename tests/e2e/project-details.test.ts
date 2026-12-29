@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 const ROOT = join(import.meta.dirname, '..', '..');
 
 async function withProject(file: string, fn: (win: Page) => Promise<void>) {
-  const userData = mkdtempSync(join(tmpdir(), 'p6clone-e2e-projdet-'));
+  const userData = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-projdet-'));
   const app = await electron.launch({ args: [ROOT, '--user-data', userData, '--import', join(ROOT, 'Sample XERs', file)], cwd: ROOT });
   const errors: string[] = [];
   try {
@@ -38,10 +38,10 @@ test('project notebook and codes', { timeout: 180_000 }, async () => {
     await win.click('.dialog button:has-text("Add")');
     await win.waitForSelector('.dialog td:has-text("WBS Description")');
     assert.equal(await win.locator('.dialog button:has-text("Add")').isDisabled(), true, 'one topic of each type');
-    await win.locator('.dialog textarea').fill('Checked by the clone');
+    await win.locator('.dialog textarea').fill('Checked by ScheduleCraft');
     await win.click('.dialog .tab:has-text("General")'); // blur saves
     await win.click('.dialog .tab:has-text("Notebook")');
-    assert.equal(await win.locator('.dialog textarea').inputValue(), 'Checked by the clone');
+    assert.equal(await win.locator('.dialog textarea').inputValue(), 'Checked by ScheduleCraft');
   });
   await withProject('cairo alex-road.xer', async (win) => {
     await win.click('.dialog .tab:has-text("Codes")');

@@ -1,4 +1,4 @@
-// The user's own Vico project rebuilt in the clone: 2 parts × 9 floors, 14 trades with their quantities, consumption
+// The user's own Vico project rebuilt in ScheduleCraft: 2 parts × 9 floors, 14 trades with their quantities, consumption
 // and crews, each line from its own start, on Vico's calendar. Durations to 0.1 day and dates to the day, against the
 // Schedule Planner screenshots of 2024-01-17. Skipped where the .dpp is not present (it stays out of the repo).
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import { expandLob } from '../core/lob/expand.ts';
 import { scheduleLob } from '../core/lob/pace.ts';
 import { segmentDuration } from '../core/lob/edit.ts';
 
-const SAMPLE = process.env.P6CLONE_VICO_SAMPLE || 'D:\\Backup\\Documents\\ConREM\\2. Semester 3 & 4 Berlin\\1. Semester 3\\Case Studies 2\\Term Project 2 Vico\\1. Outputs\\2. After Optimization\\0. Case Studies II -- Vico Term Project II -- After Optimization 16 January 2024.dpp';
+const SAMPLE = process.env.SCHEDULECRAFT_VICO_SAMPLE || 'D:\\Backup\\Documents\\ConREM\\2. Semester 3 & 4 Berlin\\1. Semester 3\\Case Studies 2\\Term Project 2 Vico\\1. Outputs\\2. After Optimization\\0. Case Studies II -- Vico Term Project II -- After Optimization 16 January 2024.dpp';
 // Schedule Planner's Gantt (duration days, start, end) for each task
 const VICO: Record<string, [number, string, string]> = {
   CS: [324, '2025-04-14', '2026-02-13'], PFF: [333.8, '2025-05-12', '2026-03-13'], DFF: [317, '2025-06-13', '2026-04-08'], PW: [314, '2025-07-10', '2026-04-29'],
@@ -21,7 +21,7 @@ const VICO: Record<string, [number, string, string]> = {
   HSSF: [154, '2026-04-28', '2026-09-30'], FAW: [51, '2026-07-27', '2026-10-06'],
 };
 
-test('the Vico project in the clone: the same durations and dates as Schedule Planner', { skip: !existsSync(SAMPLE) && 'the Vico sample is not here' }, () => {
+test('the Vico project in ScheduleCraft: the same durations and dates as Schedule Planner', { skip: !existsSync(SAMPLE) && 'the Vico sample is not here' }, () => {
   const v = readVicoDpp(new Uint8Array(readFileSync(SAMPLE)));
   const { model: m, calendar, hoursPerDay } = lobFromVico(v, 'VICO');
   assert.deepEqual(m.levels, ['Parts', 'Floors']);

@@ -296,7 +296,7 @@ export function indexBuilder(o: { name: string; path: string }) {
       return {
         sourcePath: o.path, schema: 'IFC4', lengthScale: 1, lengthScaleSource: 'unit-assignment', elements: out, storeys, classCounts,
         geometryFailures: 0, quantifiedElements: quantified, units: { ...UNITS },
-        header: { timestamp: new Date(0).toISOString().slice(0, 19), author: 'P6 Clone', organization: 'P6 Clone', application: 'P6 Clone', project: o.name },
+        header: { timestamp: new Date(0).toISOString().slice(0, 19), author: 'ScheduleCraft', organization: 'ScheduleCraft', application: 'ScheduleCraft', project: o.name },
         parsedAt: new Date().toISOString(),
       };
     },

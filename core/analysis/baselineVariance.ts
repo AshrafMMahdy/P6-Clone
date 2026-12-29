@@ -1,6 +1,6 @@
 // baseline_variance: the schedule as planned (a baseline, or another schedule) against the schedule as it stands, and who and what delayed it, on the open file's own tables. Ported from our copy of the Bellator
 // Schedule Intelligence benchmark ("Bellatorsi API/src/endpoints/forensics/": asPlannedVsBuilt.ts for the per-activity variance, slip classes and critical-path overlay; delayAnalysis.ts for the delay drivers
-// and causal chains (its concurrency options are off by default and not carried over: windows_analysis apportions delay between causes); baselineCompare.ts only for its per-activity variance, whose SPI(t) is the Earned Schedule of progress_curves and whose BEI is the clone's one BEI, forensic.ts beiFigures). The clone reads the real thing:
+// and causal chains (its concurrency options are off by default and not carried over: windows_analysis apportions delay between causes); baselineCompare.ts only for its per-activity variance, whose SPI(t) is the Earned Schedule of progress_curves and whose BEI is ScheduleCraft's one BEI, forensic.ts beiFigures). ScheduleCraft reads the real thing:
 // P6's stored total float and critical flag (no second CPM), working days of each activity's calendar, the real baselines, the actual dates and the data date. Where an input is absent the part is not assessed with the
 // reason. The other side is a baseline (the earlier side) or another schedule (as_planned); the open project is the later, as-built side.
 import { rows, groupBy, type Db, type Row } from '../db.ts';
@@ -112,7 +112,7 @@ export function baselineVariance(db: Db, o: { projIds?: string[]; hoursPerDay?: 
   const classes: Record<SlipClass, number> = { ahead: 0, on_time: 0, minor_slip: 0, moderate_slip: 0, major_slip: 0, severe_slip: 0 };
   let notIn = 0, noDates = 0;
   const base = (t: Row) => ({ id: t.task_code, name: t.task_name, ...(s.projs.length > 1 ? { project: s.ctx.proj.get(t.proj_id)?.proj_short_name } : {}) });
-  // the clone's one variance (forensic.ts varianceOf): exact working minutes, the slip class judged on them, the days shown rounded
+  // ScheduleCraft's one variance (forensic.ts varianceOf): exact working minutes, the slip class judged on them, the days shown rounded
   const exact = new Map<Row, { fin: number | null; start: number | null; dur: number | null; day: number }>(), rowOf = new Map<Row, ActivityVariance>();
   for (const x of varianceDetail(s, ref)) {
     exact.set(x.task, { fin: x.exact.finish, start: x.exact.start, dur: x.exact.duration, day: x.exact.day });
@@ -248,7 +248,7 @@ export function baselineVariance(db: Db, o: { projIds?: string[]; hoursPerDay?: 
   };
 }
 
-/** The answer (every list cut to the clone's list rule, with its true total beside it), the whole result, and the result tables. */
+/** The answer (every list cut to ScheduleCraft's list rule, with its true total beside it), the whole result, and the result tables. */
 export function shapeVariance(r: BaselineVarianceResult, first: <T>(l: T[]) => T[]) {
   const cutChain = (c: Chain) => ({ ...c, path: first(c.path) });
   const parties = r.responsibility.result === 'assessed' ? { parties: first(r.responsibility.parties), parties_total: r.responsibility.parties.length } : {};

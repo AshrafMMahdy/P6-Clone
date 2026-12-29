@@ -14,10 +14,10 @@ let step = 0;
 const clock = () => NOW + 10 * H * ++step;
 const age = (p: string, hours: number, at: number) => { const t = new Date(at - hours * H); utimesSync(p, t, t); };
 async function withCache<T>(fn: (dir: string, prune: (now: number) => number) => T | Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'p6c-prune-')), saved = process.env.P6CLONE_MODEL_CACHE;
-  process.env.P6CLONE_MODEL_CACHE = dir;
+  const dir = mkdtempSync(join(tmpdir(), 'p6c-prune-')), saved = process.env.SCHEDULECRAFT_MODEL_CACHE;
+  process.env.SCHEDULECRAFT_MODEL_CACHE = dir;
   try { const { pruneCache } = await import('../core/bim/model.ts'); return await fn(dir, pruneCache); }
-  finally { if (saved == null) delete process.env.P6CLONE_MODEL_CACHE; else process.env.P6CLONE_MODEL_CACHE = saved; rmSync(dir, { recursive: true, force: true }); }
+  finally { if (saved == null) delete process.env.SCHEDULECRAFT_MODEL_CACHE; else process.env.SCHEDULECRAFT_MODEL_CACHE = saved; rmSync(dir, { recursive: true, force: true }); }
 }
 
 test('a cached model used 23 hours ago stays, one used 25 hours ago goes; superseded/ follows the same 24 hours', async () => {

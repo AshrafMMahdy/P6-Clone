@@ -19,7 +19,7 @@ const launch = async (ud: string) => {
 const state = (app: Awaited<ReturnType<typeof launch>>) => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows(); return { second: (globalThis as any).__second as number, windows: w.length, minimized: w[0]?.isMinimized(), focused: w[0]?.isFocused() }; });
 /** A plain second start (no Playwright): how it ended, and after how long. */
 const start = (ud: string) => new Promise<{ code: number | null; ms: number; timedOut: boolean }>((res) => {
-  const env: NodeJS.ProcessEnv = { ...process.env, P6CLONE_BACKGROUND: '1' }; delete env.ELECTRON_RUN_AS_NODE;
+  const env: NodeJS.ProcessEnv = { ...process.env, SCHEDULECRAFT_BACKGROUND: '1' }; delete env.ELECTRON_RUN_AS_NODE;
   const t0 = Date.now(), p = spawn(bin, [...lead, '--user-data', ud], { cwd: root, env, stdio: 'ignore' });
   const timer = setTimeout(() => { p.kill(); res({ code: null, ms: Date.now() - t0, timedOut: true }); }, 30_000);
   p.on('exit', (code) => { clearTimeout(timer); res({ code, ms: Date.now() - t0, timedOut: false }); });

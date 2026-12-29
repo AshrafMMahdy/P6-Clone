@@ -57,8 +57,8 @@ export async function navisworksToImport(path: string): Promise<Imported4d> {
   return { source: /\.nwf$/i.test(path) ? 'nwf' : 'nwd', tasks, links: [], sets: [...resolved, ...made], notes: [...n.notes, ...(summaries.length ? [`Summary tasks left out (their children are the activities): ${namesText(summaries, 'summary tasks')}.`] : [])] };
 }
 
-/** XML text by its byte-order mark, else the encoding its declaration names, else UTF-8 (what Navisworks and the
- *  clone write; reading it as latin1 garbled "—" and Arabic set names, so set_name links did not match). */
+/** XML text by its byte-order mark, else the encoding its declaration names, else UTF-8 (what Navisworks and
+ *  ScheduleCraft write; reading it as latin1 garbled "—" and Arabic set names, so set_name links did not match). */
 export function xmlText(bytes: Uint8Array): string {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder('utf-8').decode(bytes.subarray(3));
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
@@ -86,7 +86,7 @@ export function synchroToImport(sp: SynchroFile): Imported4d {
   }
   const designModelNotes = unnamed.size ? [`${unnamed.size} assigned resources carry no "(#id)" of a design model element and were not linked to it (opening this .sp itself as the model, open_model, links every one drawn in 3D).`] : [];
   const notes = [...sp.notes,
-    ...(moved.length ? [`${moved.length} assignment${moved.length === 1 ? ' moves' : 's move'} a resource along a 3D path (${moved.join('; ')}): its keyframes are in paths; the clone's 4D view and video show the resource where the model places it, not moving.`] : [])];
+    ...(moved.length ? [`${moved.length} assignment${moved.length === 1 ? ' moves' : 's move'} a resource along a 3D path (${moved.join('; ')}): its keyframes are in paths; ScheduleCraft's 4D view and video show the resource where the model places it, not moving.`] : [])];
   // the paths as the agent reads them: each keyframe's share of the task, its place (metres, the model's frame, z up: whole here, placed
   // to the millimetre by planImport, by the unit the attached model was opened with) and its rotation (degrees [x, y, z]: the turn about z, then
   // y, then x, each about the axes as turned; from the quaternion SYNCHRO keeps)

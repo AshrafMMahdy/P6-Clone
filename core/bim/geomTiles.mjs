@@ -163,7 +163,7 @@ function writeTile() {
   }
   const bbox = [...tile.lo, ...tile.hi];
   const gltf = {
-    asset: { version: '2.0', generator: 'P6 clone 4D tiles (web-ifc worker)' },
+    asset: { version: '2.0', generator: 'ScheduleCraft 4D tiles (web-ifc worker)' },
     ...(tile.groups.size ? { extensionsUsed: ['EXT_mesh_gpu_instancing'] } : {}),
     scene: 0, scenes: [{ nodes: nodes.map((_, k) => k) }], nodes, meshes, accessors, bufferViews, buffers: [{ byteLength: at }],
     extras: { p6c: { format: 1, elements: tile.elements.size, vertices: tile.vertices, triangles: tile.triangles, instances: tile.instances, bbox } },

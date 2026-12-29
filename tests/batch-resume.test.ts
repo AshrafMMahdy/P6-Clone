@@ -11,7 +11,7 @@ import { setRoots } from '../mcp/runtime.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'p6-batch-resume-'));
 setRoots(null, root);
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 
 const call = async (name: string, args: Record<string, unknown>, progress?: (d: number, t: number, m: string) => void, signal?: AbortSignal) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');

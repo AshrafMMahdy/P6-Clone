@@ -1,9 +1,9 @@
-// Item 61: Asta Powerproject .pp read through MPXJ (the reader the clone ships for .mpp; a .pp of Powerproject 13 on is a SQLite database, so
-// the pinned sqlite-jdbc jar), as the Microsoft Project XML MPXJ makes of it. The clone writes no .pp: a save to one is refused, naming the
+// Item 61: Asta Powerproject .pp read through MPXJ (the reader ScheduleCraft ships for .mpp; a .pp of Powerproject 13 on is a SQLite database, so
+// the pinned sqlite-jdbc jar), as the Microsoft Project XML MPXJ makes of it. ScheduleCraft writes no .pp: a save to one is refused, naming the
 // formats Asta imports. The file is tests/fixtures/asta/synthetic.pp (made by make-synthetic-pp.mjs: Asta's tables, a programme of our own),
 // and every date below is worked out by hand from it: reported to 16 March 2026, foundations half done, the frame 20 working days over Good
 // Friday (the calendar's one holiday). tests/fixtures/asta/real-anonymised.pp is a real programme saved by Asta and progressed to 30 November
-// 2026, anonymised (anonymise-pp.py); what the read must give is recomputed from its own rows (node:sqlite), not by the clone's code.
+// 2026, anonymised (anonymise-pp.py); what the read must give is recomputed from its own rows (node:sqlite), not by ScheduleCraft's code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -43,12 +43,12 @@ test('the synthetic .pp is a SQLite database, as a real .pp of Powerproject 13 o
   assert.deepEqual([...b.subarray(0, 16)], [...SQLITE]);
 });
 
-/** Whether MPXJ and the pinned sqlite-jdbc jar are here (a release run requires them: P6CLONE_REQUIRE_REFERENCE=1). */
+/** Whether MPXJ and the pinned sqlite-jdbc jar are here (a release run requires them: SCHEDULECRAFT_REQUIRE_REFERENCE=1). */
 const noReader = (t: { skip: (m: string) => void }): boolean => {
   if (skipWithoutReference(t as never)) return true;
   const home = mpxjHome()!;
   if ([join(home, 'sqlite-jdbc-3.51.2.0.jar'), join(home, 'lib', 'sqlite-jdbc-3.51.2.0.jar')].some((f) => existsSync(f))) return false;
-  if (process.env.P6CLONE_REQUIRE_REFERENCE === '1') assert.fail('the pinned sqlite-jdbc jar is not beside MPXJ (fetchMpxj puts it there)');
+  if (process.env.SCHEDULECRAFT_REQUIRE_REFERENCE === '1') assert.fail('the pinned sqlite-jdbc jar is not beside MPXJ (fetchMpxj puts it there)');
   t.skip('the pinned sqlite-jdbc jar is not here (fetchMpxj from scripts/mpxj-files.mjs fetches it)');
   return true;
 };
@@ -142,8 +142,8 @@ test('a file only named .pp is told for what it is; a missing SQLite driver is t
   mkdirSync(lib);
   const home = mpxjHome()!, from = existsSync(join(home, 'lib')) ? join(home, 'lib') : home;
   for (const f of readdirSync(from)) if (f.endsWith('.jar') && !f.startsWith('sqlite-jdbc')) copyFileSync(join(from, f), join(lib, f));
-  const was = process.env.P6CLONE_MPXJ;
-  process.env.P6CLONE_MPXJ = dirname(lib);
+  const was = process.env.SCHEDULECRAFT_MPXJ;
+  process.env.SCHEDULECRAFT_MPXJ = dirname(lib);
   try {
     const file = join(root, 'NoDriver.pp');
     copyFileSync(FIXTURE, file);
@@ -151,7 +151,7 @@ test('a file only named .pp is told for what it is; a missing SQLite driver is t
     assert.equal(o.err, true);
     assert.equal(o.d.error.code, 'mpp_reader_missing', JSON.stringify(o.d).slice(0, 300));
     assert.match(o.d.error.reason, /SQLite driver MPXJ reads it through \(sqlite-jdbc/);
-  } finally { if (was == null) delete process.env.P6CLONE_MPXJ; else process.env.P6CLONE_MPXJ = was; }
+  } finally { if (was == null) delete process.env.SCHEDULECRAFT_MPXJ; else process.env.SCHEDULECRAFT_MPXJ = was; }
 });
 
 test('a real .pp saved by Asta (progressed, anonymised) reads as its own rows say: every live task and milestone, none of the task pools Asta keeps beside the programme, the completed ones, the links between them (a link to a summary is dropped and said), the report date; F9 keeps Asta\'s dates', { timeout: 300_000 }, async (t) => {

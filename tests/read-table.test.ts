@@ -53,7 +53,7 @@ test('every XER sample: every table, row and field read back as the file has it 
 });
 
 /** Every leaf value of every element: present in what read_table gives (a value, or the XML of a kept element), or,
- *  for P6 XML, a field the clone stores converted (converted). */
+ *  for P6 XML, a field ScheduleCraft stores converted (converted). */
 function everyLeafRead(text: string, db: Db, converted?: Set<string>): { leaves: number; missing: string[] } {
   const values = new Set<string>();
   const leavesOf = (n: XNode, put: (c: XNode) => void) => { for (const c of n.children) { if (!c.children.length) put(c); else leavesOf(c, put); } };
@@ -79,7 +79,7 @@ test('every Microsoft Project XML sample: every element of every task, resource,
 });
 
 const P6XML = ['sample 4D/synchro/bentley-kb-training/SYNCHRO 4D Training Files/Schedule/Training Project Schedule_P6.xml'].map((p) => join(ROOT, p)).filter(existsSync);
-test('P6 XML (a sample, and P6 XML of real XERs): every object a row, every value read or converted into the clone\u2019s columns; what the clone has no column or table for, kept (xml:<Tag>, XML:<Element>)', { timeout: 600_000 }, () => {
+test('P6 XML (a sample, and P6 XML of real XERs): every object a row, every value read or converted into ScheduleCraft\u2019s columns; what ScheduleCraft has no column or table for, kept (xml:<Tag>, XML:<Element>)', { timeout: 600_000 }, () => {
   const converted = p6xmlConvertedTags();
   const texts = P6XML.map((f) => readFileSync(f, 'utf8'));
   for (const name of ['Tower-A.xer', 'CfC.xer']) if (existsSync(join(SAMPLES_DIR, name))) texts.push(writeP6Xml(parseXer(new Uint8Array(readFileSync(join(SAMPLES_DIR, name)))).db, {}));
@@ -91,7 +91,7 @@ test('P6 XML (a sample, and P6 XML of real XERs): every object a row, every valu
     const acts = (text.match(/<Activity>/g) ?? []).length;
     assert.equal(readAll(db, 'TASK').rows.length, acts);
   }
-  // a field and an object the clone does not model: still there
+  // a field and an object ScheduleCraft does not model: still there
   const extra = parseP6Xml('<?xml version="1.0"?><APIBusinessObjects><Location><ObjectId>7</ObjectId><Name>Site A</Name><Latitude>30.05</Latitude></Location><Project><ObjectId>1</ObjectId><Id>P</Id><Name>P</Name><WBSObjectId>100</WBSObjectId><SomeNewField>x1</SomeNewField><Activity><ObjectId>11</ObjectId><Id>A1</Id><Name>Dig</Name><ProjectObjectId>1</ProjectObjectId><WBSObjectId>100</WBSObjectId><CostPercentComplete>3.5</CostPercentComplete></Activity></Project></APIBusinessObjects>').db;
   const loc = readAll(extra, 'XML:Location');
   assert.deepEqual(loc.rows, [[...loc.columns.map((c) => ({ ObjectId: '7', Name: 'Site A', Latitude: '30.05' })[c] ?? null)]]);
@@ -159,7 +159,7 @@ test('.mpp through the MCP (MPXJ): opened without Microsoft Project, every eleme
   }
 });
 
-test('the clone’s own data is readable too (clone:<field>, CLONE:<TABLE>); get_activity and trace_logic take many activities in one call; lookups have no page cap', { timeout: 300_000 }, async () => {
+test('ScheduleCraft’s own data is readable too (clone:<field>, CLONE:<TABLE>); get_activity and trace_logic take many activities in one call; lookups have no page cap', { timeout: 300_000 }, async () => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   // an answer too large for one reply is written whole to a JSON file the reply names: read from there
   const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); const d = toolResult(r.out, r.isError).structuredContent as any; return { err: r.isError, d: d.result_truncated?.full_result_path ? JSON.parse(readFileSync(d.result_truncated.full_result_path, 'utf8')) : d }; };

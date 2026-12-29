@@ -1,4 +1,4 @@
-// The display model as tiles: a folder per model (manifest.json, tile-NNNNN.glb of at most P6CLONE_TILE_MB each,
+// The display model as tiles: a folder per model (manifest.json, tile-NNNNN.glb of at most SCHEDULECRAFT_TILE_MB each,
 // elements.txt), written by the geometry runs (geomTiles.mjs) into the model cache and placed beside a viewer page as
 // model-<hash>/ (hard links where the file system allows, copies otherwise). The contract the White Hat IQ platform
 // serves it by is docs/4d-tiles-contract.md.
@@ -24,10 +24,10 @@ export interface TilesManifest {
 }
 
 export const MANIFEST = 'manifest.json';
-/** Bytes per display tile: P6CLONE_TILE_MB (32, from 1 to 512; outside that the setting is refused, naming it). A browser fetches, parses and uploads one tile at a time. */
-// AGREED LIMIT (owner, 2026-11-28): 1-512 MB — a display tile (P6CLONE_TILE_MB, 32 when not set) — why: item 26 rule 5 (classified in item 76) — necessary because a
+/** Bytes per display tile: SCHEDULECRAFT_TILE_MB (32, from 1 to 512; outside that the setting is refused, naming it). A browser fetches, parses and uploads one tile at a time. */
+// AGREED LIMIT (owner, 2026-11-28): 1-512 MB — a display tile (SCHEDULECRAFT_TILE_MB, 32 when not set) — why: item 26 rule 5 (classified in item 76) — necessary because a
 // browser holds a whole tile in one buffer to upload it (it was clamped to the range without a word; now a setting outside it is refused).
-export const tileBytesOf = () => { const mb = envNumber('P6CLONE_TILE_MB', 32); if (mb < 1 || mb > 512) throw new Error(`P6CLONE_TILE_MB=${mb} is outside 1 to 512 (MB a display tile): set it in that range, or unset it for 32.`); return mb * 1048576; };
+export const tileBytesOf = () => { const mb = envNumber('SCHEDULECRAFT_TILE_MB', 32); if (mb < 1 || mb > 512) throw new Error(`SCHEDULECRAFT_TILE_MB=${mb} is outside 1 to 512 (MB a display tile): set it in that range, or unset it for 32.`); return mb * 1048576; };
 
 /** The manifest and the GlobalId list of a tile folder the geometry runs filled. */
 export function writeTilesManifest(dir: string, index: IfcIndex, tiles: TileRecord[], scale: number): TilesManifest {

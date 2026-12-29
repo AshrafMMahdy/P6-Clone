@@ -1,5 +1,5 @@
 // Liveness instead of time limits (owner rule 2026-10-27/28: no fixed time limits, only progress and liveness), judged by the
-// PLATFORM's rule (owner decision 2026-11-08: one rule for the platform and the clone; White-Hat-IQ-2 craftSupervisor.ts
+// PLATFORM's rule (owner decision 2026-11-08: one rule for the platform and ScheduleCraft; White-Hat-IQ-2 craftSupervisor.ts
 // livenessVerdict). Every window (5 s) a watch asks two things of the work it watches:
 //  1. did it make progress in the window (a tick, a unit done, a new step, a beat whose last tick is newer, output written)?
 //     Then it is alive.
@@ -118,9 +118,9 @@ export async function pidsNamed(name: string): Promise<number[] | null> {
 export const childV8Flags = (): string[] => (!process.versions.electron && Number(process.versions.node.split('.')[0]) >= 24 ? ['--no-concurrent-recompilation', '--no-concurrent-sparkplug'] : []);
 
 // ---- the rule (the platform's, craftSupervisor.ts livenessVerdict) ---------------------------------------------------
-/** The window of the check (the platform's: 5 s). P6CLONE_LIVENESS_WINDOW_MS (the environment only: tests) shortens it. */
+/** The window of the check (the platform's: 5 s). SCHEDULECRAFT_LIVENESS_WINDOW_MS (the environment only: tests) shortens it. */
 // AGREED LIMIT (owner, 2026-11-28): 5 s window, 10 ms of CPU = busy, 2 idle / 3 unread windows = frozen, heartbeat 5 s — the one rule that ends a child (Java, IFC workers, Chromium) that has stopped — why: item 26 rule 5, "Timers, memory, and safety - agreed" — necessary because a stopped child must be ended; the numbers arbitrary by agreement.
-export const livenessWindowMs = () => envNumber('P6CLONE_LIVENESS_WINDOW_MS', 5_000);
+export const livenessWindowMs = () => envNumber('SCHEDULECRAFT_LIVENESS_WINDOW_MS', 5_000);
 /** Processor time in a window that means the work is running (the platform's 10 ms). */
 export const BUSY_CPU_MS = 10;
 /** Windows in a row with no progress and no processor time that make the work frozen (the platform's: the second; a process starved on a
@@ -281,9 +281,9 @@ export function heartbeatWatcher(child: ChildProcess, o: { onStuck: (i: StuckInf
     where: () => (last ? { step: last.b.step, done: last.b.done, total: last.b.total, expectMs: last.b.expectMs } : { step: 'starting' }),
   }, o.onStuck, o.windowMs);
 }
-/** The environment that makes a worker send heartbeats (every P6CLONE_HEARTBEAT_MS, 5000), with this machine's speed factor
+/** The environment that makes a worker send heartbeats (every SCHEDULECRAFT_HEARTBEAT_MS, 5000), with this machine's speed factor
  *  (the start-up benchmark, once) and the job's own measured rates (its estimates). */
-export const heartbeatEnv = (): Record<string, string> => ({ P6CLONE_HEARTBEAT_MS: String(envNumber('P6CLONE_HEARTBEAT_MS', 5000)), ...rateEnv() });
+export const heartbeatEnv = (): Record<string, string> => ({ SCHEDULECRAFT_HEARTBEAT_MS: String(envNumber('SCHEDULECRAFT_HEARTBEAT_MS', 5000)), ...rateEnv() });
 
 /** A watch on work whose ticks we see from here (frames drawn, tiles loaded, ffmpeg's frames, a compute worker's rows). A tick counts
  *  only when done ADVANCED (the same count again is no progress); a new step is progress. cpu: the work's processor time so far (the

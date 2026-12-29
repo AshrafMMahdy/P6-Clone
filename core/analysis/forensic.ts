@@ -1,9 +1,9 @@
-// The figures the Bellator Schedule Intelligence analyses stand on, worked out on this clone's own tables (the analyses are the clone's own,
+// The figures the Bellator Schedule Intelligence analyses stand on, worked out on ScheduleCraft's own tables (the analyses are ScheduleCraft's own,
 // like DCMA): per-activity variance with the slip classes, the reference pairs it is measured against, logic loops, the BEI and a series of
 // updates (the float, logic, progress and grade figures no tool read went to removed/core/analysis/forensicFigures.ts, item 30). Each is ported from the function named in its comment (our TypeScript copy of the benchmark,
 // "Bellatorsi API/src/..."), reading the real thing: P6's stored total float and critical flag (no second CPM), working days on each
 // activity's calendar, the project's baselines, actual dates and data date. Every number carried over from the source says where it is
-// (file:line); none is a choice of this clone. Where the source falls back to an invented value (no data date -> the earliest start,
+// (file:line); none is a choice of ScheduleCraft. Where the source falls back to an invented value (no data date -> the earliest start,
 // a ratio of 1 for an empty population, a divisor of 1 for no activities) the helper answers `not_assessed` with the reason instead.
 import { rows, type Db, type Row } from '../db.ts';
 import { loopNote, noDataDateNotAssessed, projectsText } from '../notes.ts';
@@ -46,7 +46,7 @@ export interface ExactVariance { start: number | null; finish: number | null; du
 /** The working time from a to b on the activity's calendar in minutes, signed (b before a: negative), exact. */
 const workMinutes = (s: Scope, t: Row, a: number | null, b: number | null): number | null => (a == null || b == null ? null : (a <= b ? 1 : -1) * s.cal(t).workBetween(Math.min(a, b), Math.max(a, b)));
 
-/** One activity against its reference counterpart, the clone's ONE variance (activity variance of baseline_variance, change in schedule_index's baseline drift): start, finish and duration variance in working time of the activity's
+/** One activity against its reference counterpart, ScheduleCraft's ONE variance (activity variance of baseline_variance, change in schedule_index's baseline drift): start, finish and duration variance in working time of the activity's
  *  calendar (variance.ts:50-76 computeTaskVariance, in calendar days there), worked out exactly in minutes; the slip class is judged on the exact finish variance, and only the days shown are rounded (two decimals). Current = actual,
  *  else forecast (forecastFinish), else planned; reference = baselineFinish and referenceStart. Duration = start to finish in working time on both sides. */
 export function varianceOf(s: Scope, t: Row, ref: Row | undefined): { row: ActivityVariance; exact: ExactVariance } {
@@ -92,7 +92,7 @@ export function schedulePairs(s: Scope, other: { name: string; db: Scope['db']; 
 export const varianceDetail = (s: Scope, ref: ReferencePairs) => [...ref.pairs].map(([t, b]) => ({ task: t, ref: b, ...varianceOf(s, t, b) }));
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// Loops, and the clone's one BEI (shared by schedule_index, decm and planning_horizon)
+// Loops, and ScheduleCraft's one BEI (shared by schedule_index, decm and planning_horizon)
 
 /** The loops in the logic of the scope: the groups of two or more activities that lead back to themselves, found as the scheduler finds them (cpm.ts loopsOf: relationships between activities that are neither WBS summary
  *  nor level of effort), each as the Activity IDs in it. A schedule with a loop has no valid float and cannot be calculated (P6: "Circular relationship (loop) detected"). */
@@ -107,7 +107,7 @@ export const loopMessage = (loop: string[]): string => loopNote(loop);
 
 export interface BeiFigures { value: number; /** value before rounding: what a threshold is judged on */ exact: number; completed: number; due: number; not_completed: Offender[] }
 export type BeiResult = ({ result: 'assessed' } & BeiFigures) | { result: 'not_assessed'; /** why: no baseline, no data date, or nothing baselined to finish by the date */ reason: 'no_baseline' | 'no_data_date' | 'none_due'; note: string; /** the tasks completed, counted all the same */ completed?: number };
-/** The Baseline Execution Index, the clone's ONE definition (dcma_14 check 14, check_schedule's bei, schedule_index, decm, baseline_variance): tasks (not WBS summary, level of effort or milestones) completed, early ones included,
+/** The Baseline Execution Index, ScheduleCraft's ONE definition (dcma_14 check 14, check_schedule's bei, schedule_index, decm, baseline_variance): tasks (not WBS summary, level of effort or milestones) completed, early ones included,
  *  over the tasks baselined to finish by the data date; completed is every completed task, except with `matched` (the other side is another schedule, as_planned): then only the tasks that have a counterpart in it. Not assessed when no project has the baseline, or nothing was due (never 1). `value` is shown (three decimals), `exact` is what a threshold is judged on.
  *  `before`: a task baselined to finish ON the data date is not yet due (check_schedule's rule, "before the data date"); default: due on or before it (dcma_14's rule). */
 export function beiFigures(s: Scope, bls: Map<string, ReturnType<typeof baselineOf>>, which = 'project', o: { before?: boolean; matched?: boolean } = {}): BeiResult {

@@ -1,4 +1,4 @@
-// Navisworks files for 4D and for every agent, read by the clone's own clean-room reader: the container, the model tree,
+// Navisworks files for 4D and for every agent, read by ScheduleCraft's own clean-room reader: the container, the model tree,
 // each element's Revit data (on its node, or in LcOaPartitionProps for newer exports), the GlobalIds Revit's IFC
 // export writes (LcOpGuidStore), and open_model without a schedule. The fixtures are two small licensed samples
 // (tests/fixtures/navisworks); the user's own files are read in place where they are present.
@@ -27,7 +27,7 @@ test('hello.nwc: four walls placed where Revit put them (two by a translation of
   assert.ok(Math.abs(span(0) - 70.9) < 0.5 && Math.abs(span(1) - 56.8) < 0.5 && Math.abs(span(2) - 6.1) < 0.1, `${span(0)} ${span(1)} ${span(2)}`);
 });
 
-test('hello.nwc: each wall’s mesh, measured by the clone, is the volume Revit computed (to 0.1%)', { timeout: 120_000 }, async () => {
+test('hello.nwc: each wall’s mesh, measured by ScheduleCraft, is the volume Revit computed (to 0.1%)', { timeout: 120_000 }, async () => {
   const o = await call('open_model', { path: join(FIX, 'hello.nwc') });
   assert.equal(o.d.source.geometry.elements_with_meshes, 4);
   const els = (await call('list_elements', { handle: o.d.handle })).d.elements;
@@ -100,7 +100,7 @@ test('a file that is not Navisworks, or a cut-short one, is refused in words', (
   assert.throws(() => readNavisworks(join(dir, 'cut.nwc')), /Navisworks|table of contents|cut short/);
 });
 
-const VILLA = 'C:/Users/ashra/Downloads/Primavera P6 Clone/sample 4D/navisworks-real-2016-villa/Ashraf_Navisworks.nwc';
+const VILLA = 'C:/Users/ashra/Downloads/ScheduleCraft/sample 4D/navisworks-real-2016-villa/Ashraf_Navisworks.nwc';
 test('the user\u2019s 2016 villa NWC: 416 Revit elements, every one with the GlobalId Revit\u2019s IFC export writes', { skip: !existsSync(VILLA) && 'the villa sample is not here' }, () => {
   const { elements } = readNavisworks(VILLA);
   assert.equal(elements.length, 416);
@@ -113,7 +113,7 @@ test('the user\u2019s 2016 villa NWC: 416 Revit elements, every one with the Glo
   assert.ok(Math.max(...xs) - Math.min(...xs) < 60 && Math.max(...zs) - Math.min(...zs) < 30, `${Math.min(...xs)}..${Math.max(...xs)}, ${Math.min(...zs)}..${Math.max(...zs)}`);
 });
 
-const GATE = 'C:/Users/ashra/Downloads/Primavera P6 Clone/sample 4D/navisworks-models/duchangyu-client-timeliner/gatehouse.nwd';
+const GATE = 'C:/Users/ashra/Downloads/ScheduleCraft/sample 4D/navisworks-models/duchangyu-client-timeliner/gatehouse.nwd';
 test('a DWG-sourced NWD (revision 431): its items under their layers', { skip: !existsSync(GATE) && 'the gatehouse sample is not here' }, () => {
   const { elements } = readNavisworks(GATE);
   assert.equal(elements.length, 614);
@@ -250,14 +250,14 @@ test('the Navisworks reader’s heap follows the memory budget (plus headroom), 
   assert.deepEqual([1, 8, 64].map((g) => geometryHeapMb(g * GB)), [1024, 4096, 32768]);
   // the budget when none is set: a quarter of the machine in 256 MB steps, at least 768 MB (the platform's own rule)
   assert.deepEqual([4, 8, 16, 64, 2].map((g) => defaultBudgetMb(g * GB)), [1024, 2048, 4096, 16384, 768]);
-  const was = process.env.P6CLONE_MEM_BUDGET_MB;
+  const was = process.env.SCHEDULECRAFT_MEM_BUDGET_MB;
   try {
-    process.env.P6CLONE_MEM_BUDGET_MB = '2048'; assert.equal(nwdHeapMb(undefined, 64 * GB), 2048 + 512);
-    delete process.env.P6CLONE_MEM_BUDGET_MB;
+    process.env.SCHEDULECRAFT_MEM_BUDGET_MB = '2048'; assert.equal(nwdHeapMb(undefined, 64 * GB), 2048 + 512);
+    delete process.env.SCHEDULECRAFT_MEM_BUDGET_MB;
     assert.equal(nwdHeapMb(undefined, 64 * GB), 16384 + 512, 'unset: the server’s default budget, a quarter of the machine');
     assert.equal(indexHeapMb(undefined, 16 * GB), 4096 + 512, 'the index worker the same');
     assert.equal(indexHeapMb(undefined, 8 * GB), 2048 + 512);
-  } finally { if (was === undefined) delete process.env.P6CLONE_MEM_BUDGET_MB; else process.env.P6CLONE_MEM_BUDGET_MB = was; }
+  } finally { if (was === undefined) delete process.env.SCHEDULECRAFT_MEM_BUDGET_MB; else process.env.SCHEDULECRAFT_MEM_BUDGET_MB = was; }
 });
 
 test('the reader’s job file is written in a private directory, mode 0600, and gone with its directory afterwards', { skip: process.platform === 'win32' && 'POSIX modes' }, async () => {
@@ -273,8 +273,8 @@ const f = process.argv[2];
 writeFileSync(f + '.seen', JSON.stringify({ dir: dirname(f), dirMode: statSync(dirname(f)).mode & 0o777, fileMode: statSync(f).mode & 0o777 }));
 writeFileSync(f + '.out.json', JSON.stringify({ format: 'Navisworks', files: [], warnings: [] }));
 `);
-  const was = { worker: process.env.P6CLONE_NWD_WORKER, tmpdir: process.env.TMPDIR };
-  process.env.P6CLONE_NWD_WORKER = stub; process.env.TMPDIR = temp;
+  const was = { worker: process.env.SCHEDULECRAFT_NWD_WORKER, tmpdir: process.env.TMPDIR };
+  process.env.SCHEDULECRAFT_NWD_WORKER = stub; process.env.TMPDIR = temp;
   let seen: { dir: string; dirMode: number; fileMode: number } | undefined;
   try {
     const origin = join(work, 'seen.json'); // outside the job directory, which is gone when the read returns
@@ -282,11 +282,11 @@ writeFileSync(f + '.out.json', JSON.stringify({ format: 'Navisworks', files: [],
     await cacheNavisworks(join(FIX, 'hello.nwc'), join(work, 'base'), { geometry: false });
     seen = JSON.parse(readFileSync(origin, 'utf8'));
   } finally {
-    for (const [k, v] of [['P6CLONE_NWD_WORKER', was.worker], ['TMPDIR', was.tmpdir]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    for (const [k, v] of [['SCHEDULECRAFT_NWD_WORKER', was.worker], ['TMPDIR', was.tmpdir]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
   assert.ok(seen, 'the reader ran');
   assert.equal(dirname(seen!.dir), temp, 'inside the temp folder, in a directory of its own');
-  assert.match(seen!.dir.slice(temp.length + 1), /^p6clone-nwjob-[A-Za-z0-9]{6}$/);
+  assert.match(seen!.dir.slice(temp.length + 1), /^schedulecraft-nwjob-[A-Za-z0-9]{6}$/);
   assert.equal(seen!.dirMode, 0o700);
   assert.equal(seen!.fileMode, 0o600);
   assert.deepEqual(readdirSync(temp), [], 'the job file, its answer and its directory are removed afterwards');

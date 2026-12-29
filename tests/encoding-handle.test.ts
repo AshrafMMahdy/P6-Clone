@@ -17,7 +17,7 @@ const call = async (name: string, args: Record<string, unknown>) => { const r = 
 const dir = mkdtempSync(join(tmpdir(), 'p6enc-'));
 const RENAMED = 'أعمال الحفر (مراجعة)';
 
-/** An Arabic project as the clone writes it, in the given encoding. */
+/** An Arabic project as ScheduleCraft writes it, in the given encoding. */
 function arabicFile(enc: TextEncodingName): string {
   const db: Db = { tables: {} };
   assert.equal(applyOps(db, [{ op: 'add_project', currency: 'USD', id: 'AR', name: 'برج القاهرة', start: '2026-03-02' }, { op: 'add_wbs', code: 'S', name: 'الهيكل' },

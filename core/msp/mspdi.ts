@@ -35,22 +35,22 @@ const RES_TYPE_FIELD = ['205520904', 'Text1', 'P6 Resource Type'];
 /** A definition with no values, naming the P6 build whose scheduling rules made the dates (so F9 after reading the file
  *  back applies the same: P6 5-7 builds place milestones one minute into a period). */
 const RULES_FIELD = ['188743746', 'Text6'];
-/** The definition's alias: the P6 build, whether its layout is the legacy one, and the revision of how the clone wrote the file's values (values.ts
- *  FORMAT_REVISION): a file of the clone without the revision is one written before currency was stored as Microsoft Project stores it. */
+/** The definition's alias: the P6 build, whether its layout is the legacy one, and the revision of how ScheduleCraft wrote the file's values (values.ts
+ *  FORMAT_REVISION): a file of ScheduleCraft without the revision is one written before currency was stored as Microsoft Project stores it. */
 const RULES_ALIAS = /^P6 Schedule Rules (\S+)( legacy)?(?:, format (\d+))?$/;
 const rulesAlias = (ver: string, legacy: boolean) => `P6 Schedule Rules ${ver || '?'}${legacy ? ' legacy' : ''}, ${revisionText()}`;
 
-// ---------- the signature of the clone's OLD writer (every version before values.ts FORMAT_REVISION 2)
+// ---------- the signature of ScheduleCraft's OLD writer (every version before values.ts FORMAT_REVISION 2)
 // Costs in those files are plain units, not hundredths. A file is read that way only when its bytes are the old writer's own, shown by ALL of:
-//   1. <Author> is "Primavera P6 Clone";
+//   1. <Author> is "ScheduleCraft";
 //   2. the project's own elements (outside the collections ExtendedAttributes, Calendars, Tasks, Resources, Assignments) are exactly the old writer's list, in its order
 //      (OLD_HEADER; the optional ones may be absent). Microsoft Project and MPXJ both add elements to it on every save (CurrencyDigits, CurrencySymbol, FYStartDate,
 //      CurrentDate, OutlineCodes, WBSMasks, BuildNumber ...), so a re-saved file no longer has this list;
 //   3. the first Task, the first Resource and the first Assignment have no element outside OLD_ELEMENTS (a re-save adds Active, Manual, ResumeValid, ExternalTask,
 //      FixedCostAccrual, PeakUnits, CanLevel, IsGeneric, PercentWorkComplete, HasFixedRateUnits, RateScale ... to each of them);
-//   4. the file's first six custom field definitions are the clone's own, in its order, with its FieldIDs (OLD_DEFS);
+//   4. the file's first six custom field definitions are ScheduleCraft's own, in its order, with its FieldIDs (OLD_DEFS);
 //   5. it has no format stamp (a stamp says revision 2 or later), and it is not an .mpp / MPX read through MPXJ (a conversion is always the format's representation).
-// The list of every element the old writer ever wrote is the same in every version of the clone (core/msp/mspdi.ts since its first commit).
+// The list of every element the old writer ever wrote is the same in every version of ScheduleCraft (core/msp/mspdi.ts since its first commit).
 const OLD_HEADER = ['SaveVersion', 'Name', 'Title', 'Author', 'CreationDate', 'LastSaved', 'ScheduleFromStart', 'StartDate', 'FinishDate', 'CriticalSlackLimit', 'CalendarUID', 'DefaultStartTime', 'DefaultFinishTime', 'MinutesPerDay', 'MinutesPerWeek', 'DaysPerMonth', 'DefaultTaskType', 'DurationFormat', 'WorkFormat', 'HonorConstraints', 'MultipleCriticalPaths', 'NewTasksEffortDriven', 'NewTasksEstimated', 'SplitsInProgressTasks', 'WeekStartDay', 'StatusDate', 'NewTaskStartDate'];
 const OLD_HEADER_OPTIONAL = new Set(['Name', 'Title', 'StartDate', 'FinishDate', 'CalendarUID', 'StatusDate']); // (the writer leaves out an element with no value)
 const CLONE_COLLECTIONS = new Set(['ExtendedAttributes', 'Calendars', 'Tasks', 'Resources', 'Assignments']);
@@ -62,7 +62,7 @@ const OLD_ELEMENTS: Record<'Task' | 'Resource' | 'Assignment', Set<string>> = {
 const OLD_DEFS: [fieldId: string, alias: string][] = [...TASK_TEXT.map((x): [string, string] => [x[1], x[3]]), [RES_TYPE_FIELD[0], RES_TYPE_FIELD[2]]];
 /** Whether the project's own elements and custom field definitions are those of the old writer (points 1, 2 and 4 above). */
 function oldWriterHeader(p: XNode): boolean {
-  if (val(p, 'Author') !== 'Primavera P6 Clone') return false;
+  if (val(p, 'Author') !== 'ScheduleCraft') return false;
   const own = p.children.map((c) => c.name).filter((n) => !CLONE_COLLECTIONS.has(n));
   if (!own.every((n) => OLD_HEADER.includes(n)) || new Set(own).size !== own.length) return false;
   const required = OLD_HEADER.filter((n) => !OLD_HEADER_OPTIONAL.has(n));
@@ -94,7 +94,7 @@ const shiftsOf = (n: XNode | undefined): Shift[] => kids(child(n ?? { name: '', 
   .filter((s): s is Shift => s.start != null && s.end != null && s.end > s.start).sort((a, b) => a.start - b.start);
 const dayShifts = (n: XNode) => { const working = flag(val(n, 'DayWorking')); const ss = working ? shiftsOf(n) : []; return working && !ss.length ? defaultShifts() : ss; };
 const serialOf = (s: string) => { const t = parseP6Date(toP6Date(s)); return t == null ? null : minutesToSerial(t); };
-/** The days an <Exception> covers (OLE serial day -> shifts); `known` false for a recurrence type the clone cannot expand. */
+/** The days an <Exception> covers (OLE serial day -> shifts); `known` false for a recurrence type ScheduleCraft cannot expand. */
 function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean; long: boolean } {
   const days = new Map<number, Shift[]>();
   const tp = child(ex, 'TimePeriod');
@@ -120,7 +120,7 @@ function exceptionDays(ex: XNode): { days: Map<number, Shift[]>; known: boolean;
 // ---------- parser
 
 /** Microsoft Project XML as text, or as pieces (Chunked: a document larger than one string, e.g. what MPXJ writes for a big .mpp; its first piece has no BOM). */
-/** `converted`: the XML is what MPXJ (or Microsoft Project) made of an .mpp / MPX file: always the format's own representation, never a file of the clone's earlier writer.
+/** `converted`: the XML is what MPXJ (or Microsoft Project) made of an .mpp / MPX file: always the format's own representation, never a file of ScheduleCraft's earlier writer.
  *  `source: 'pp'`: what MPXJ made of an Asta Powerproject .pp (item 61) — `activityIds` holds Asta's unique task IDs by Unique ID (MPXJ's JSON: Microsoft Project XML
  *  has no place for them), and the XML's Title is MPXJ's guess (it does not read Asta's title), so the project is named by its Project ID. */
 export type MspdiOptions = { converted?: boolean; source?: 'pp'; activityIds?: Map<string, string> };
@@ -149,7 +149,7 @@ export function parseMspdi(text: string | Chunked, opts: MspdiOptions = {}): { d
     snapshotKept(db);
     // Baseline and Baseline1-10: saved baselines of the project (after the snapshot: they are not edits of the file)
     const bl = importMspBaselines(db, typeof src === 'string' ? src : reader.baselines, m.minutesPerDay);
-    if (bl.length) findings.push({ severity: 'info', code: 'MSP_BASELINES', message: `${bl.length} baseline(s) read: ${bl.join(', ')}.`, p6: 'P6 imports Microsoft Project baselines only through its own conversion; the clone keeps each as a saved baseline.' });
+    if (bl.length) findings.push({ severity: 'info', code: 'MSP_BASELINES', message: `${bl.length} baseline(s) read: ${bl.join(', ')}.`, p6: 'P6 imports Microsoft Project baselines only through its own conversion; ScheduleCraft keeps each as a saved baseline.' });
     return { db, findings };
   } catch (e) {
     findings.push({ severity: 'fatal', code: 'MSP_READ', message: `Could not read the Microsoft Project XML file: ${(e as Error).message}.`, p6: 'P6 rejects the file.' });
@@ -162,7 +162,7 @@ export function parseMspdi(text: string | Chunked, opts: MspdiOptions = {}): { d
 function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOptions) {
   const baselines: FoundBaselines = new Map(); // (a document in pieces: collected task by task as they are read)
   let doc: XNode | null = null, p: XNode | null = null, headDone = false;
-  // what the conversions of values.ts need of the file: the length of its day (set by head), whether it is a file of the clone's revision 1
+  // what the conversions of values.ts need of the file: the length of its day (set by head), whether it is a file of ScheduleCraft's revision 1
   const ctx: Ctx = defaultCtx();
   // an element's value as the model holds it, by the type values.ts gives the element (the conversion is never done here)
   const rNum = (e: Entity, n: XNode, name: string) => readNumber(e, name, val(n, name), ctx);
@@ -173,7 +173,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
   const kidsOf = (n: XNode): [string, string][] => n.children.map((c) => [c.name, raw(c)]);
   const ghosts: Ghosts = { tasks: [], resources: [], assignments: [], calendars: [] };
   const extKey = new Map<string, keyof P6Extra | 'rsrcType'>();
-  // custom fields of the file that are not the clone's own (custom-fields.ts): the definitions of the slots it carries (FieldID -> alias),
+  // custom fields of the file that are not ScheduleCraft's own (custom-fields.ts): the definitions of the slots it carries (FieldID -> alias),
   // the FieldIDs with a value, every FieldID the file has, and the aliased fields of kinds P6 has no field type for
   const cfDefs = new Map<string, string>(), cfValued = new Set<string>(), cfUsed = new Set<string>(), cfUnread: string[] = [];
   // custom field values on summary tasks (and the project summary task): not activities, so not read; they stay in the file
@@ -196,7 +196,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
     plainDecided = true;
     if (!headSig || !shapeOk) return;
     ctx.plainCurrency = true;
-    findings.push({ severity: 'info', code: 'MSP_OLD_CLONE_FILE', message: 'This file was written by an earlier version of the clone: its costs were stored in plain units (not in hundredths of the currency unit, as Microsoft Project stores them) and were read accordingly. Saving it again writes Microsoft Project\'s representation.', p6: 'P6 has no such files: Microsoft Project would show these costs one hundredth of what they are.' });
+    findings.push({ severity: 'info', code: 'MSP_OLD_CLONE_FILE', message: 'This file was written by an earlier version of ScheduleCraft: its costs were stored in plain units (not in hundredths of the currency unit, as Microsoft Project stores them) and were read accordingly. Saving it again writes Microsoft Project\'s representation.', p6: 'P6 has no such files: Microsoft Project would show these costs one hundredth of what they are.' });
   };
   const calendars: MCal[] = [];
   const head = (p: XNode) => {
@@ -215,7 +215,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
     else if (slotOfField(fid)) cfDefs.set(fid, alias);
     else if (alias) cfUnread.push(`${alias} (${val(e, 'FieldName') || fid})`);
   }
-  // A file of the clone's OLD writer (oldWriterHeader and the shape of its first elements: see "the signature" above) without the stamp of the current revision
+  // A file of ScheduleCraft's OLD writer (oldWriterHeader and the shape of its first elements: see "the signature" above) without the stamp of the current revision
   // holds currency in plain units, not hundredths: decided when the first assignment is read (decidePlain). Any other file is read by the format's rule.
   headSig = revision < FORMAT_REVISION && !opts.converted && oldWriterHeader(p);
 
@@ -308,7 +308,7 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
     if (!m.extra.activityId && opts.activityIds?.has(uid)) m.extra.activityId = opts.activityIds.get(uid)!;
     m.links = [];
     for (const l of kids(t, 'PredecessorLink')) {
-      m.links.push(null); // replaced below by the link read from it; null: a link the clone does not import
+      m.links.push(null); // replaced below by the link read from it; null: a link ScheduleCraft does not import
       const pu = val(l, 'PredecessorUID');
       if (!pu) continue;
       if (rFlag('PredecessorLink', l, 'CrossProject')) { findings.push({ severity: 'warning', code: 'MSP_CROSS_PROJECT_LINK', table: 'TASKPRED', key: uid, message: `"${m.name}" has a cross-project predecessor (${val(l, 'CrossProjectName')}); link dropped.`, p6: 'P6 cannot resolve links to other MS Project files.' }); continue; }
@@ -414,8 +414,8 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
   const unnamed: string[] = [];
   for (const fid of order) if (!cfDefs.get(fid) && cfValued.has(fid)) { add(fid, ''); unnamed.push(`${custom[custom.length - 1].subject === 'Task' ? 'activity' : 'resource'} ${custom[custom.length - 1].name}`); }
   if (unnamed.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_UNNAMED', message: `${unnamed.length} Microsoft Project custom field(s) have values but no name (alias) in the file, so they were read as P6 custom fields under their Microsoft Project field name (${opts.source === 'pp' ? 'the field MPXJ carried each in' : 'the name Microsoft Project itself shows'}): ${unnamed.join(', ')}.`, p6: 'P6 custom fields always have a name; a Microsoft Project custom field without an alias is shown under its field name.' });
-  if (sumFields.size) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_SUMMARY', message: `Custom field values on summary tasks were not read as P6 custom fields: ${[...sumFields].map(([fid, n]) => { const { kind, n: i } = slotOfField(fid)!; return `${cfDefs.get(fid) || slotName(kind, i)} (${slotName(kind, i)}, ${n} value${n === 1 ? '' : 's'})`; }).join(', ')} on ${sumTasks.size} summary task(s) (the project summary task counts as one). They are kept when the project is saved as Microsoft Project XML, but they are not in the P6 data, so an XER or P6 XML made from it does not have them.`, p6: 'P6 activities are the non-summary tasks; a summary task is a WBS element, which the clone does not carry custom values on.' });
-  if (cfUnread.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_KIND', message: `${cfUnread.length} Microsoft Project custom field(s) of a kind P6 has no custom field type for (flag, duration, outline code) were not read as P6 custom fields: ${cfUnread.join(', ')}. They stay in the file as they are when it is saved again as Microsoft Project XML.`, p6: 'P6 maps Microsoft Project custom fields only through a template set up by hand; the clone reads those with a P6 equivalent (text, number, cost, date) as P6 custom fields.' });
+  if (sumFields.size) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_SUMMARY', message: `Custom field values on summary tasks were not read as P6 custom fields: ${[...sumFields].map(([fid, n]) => { const { kind, n: i } = slotOfField(fid)!; return `${cfDefs.get(fid) || slotName(kind, i)} (${slotName(kind, i)}, ${n} value${n === 1 ? '' : 's'})`; }).join(', ')} on ${sumTasks.size} summary task(s) (the project summary task counts as one). They are kept when the project is saved as Microsoft Project XML, but they are not in the P6 data, so an XER or P6 XML made from it does not have them.`, p6: 'P6 activities are the non-summary tasks; a summary task is a WBS element, which ScheduleCraft does not carry custom values on.' });
+  if (cfUnread.length) findings.push({ severity: 'info', code: 'MSP_CUSTOM_FIELD_KIND', message: `${cfUnread.length} Microsoft Project custom field(s) of a kind P6 has no custom field type for (flag, duration, outline code) were not read as P6 custom fields: ${cfUnread.join(', ')}. They stay in the file as they are when it is saved again as Microsoft Project XML.`, p6: 'P6 maps Microsoft Project custom fields only through a template set up by hand; ScheduleCraft reads those with a P6 equivalent (text, number, cost, date) as P6 custom fields.' });
 
   return {
     name: val(p, 'Name'), title: opts.source === 'pp' ? '' : val(p, 'Title'), start: rDate('Project', p, 'StartDate'), finish: rDate('Project', p, 'FinishDate'),
@@ -424,9 +424,9 @@ function projectReader(findings: Finding[], src: string | Chunked, opts: MspdiOp
     ...(val(p, 'CurrencyCode') ? { currency: { code: val(p, 'CurrencyCode'), ...(val(p, 'CurrencySymbol') ? { symbol: val(p, 'CurrencySymbol') } : {}), ...(/^\d+$/.test(val(p, 'CurrencyDigits') ?? '') ? { digits: Number(val(p, 'CurrencyDigits')) } : {}), ...(/^[0-3]$/.test(val(p, 'CurrencySymbolPosition') ?? '') ? { position: Number(val(p, 'CurrencySymbolPosition')) } : {}) } } : {}),
     calendars, tasks, resources, assignments, custom,
     keep: { kids: p.children.map((c): [string, string | null] => [c.name, COLLECTIONS.has(c.name) ? null : raw(c)]), ghosts, p6ext: extKey.size > 0, plainCurrency: !!ctx.plainCurrency, cfUsed: [...cfUsed], cfRead: custom.map((c) => c.fieldId) },
-    // dates made by P6 (a file the clone wrote from P6): F9 keeps P6's rules; dates made by Microsoft Project: its rule
+    // dates made by P6 (a file ScheduleCraft wrote from P6): F9 keeps P6's rules; dates made by Microsoft Project: its rule
     // for started tasks, unless the file moves remaining work after the status date (then it is P6's rule too)
-    // (a file the clone wrote before it named the rules: P6 5-7 builds leave dates one minute into or before a period)
+    // (a file ScheduleCraft wrote before it named the rules: P6 5-7 builds leave dates one minute into or before a period)
     rules: p6rules ?? (extKey.size > 0 ? { ver: '', legacy: tasks.some((t) => [t.earlyStart, t.earlyFinish, t.lateStart, t.lateFinish].some((d) => /:(01|59)$/.test(d))), known: true } : { resume: !rFlag('Project', p, 'MoveRemainingStartsForward') }),
   };
   };
@@ -537,11 +537,11 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   const now = formatP6Date(Math.floor(Date.now() / 60000));
   const k = keepCtx(db);
   const fromMsp = !!m.keep;
-  // the clone's own custom fields (P6 Activity ID, ...) go into a Microsoft Project file only when it has them: in a
+  // ScheduleCraft's own custom fields (P6 Activity ID, ...) go into a Microsoft Project file only when it has them: in a
   // customer's file, Text1 may be their own field
   const p6ext = !fromMsp || m.keep!.p6ext;
   const ourField = new Set([...TASK_TEXT.map((x) => x[1]), RES_TYPE_FIELD[0]]);
-  // the P6 custom fields (custom-fields.ts): the slot of each in a free custom field of its kind, never one of the clone's own fields or
+  // the P6 custom fields (custom-fields.ts): the slot of each in a free custom field of its kind, never one of ScheduleCraft's own fields or
   // one the file this was read from already has
   const ownName = (n: string) => TASK_TEXT.some((x) => x[3] === n) || n === RES_TYPE_FIELD[2] || RULES_ALIAS.test(n);
   const rawDefs = m.keep?.kids.find((x) => x[0] === 'ExtendedAttributes')?.[1] ?? null;
@@ -551,18 +551,18 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   const written = { TASK: new Set(m.tasks.flatMap((t) => (t.row?.task_id ? [t.row.task_id] : []))), RSRC: new Set(m.resources.flatMap((r) => (r.row?.rsrc_id ? [r.row.rsrc_id] : []))) };
   const typeTable = new Map(rows(db, 'UDFTYPE').map((u) => [u.udf_type_id, u.table_name]));
   const valued = new Set(rows(db, 'UDFVALUE').filter((v) => (v.udf_text || v.udf_number || v.udf_date || v.udf_code_id) && written[typeTable.get(v.udf_type_id) as 'TASK' | 'RSRC']?.has(v.fk_id)).map((v) => v.udf_type_id));
-  // the revision stamp lives in the rules definition's alias, wherever that definition is (read by its alias text); a file of the clone that never had that definition gets it in
-  // the clone's own slot, else in the first custom field of ANY kind (Text, Number, Cost, Start, Finish, Date, Flag, Duration) that the file does not use. With none free the
+  // the revision stamp lives in the rules definition's alias, wherever that definition is (read by its alias text); a file of ScheduleCraft that never had that definition gets it in
+  // ScheduleCraft's own slot, else in the first custom field of ANY kind (Text, Number, Cost, Start, Finish, Date, Flag, Duration) that the file does not use. With none free the
   // file would be read back as one the old writer made (costs 100 times too low), so it is not written.
   const rulesDef = oldDefs.find((d) => RULES_ALIAS.test(d.alias));
   const stampNew = fromMsp && p6ext && !rulesDef;
   const stampSlot = stampNew ? [{ id: RULES_FIELD[0], name: RULES_FIELD[1] }, ...taskFieldSlots()].find((x) => !fileHas.has(x.id)) : { id: RULES_FIELD[0], name: RULES_FIELD[1] };
   // (m.keep.plainCurrency: the file was read as one of the old writer's, so unstamped it would be read so again)
-  if (stampNew && !stampSlot && m.keep?.plainCurrency) throw new MspSaveRefused('msp_no_free_custom_field', `Not saved: this Microsoft Project file has no free custom field left to mark it as written in the current format (${revisionText()}), and without that mark the clone would read its costs back a hundred times too low.`, 'Free one custom field of the tasks in the file (in Microsoft Project, clear its name and values), or save the project as XER or P6 XML.');
+  if (stampNew && !stampSlot && m.keep?.plainCurrency) throw new MspSaveRefused('msp_no_free_custom_field', `Not saved: this Microsoft Project file has no free custom field left to mark it as written in the current format (${revisionText()}), and without that mark ScheduleCraft would read its costs back a hundred times too low.`, 'Free one custom field of the tasks in the file (in Microsoft Project, clear its name and values), or save the project as XER or P6 XML.');
   const rulesId = stampSlot?.id;
-  // the stamp in a field other than the clone's own Text6 sits in a field of the customer's file: say which, what it is for, and that it stays
-  if (stampNew && stampSlot && stampSlot.id !== RULES_FIELD[0]) opts.report?.push(`Microsoft Project field ${stampSlot.name} holds the clone's format mark (its name starts "P6 Schedule Rules"), because ${RULES_FIELD[1]} is already in use in this file. It marks the file as written in the current format (${revisionText()}), so its costs are read correctly; leave ${stampSlot.name} as it is.`);
-  if (stampNew && !stampSlot) opts.report?.push(`The clone's format stamp (${revisionText()}) was not written: the file has no free custom field for it. This file is not one of the clone's earlier writer's, so it is read back by Microsoft Project's representation without it.`);
+  // the stamp in a field other than ScheduleCraft's own Text6 sits in a field of the customer's file: say which, what it is for, and that it stays
+  if (stampNew && stampSlot && stampSlot.id !== RULES_FIELD[0]) opts.report?.push(`Microsoft Project field ${stampSlot.name} holds ScheduleCraft's format mark (its name starts "P6 Schedule Rules"), because ${RULES_FIELD[1]} is already in use in this file. It marks the file as written in the current format (${revisionText()}), so its costs are read correctly; leave ${stampSlot.name} as it is.`);
+  if (stampNew && !stampSlot) opts.report?.push(`ScheduleCraft's format stamp (${revisionText()}) was not written: the file has no free custom field for it. This file is not one of ScheduleCraft's earlier writer's, so it is read back by Microsoft Project's representation without it.`);
   const cf = planCustomFields(db, { valued, newFile: !fromMsp, reserved: { Task: new Set(fromMsp ? (stampNew && rulesId ? [rulesId] : []) : [...TASK_TEXT.map((x) => x[1]), RULES_FIELD[0]]), Resource: new Set(fromMsp ? [] : [RES_TYPE_FIELD[0]]) }, used: fileHas, own: ownName });
   for (const n of cf.notes) opts.report?.push(n);
   const cfRead = new Set(m.keep?.cfRead ?? []), cfCarried = new Set(cf.fields.map((f) => f.fieldId));
@@ -592,7 +592,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   const ownIds = p6ext ? ourField : new Set<string>();
   const notOurs = (n: string, x: string) => { const id = /<FieldID>\s*(\d+)\s*<\/FieldID>/.exec(x)?.[1] ?? ''; return n === 'ExtendedAttribute' && !ownIds.has(id) && !cfRead.has(id) && !cfCarried.has(id); };
   const P6_FIELDS = ['task_code', 'task_type', 'cstr_type', 'cstr_date', 'cstr_type2', 'cstr_date2', 'duration_type'];
-  /** An element: the file's own merged with the clone's (kept), else the clone's. */
+  /** An element: the file's own merged with ScheduleCraft's (kept), else ScheduleCraft's. */
   const element = (name: string, kept: Kept | undefined, row: Row | undefined, table: string, deps: Parameters<typeof mergeKids>[2], keepAlso?: (n: string, x: string) => boolean) =>
     `<${name}>${kept && row ? mergeKids(kept.kids, cur, deps, changedSince(table, row, k), ORDER[name], keepAlso) : cur.map((c) => c[1]).join('')}</${name}>`;
   /** Elements that are not rows (keep.ts Ghost) go back among the others where they were in the file: before the
@@ -619,7 +619,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   el('SaveVersion', 14);
   el('Name', m.name);
   el('Title', m.title);
-  el('Author', 'Primavera P6 Clone');
+  el('Author', 'ScheduleCraft');
   dt('CreationDate', now);
   dt('LastSaved', now);
   el('ScheduleFromStart', 1);
@@ -665,7 +665,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
       const f = byId.get(d.fid);
       if (!f && cfRead.has(d.fid)) { defsChanged = true; continue; }
       if (f && cfRead.has(d.fid) && f.alias !== readName(f, d.alias)) { defsChanged = true; out.push(/<Alias>/.test(d.xml) ? d.xml.replace(/<Alias>[\s\S]*?<\/Alias>/, `<Alias>${esc(f.alias)}</Alias>`) : d.xml.replace(/<\/ExtendedAttribute>\s*$/, `<Alias>${esc(f.alias)}</Alias></ExtendedAttribute>`)); continue; }
-      // a file of the clone from before the revision stamp: stamped now, as its currency is written as Microsoft Project stores it from here on
+      // a file of ScheduleCraft from before the revision stamp: stamped now, as its currency is written as Microsoft Project stores it from here on
       if (d === rulesDef && !d.alias.endsWith(`, ${revisionText()}`)) { defsChanged = true; out.push(d.xml.replace(/<Alias>[\s\S]*?<\/Alias>/, `<Alias>${esc(d.alias.replace(/(, format \d+)?$/, `, ${revisionText()}`))}</Alias>`)); continue; }
       out.push(d.xml);
     }
@@ -774,7 +774,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
       const ourLink = (l: MPred) => `<PredecessorLink><PredecessorUID>${esc(l.uid)}</PredecessorUID><Type>${['FF', 'FS', 'SF', 'SS'].indexOf(l.type)}</Type><CrossProject>0</CrossProject><LinkLag>${writeLag(l.lagHrs)}</LinkLag><LagFormat>${LAG_FORMAT}</LagFormat></PredecessorLink>`;
       if (t.keep && t.row?._msp_links) {
         // a task read from the file: each link as it was written unless an edit changed it (then only its type and
-        // lag, in its own lag format); removed links go, added ones follow; links the clone does not read stay
+        // lag, in its own lag format); removed links go, added ones follow; links ScheduleCraft does not read stay
         const keys = JSON.parse(t.row._msp_links) as string[], now = new Map(t.preds.map((l) => [l.uid, l])), done = new Set<string>();
         t.keep.kids.filter((x) => x[0] === 'PredecessorLink').forEach(([, x], i) => {
           const key = keys[i];
@@ -805,7 +805,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
     const never = () => false;
     const datesDeps: Parameters<typeof mergeKids>[2] = finished ? { EarlyStart: never, EarlyFinish: never, LateStart: never, LateFinish: never, TotalSlack: never, FreeSlack: never, Critical: never } : started ? { EarlyStart: ['act_start_date'], LateStart: ['act_start_date'] } : {};
     if (started) for (const c of cur) if (c[0] === 'EarlyStart' || c[0] === 'LateStart') c[1] = `<${c[0]}>${writeValue('Task', c[0], t.actualStart, wctx)}</${c[0]}>`;
-    // the clone's saved baselines, unless the file's own <Baseline> elements are kept for this task
+    // ScheduleCraft's saved baselines, unless the file's own <Baseline> elements are kept for this task
     if (t.row && blNumbers.size && !t.keep?.kids.some((x) => x[0] === 'Baseline')) for (const x of baselineXml(db, blNumbers, t.row, wctx)) cur.push(['Baseline', x]);
     return element('Task', t.keep, t.row, 'TASK', { ...TASK_DEPS, ...datesDeps, WBS: () => moved && !masked, ExtendedAttribute: () => (p6ext && ch(P6_FIELDS)) || ch(['~udf']) }, notOurs);
   };
@@ -847,7 +847,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
   };
   { const r = withGhosts(m.resources.map((r, i) => ({ seq: seqOf(r, i), xml: () => resXml(r) })), ghosts.resources); r.unshift('<Resources>'); r.push('</Resources>'); proj.push(['Resources', section(r)]); }
 
-  // a file of the clone from before the revision stamp holds plain currency in the assignments' elements: all three are written anew
+  // a file of ScheduleCraft from before the revision stamp holds plain currency in the assignments' elements: all three are written anew
   const asgDeps = m.keep?.plainCurrency ? { ...ASG_DEPS, Cost: () => true, ActualCost: () => true, RemainingCost: () => true } : ASG_DEPS;
   const materialUids = new Set(m.resources.filter((r) => r.type === 'material').map((r) => r.uid));
   const asgXml = (a: MProject['assignments'][number]) => {
@@ -867,7 +867,7 @@ export function writeMspdiTo(db: Db, opts: { projIds?: string[]; report?: string
     dt('Start', a.start);
     el('Units', a.units);
     el('Work', a.workHrs);
-    // a material's Units are its quantity (values.ts): they follow the quantity (and a file of the clone from before wrote them as a fraction per hour)
+    // a material's Units are its quantity (values.ts): they follow the quantity (and a file of ScheduleCraft from before wrote them as a fraction per hour)
     return element('Assignment', a.keep, a.row, 'TASKRSRC', materialUids.has(a.resUid) ? { ...asgDeps, Units: m.keep?.plainCurrency ? () => true : [...(ASG_DEPS.Units as string[]), ...WORK] } : asgDeps);
   };
   // a kept assignment goes with its task; a task's "unassigned" placeholder (resource -65535) goes once an edit assigns

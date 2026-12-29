@@ -1,5 +1,5 @@
-// The value types of Microsoft Project XML (core/msp/values.ts): currency is hundredths of the currency unit, read and written; a file of the
-// clone from before that (no format stamp) holds plain units and is read so, with one finding, and saved again in Microsoft Project's representation.
+// The value types of Microsoft Project XML (core/msp/values.ts): currency is hundredths of the currency unit, read and written; a file of
+// ScheduleCraft from before that (no format stamp) holds plain units and is read so, with one finding, and saved again in Microsoft Project's representation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const oldFile = (xml: string) => xml.replace(', format 2</Alias>', '</Alias>').r
 
 test('currency codec: hundredths of the unit in and out, whatever <CurrencyDigits> says; rates and lags are their own types', () => {
   assert.equal(currencyFromText('123450'), 1234.5);
-  assert.equal(currencyFromText('123450', true), 123450, 'a file of the clone from before: plain units');
+  assert.equal(currencyFromText('123450', true), 123450, 'a file of ScheduleCraft from before: plain units');
   assert.equal(currencyToText(1234.5), '123450');
   assert.equal(currencyToText(0.07), '7');
   assert.equal(readRate('50'), 50, 'a rate is per hour whatever its format says');
@@ -48,14 +48,14 @@ test('the table names a type for every element the writer writes, and keeps the 
   assert.ok(known.has('LinkLag') && known.has('StandardRate'));
 });
 
-test('a file not written by the clone (Microsoft Project, MPXJ): currency is read by the format\'s rule, hundredths, with no finding about old files', () => {
+test('a file not written by ScheduleCraft (Microsoft Project, MPXJ): currency is read by the format\'s rule, hundredths, with no finding about old files', () => {
   const { db, findings } = parseMspdi(readFileSync(FILE, 'utf8'));
   assert.deepEqual(costs(db, '51'), { target: 4800, actual: 1200, remaining: 3600 });
   assert.deepEqual(costs(db, '59'), { target: 3000, actual: 0, remaining: 3000 });
   assert.ok(!findings.some((f) => f.code === 'MSP_OLD_CLONE_FILE'));
 });
 
-test('written by the clone now: currency in hundredths, a format stamp; read back, the same money and no finding', () => {
+test('written by ScheduleCraft now: currency in hundredths, a format stamp; read back, the same money and no finding', () => {
   const xml = writeMspdi(built());
   assert.ok(xml.includes(', format 2</Alias>'), 'the format revision is stamped in the rules definition');
   assert.deepEqual(asgCosts(xml), ['123450', '20000', '103450']);
@@ -65,9 +65,9 @@ test('written by the clone now: currency in hundredths, a format stamp; read bac
   assert.deepEqual([Number(a.target_cost), Number(a.act_reg_cost), Number(a.remain_cost)], [1234.5, 200, 1034.5]);
 });
 
-// ---- files of the clone's OLD writer: tests/fixtures/old-clone-writer.xml is the real output of writeMspdi of the commit before the value types (eee04b2^, a git worktree
+// ---- files of ScheduleCraft's OLD writer: tests/fixtures/old-clone-writer.xml is the real output of writeMspdi of the commit before the value types (eee04b2^, a git worktree
 //      of it), from the sample "small_villa_g_1_schedule.xer" with a labor resource Carpenter (rate 12.5 an hour; 1234.50 in all, 200 spent), a material resource Concrete
-//      (price 80.25; 401.25) and two assignments. It is the clone's own output, committed as it was written: costs in plain units (1234.5), a material's Units per hour
+//      (price 80.25; 401.25) and two assignments. It is ScheduleCraft's own output, committed as it was written: costs in plain units (1234.5), a material's Units per hour
 //      (0.625 for 70 units of the material over its duration), no format stamp.
 const OLD = readFileSync(join(import.meta.dirname, 'fixtures', 'old-clone-writer.xml'), 'utf8');
 const money = (db: Db) => rows(db, 'TASKRSRC').filter((x) => Number(x.target_cost) > 0).map((x) => [Number(x.target_cost), Number(x.act_reg_cost), Number(x.remain_cost)]);
@@ -80,7 +80,7 @@ test('the real old writer\'s file (fixture): plain units, one info line; saved a
   const f = findings.filter((x) => x.code === 'MSP_OLD_CLONE_FILE');
   assert.equal(f.length, 1);
   assert.equal(f[0].severity, 'info');
-  assert.match(f[0].message, /earlier version of the clone.*plain units.*Saving it again writes Microsoft Project's representation/);
+  assert.match(f[0].message, /earlier version of ScheduleCraft.*plain units.*Saving it again writes Microsoft Project's representation/);
   assert.deepEqual(money(db), [[1234.5, 200, 1034.5], [401.25, 0, 401.25]]);
   const saved = writeMspdi(db);
   assert.deepEqual(asgCosts(saved), ['123450', '20000', '103450'], 'the kept plain elements are not carried over');
@@ -101,16 +101,16 @@ test('A1: the plain-units rule is the old writer\'s signature and nothing else: 
   no('a header element a re-save adds (CurrencyDigits)', OLD.replace('<DefaultStartTime>', '<CurrencyDigits>2</CurrencyDigits><DefaultStartTime>'));
   no('BuildNumber', OLD.replace('<SaveVersion>14</SaveVersion>', '<SaveVersion>14</SaveVersion><BuildNumber>16.0.17328.20142</BuildNumber>'));
   no('a header element of the old writer out of its order', OLD.replace('<Title>', '<StatusDate>2026-01-01T08:00:00</StatusDate><Title>'));
-  no('another author', OLD.replace('<Author>Primavera P6 Clone</Author>', '<Author>Planner</Author>'));
+  no('another author', OLD.replace('<Author>ScheduleCraft</Author>', '<Author>Planner</Author>'));
   no('an element a re-save adds to a task (Active)', OLD.replace('<IsNull>0</IsNull>', '<IsNull>0</IsNull><Active>1</Active>'));
   no('an element a re-save adds to a resource (CanLevel)', OLD.replace('<OvertimeRateFormat>2</OvertimeRateFormat>', '<OvertimeRateFormat>2</OvertimeRateFormat><CanLevel>1</CanLevel>'));
   no('an element a re-save adds to an assignment (RateScale)', OLD.replace('<Work>PT40H0M0S</Work></Assignment>', '<Work>PT40H0M0S</Work><RateScale>0</RateScale></Assignment>'));
-  no('the clone\'s own custom field definitions not first (another tool\'s field first)', OLD.replace('<ExtendedAttributes>', '<ExtendedAttributes><ExtendedAttribute><FieldID>188743767</FieldID><FieldName>Number1</FieldName><Alias>Theirs</Alias></ExtendedAttribute>'));
+  no('ScheduleCraft\'s own custom field definitions not first (another tool\'s field first)', OLD.replace('<ExtendedAttributes>', '<ExtendedAttributes><ExtendedAttribute><FieldID>188743767</FieldID><FieldName>Number1</FieldName><Alias>Theirs</Alias></ExtendedAttribute>'));
   // a file with the stamp is never one of the old writer's
   assert.equal(oldFindings(writeMspdi(parseMspdi(OLD).db)).length, 0);
 });
 
-test('an older file of the clone that never named the rules gets the stamp when saved again', () => {
+test('an older file of ScheduleCraft that never named the rules gets the stamp when saved again', () => {
   const x = OLD.replace(/<ExtendedAttribute><FieldID>188743746<\/FieldID>[\s\S]*?<\/ExtendedAttribute>/, '');
   assert.ok(!/Schedule Rules/.test(x));
   assert.equal(oldFindings(x).length, 1);
@@ -126,19 +126,19 @@ const stampOf = (xml: string) => /<ExtendedAttribute><FieldID>(\d+)<\/FieldID><F
 async function usedUpTo(n: number): Promise<string> {
   const { taskFieldSlots } = await import('../core/msp/custom-fields.ts');
   const all = taskFieldSlots(), own = new Set(['188743731', '188743734', '188743737', '188743740', '188743743']);
-  const theirs = all.filter((x) => !own.has(x.id)).slice(0, n); // (Text6 first: the clone's own rules slot)
+  const theirs = all.filter((x) => !own.has(x.id)).slice(0, n); // (Text6 first: ScheduleCraft's own rules slot)
   return OLD.replace(/<ExtendedAttribute><FieldID>188743746<\/FieldID>[\s\S]*?<\/ExtendedAttribute>/, '').replace('</ExtendedAttributes>', `${defs(theirs.map((x) => x.id), theirs.map((x) => x.name))}</ExtendedAttributes>`);
 }
 
-test('A4: the stamp stays on the clone\'s own slot when it has one; with every Text field in use it goes into the first free field of another kind (Number1, then on), is read there by its alias, and the costs read back right', async () => {
+test('A4: the stamp stays on ScheduleCraft\'s own slot when it has one; with every Text field in use it goes into the first free field of another kind (Number1, then on), is read there by its alias, and the costs read back right', async () => {
   const { taskFieldSlots } = await import('../core/msp/custom-fields.ts');
   const slots = taskFieldSlots();
   assert.equal(slots.length, 120, 'Text 30, Number 20, Cost 10, Start 10, Finish 10, Date 10, Flag 20, Duration 10');
   assert.equal(new Set(slots.map((x) => x.id)).size, 120);
   const own = await usedUpTo(0);
   const ownReport: string[] = [];
-  assert.deepEqual(stampOf(writeMspdi(parseMspdi(own).db, { report: ownReport })), ['188743746', 'Text6'], 'the clone\'s own slot');
-  assert.ok(!ownReport.some((n) => /format mark/.test(n)), 'on Text6, the clone\'s own slot: no note');
+  assert.deepEqual(stampOf(writeMspdi(parseMspdi(own).db, { report: ownReport })), ['188743746', 'Text6'], 'ScheduleCraft\'s own slot');
+  assert.ok(!ownReport.some((n) => /format mark/.test(n)), 'on Text6, ScheduleCraft\'s own slot: no note');
   // Text6..Text30 are the customer's: 25 fields; the next free in the order is Number1; after the 20 Number fields Cost1; after Cost, Start, Finish, Date and the 20 Flag fields Duration1
   for (const [n, want] of [[1, ['188743747', 'Text7']], [25, ['188743767', 'Number1']], [45, ['188743786', 'Cost1']], [105, ['188743783', 'Duration1']], [114, ['188743961', 'Duration10']]] as [number, string[]][]) {
     const x = await usedUpTo(n);
@@ -147,7 +147,7 @@ test('A4: the stamp stays on the clone\'s own slot when it has one; with every T
     const saved = writeMspdi(parseMspdi(x).db, { report });
     assert.deepEqual(stampOf(saved), want, `${n} custom fields used: the stamp is in ${want[1]}`);
     // the mark is in a field of the customer's file other than Text6 (a Text slot, or another kind): the save says which, what it is for, and to leave it
-    assert.deepEqual(report.filter((l) => /format mark/.test(l)), [`Microsoft Project field ${want[1]} holds the clone's format mark (its name starts "P6 Schedule Rules"), because Text6 is already in use in this file. It marks the file as written in the current format (format 2), so its costs are read correctly; leave ${want[1]} as it is.`]);
+    assert.deepEqual(report.filter((l) => /format mark/.test(l)), [`Microsoft Project field ${want[1]} holds ScheduleCraft's format mark (its name starts "P6 Schedule Rules"), because Text6 is already in use in this file. It marks the file as written in the current format (format 2), so its costs are read correctly; leave ${want[1]} as it is.`]);
     assert.deepEqual(asgCosts(saved), ['123450', '20000', '103450']);
     // read back there by its alias (whatever the kind of the field), then saved again: nothing moves, nothing is added
     const back = parseMspdi(saved);
@@ -167,7 +167,7 @@ test('A4: with not one custom field of the tasks free, the save of an old writer
   const { MspSaveRefused } = await import('../core/msp/mspdi.ts');
   assert.ok(err instanceof MspSaveRefused, String(err));
   assert.equal(err.code, 'msp_no_free_custom_field');
-  assert.equal(err.message, 'Not saved: this Microsoft Project file has no free custom field left to mark it as written in the current format (format 2), and without that mark the clone would read its costs back a hundred times too low.');
+  assert.equal(err.message, 'Not saved: this Microsoft Project file has no free custom field left to mark it as written in the current format (format 2), and without that mark ScheduleCraft would read its costs back a hundred times too low.');
   assert.equal(err.hint, 'Free one custom field of the tasks in the file (in Microsoft Project, clear its name and values), or save the project as XER or P6 XML.');
   // through the tool: open the file, save it as Microsoft Project XML: an error with a code, the message and the hint, and no file
   const dir = mkdtempSync(join(tmpdir(), 'p6stamp-')), src = join(dir, 'full.xml'), out = join(dir, 'out.xml');

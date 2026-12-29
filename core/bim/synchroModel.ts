@@ -306,7 +306,7 @@ export function writeSynchroIfc(bytes: Uint8Array, ifcPath: string, file: string
   // (every answer that gives sizes says so), the same metres as the paths import_4d gives
   const box = container(bytes, [], ['3DWorldSettings']);
   const units = box ? worldUnit(box.tables.get('3DWorldSettings'), level(box.version, box.schema)).units : 'assumed-m';
-  const w = ifcWriter(ifcPath, { name: file.replace(/\.sp$/i, ''), file, by: 'P6 Clone SYNCHRO reader', ...(units === 'mm' ? { lengthUnit: 'mm' as const } : units === 'assumed-m' ? { lengthUnit: 'none' as const } : {}) });
+  const w = ifcWriter(ifcPath, { name: file.replace(/\.sp$/i, ''), file, by: 'ScheduleCraft SYNCHRO reader', ...(units === 'mm' ? { lengthUnit: 'mm' as const } : units === 'assumed-m' ? { lengthUnit: 'none' as const } : {}) });
   let k = 0, resources = 0, empty = 0;
   try {
     const m = readSynchroModel(bytes, (o) => {
@@ -328,7 +328,7 @@ export function writeSynchroIfc(bytes: Uint8Array, ifcPath: string, file: string
   } catch (e) { w.drop(); throw e; }
 }
 
-const cacheDir = () => process.env.P6CLONE_MODEL_CACHE || join(tmpdir(), 'p6clone-ifc-cache');
+const cacheDir = () => process.env.SCHEDULECRAFT_MODEL_CACHE || join(tmpdir(), 'schedulecraft-ifc-cache');
 
 /** The IFC4 of a SYNCHRO project (made once per file content, in the 4D reader's process, read4dWorker.ts) and what was
  *  read. */
@@ -356,7 +356,7 @@ export async function spCached(path: string): Promise<boolean> {
 }
 
 /** The memory the conversion takes (its process), from the bytes the tables it reads take in the file. Measured with
- *  p6clone, Node 22.23. The geometry tables (Entities, IncludeLibrary), on five SYNCHRO files (5.1 to 6.5, 1.3 to 8.6 MB
+ *  schedulecraft, Node 22.23. The geometry tables (Entities, IncludeLibrary), on five SYNCHRO files (5.1 to 6.5, 1.3 to 8.6 MB
  *  of them): the least JavaScript heap each converts in is 48 to 160 MB, about 32 MB + 15 x those bytes, so the process is
  *  given 64 MB + 16 x (heap); the rest of what it holds (Node itself, the inflated tables, the meshes as typed arrays) came
  *  to 145 to 246 MB (with each mesh's closed-and-outward check), under 160 MB + 12 x those bytes. The schedule and resource tables (Tasks, Companies, Resources,

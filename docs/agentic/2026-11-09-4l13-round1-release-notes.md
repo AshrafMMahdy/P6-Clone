@@ -6,7 +6,7 @@ Built on the platform's master 4dab7a7. No engine or MCP code was changed: no li
 ## Extensions screens
 New panels: Monte Carlo, Check schedule, Review, Float paths, Progress curves, Resource histogram, Level resources (report only, on a copy), Evaluate one change, Compare (another project, a file, or a baseline). Export… is on every analysis panel, existing ones included, and on the Risks view. The 4D panel has none: no 4D tool takes `export`.
 
-Export… asks for a folder and runs the real tool with `export` in a child process (`main/analysis-export.ts`, bundle `dist/p6clone-mcp-app.cjs`), on a snapshot of the app's saved database. XER was not used because it drops the `_` tables, so the Monte Carlo estimates would be lost.
+Export… asks for a folder and runs the real tool with `export` in a child process (`main/analysis-export.ts`, bundle `dist/schedulecraft-mcp-app.cjs`), on a snapshot of the app's saved database. XER was not used because it drops the `_` tables, so the Monte Carlo estimates would be lost.
 - One export at a time; it can be cancelled; the child ends with the app.
 - Each export has a private temp folder, removed however it ends. Nobody can resume an in-app Export, so a cancelled one keeps no work.
 - With a blank seed box, Export passes the seed of the result on screen, so the files reproduce the screen.
@@ -33,7 +33,7 @@ JWM (11,426 activities), click to result, Playwright overhead about 1.5 s:
 
 Existing panels' exports on JWM: DCMA 2.6 s, lint 4.4 s, crashing 5.8 s, what-ifs 3.8 s, TIA 3.8 s. The reasoner refused JWM in its own words (11,425 remaining activities, it takes up to 3,000). Windows analysis and LOB exports were not run on JWM (they need two projects and a plan); they ran on the smaller samples.
 
-## Live proof (this PC, the real `dist-cli/p6clone-mcp.cjs` over MCP stdio, headless Chrome on the RTX 4090, ffmpeg 9.0.1)
+## Live proof (this PC, the real `dist-cli/schedulecraft-mcp.cjs` over MCP stdio, headless Chrome on the RTX 4090, ffmpeg 9.0.1)
 
 **0. Saving a part fails.** Windows does not stop an open handle when a folder is made read-only or denied: with an `icacls` deny, the run finished and only removing its kept file failed, as a `note`. So the fault used is an exclusive byte-range lock taken by another process (for IFC, a locked file at the chunk's temporary name).
 
@@ -56,7 +56,7 @@ Second run on the same file: `run_busy` with the running `job_id`. No variance o
 
 **2. evaluate_batch** (JWM, 20 scenarios): cancel 11 kept, kill 10 kept (new process), save-close-reopen 11 kept; each equals an uninterrupted run.
 
-**3. IFC** (Schependomlaan, 49 MB, 3,721 elements, `P6CLONE_GEOM_CHUNK_MB=1` to get 20 chunks; the default of 300 MB would make one)
+**3. IFC** (Schependomlaan, 49 MB, 3,721 elements, `SCHEDULECRAFT_GEOM_CHUNK_MB=1` to get 20 chunks; the default of 300 MB would make one)
 - Cancel: 4 of 20 chunks kept, with the continue and discard wording.
 - Reopen with a 10 GB program running: took in 4, meshed 5 to 9, cancelled. Program stopped, reopen took in 9, meshed 10 to 20. 4 + 5 + 11 = 20.
 - `geometry:false` kept 4. `discard_kept: true` removed 3 of 3 in a second cache.
@@ -76,7 +76,7 @@ Second run on the same file: `run_busy` with the running `job_id`. No variance o
 
 Every encoder available here writes the same decoder config (f3f8190377143a3c): Chrome 156, Edge 157, Puppeteer Chrome 131, GPU and processor. The evidence is the unit tests plus a live run with the encoder name edited in `render.json`: a stale run of the encoder in use came back as `reused`, runs of another encoder were redrawn, 333 decoded with 0 errors.
 
-**5. Export.** The 18 tools with `export` wrote 76 files into one folder; no tool changed another's files (hashed after each). In real Excel (three CSVs), Arabic names are text with the right characters, and `=SUM(1,2)`, `+1 crew`, `@home` are text, no formula. Monte Carlo `iterations.csv` sorted gives the reported P10/P50/P80/P90 (2026-07-14 13:33, 07-17 10:46, 07-21 11:15, 07-23 10:34). A new project saved with no version starts `ERMHDR 7.0`. No real P6 is available here: it was imported into the P6 Clone (6 activities, same finish, [screenshot](2026-11-09-screens/import-new-xer.png)), and its 7 tables have every field, in the same order, of the 7.0 XER `DHBL-24FEB13_VER-7.0.xer`.
+**5. Export.** The 18 tools with `export` wrote 76 files into one folder; no tool changed another's files (hashed after each). In real Excel (three CSVs), Arabic names are text with the right characters, and `=SUM(1,2)`, `+1 crew`, `@home` are text, no formula. Monte Carlo `iterations.csv` sorted gives the reported P10/P50/P80/P90 (2026-07-14 13:33, 07-17 10:46, 07-21 11:15, 07-23 10:34). A new project saved with no version starts `ERMHDR 7.0`. No real P6 is available here: it was imported into ScheduleCraft (6 activities, same finish, [screenshot](2026-11-09-screens/import-new-xer.png)), and its 7 tables have every field, in the same order, of the 7.0 XER `DHBL-24FEB13_VER-7.0.xer`.
 
 **6. Extensions screens.** Above.
 

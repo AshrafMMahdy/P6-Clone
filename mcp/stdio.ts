@@ -41,7 +41,7 @@ export async function handleMessage(m: Msg, sessionCaller?: string, notify?: (n:
  *  a job_status the main thread has not answered after 400 ms while it is busy (no heartbeat for 400 ms) is answered
  *  by the front from the job's last state, which the main thread posts as the job starts, moves and ends; a
  *  server_status likewise after 1.5 s, from the state the main thread posts every second (busy: true, and how old it is). The main
- *  thread's late answer to that request is then dropped. P6CLONE_STDIO_THREAD=0 reads stdin on the main thread. */
+ *  thread's late answer to that request is then dropped. SCHEDULECRAFT_STDIO_THREAD=0 reads stdin on the main thread. */
 const FRONT = String.raw`
 const { parentPort } = require('node:worker_threads');
 const fs = require('node:fs');
@@ -120,7 +120,7 @@ export function handleLines(lines: string[], send: (m: unknown) => void): void {
 }
 
 export function startStdio(): void {
-  if (process.env.P6CLONE_STDIO_THREAD === '0') return startStdioMain();
+  if (process.env.SCHEDULECRAFT_STDIO_THREAD === '0') return startStdioMain();
   let front: Worker;
   try { front = new Worker(FRONT, { eval: true, stdin: false, stdout: false, stderr: false }); } catch { return startStdioMain(); }
   const send = (m: unknown) => { if (m) front.postMessage({ type: 'send', id: (m as { id?: unknown }).id ?? null, line: JSON.stringify(m) }); };
@@ -142,7 +142,7 @@ export function startStdio(): void {
     if (x.type === 'end') { const t0 = Date.now(); const wait = () => (running.size && Date.now() - t0 < 30000 ? setTimeout(wait, 50) : stop()); wait(); return; }
     handleLines(x.lines ?? [x.line ?? ''], send);
   });
-  front.on('error', (e) => { process.stderr.write(`P6 Clone: the stdio thread stopped (${(e as Error).message}); stopping.\n`); shutdown('stdio thread failed'); });
+  front.on('error', (e) => { process.stderr.write(`ScheduleCraft: the stdio thread stopped (${(e as Error).message}); stopping.\n`); shutdown('stdio thread failed'); });
 }
 
 function startStdioMain(): void {

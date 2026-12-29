@@ -1,4 +1,4 @@
-# Plan: 4D in the P6 clone, MCP first
+# Plan: 4D in ScheduleCraft, MCP first
 
 > Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
 
@@ -21,7 +21,7 @@ in `docs/4d-switch-over.md`. Decisions of 2026-10-21 below override the rest of 
    (WebCodecs + mediabunny, MPL-2.0) when the browser supports H.264 encoding. `render_4d` in MCP returns the viewer
    and a render request; headless Chromium is used only when a path to one is configured. Nothing is bundled.
 4. **IFC engine: the platform's own.** `@whiq/ifc` (a streaming STEP index with no WebAssembly, memory proportional to
-   the elements; web-ifc in a child process for geometry; the model diff) is ported into the clone, so both read
+   the elements; web-ifc in a child process for geometry; the model diff) is ported into ScheduleCraft, so both read
    models the same way. web-ifc (MPL-2.0) ships like the reasoner's runtime: in its own folder beside the bundle, never
    a `node_modules` folder, with its licence, and in the release smoke.
 5. **M7 is built and labelled optional.**
@@ -40,7 +40,7 @@ in `docs/4d-switch-over.md`. Decisions of 2026-10-21 below override the rest of 
 rendering videos, and handing ready-linked packages to Navisworks and SYNCHRO.
 
 1. **First, MCP tools.** White Hat IQ's agent does 4D today with its own 9 custom tools. Because the platform already
-   writes XER through the clone over MCP, 4D moves into the clone's MCP server the same way, and the custom tools are
+   writes XER through ScheduleCraft over MCP, 4D moves into ScheduleCraft's MCP server the same way, and the custom tools are
    retired one for one.
 2. **The desktop app, in the same milestone each time.** An Extensions tab (viewer, linking, timeline, side-by-side)
    and the built-in assistant use the same core code (decision 2).
@@ -48,13 +48,13 @@ rendering videos, and handing ready-linked packages to Navisworks and SYNCHRO.
 The research is kept in `sample 4D/` (untracked: some sources are study-only or academic-only): `SOURCES.md`,
 `BINARY-NOTES.md` and a `NOTES.md` per format.
 
-## What the platform does today, and what the clone fixes
+## What the platform does today, and what ScheduleCraft fixes
 
-| Today (platform tool) | Problem found | In the clone |
+| Today (platform tool) | Problem found | In ScheduleCraft |
 |---|---|---|
 | `parse_bim_model`, `list_bim_elements`, `bim_takeoff` (web-ifc, GLB cache) | cache keyed on path and modified time; about a 150 MB ceiling | `open_model`, `list_elements`, `quantities`, with the model attached to the project handle and counted in the memory budget |
 | `create_4d_links`: rows the LLM writes | no matcher; element and activity IDs not checked; one activity per element (last row wins) | `link_elements` (checked, many-to-many, built/removed/temporary) and `link_by_rules` (a real matcher with preview) |
-| `simulate_4d`: HTML file with the model inside as base64 | dates computed **without calendars** while the XER uses them; progress only as a typed % map; no baselines, no actual dates | dates from the clone's own F9 (calendars, actuals, data date), baselines BL1–BL3 and the project baseline, a separate model file |
+| `simulate_4d`: HTML file with the model inside as base64 | dates computed **without calendars** while the XER uses them; progress only as a typed % map; no baselines, no actual dates | dates from ScheduleCraft's own F9 (calendars, actuals, data date), baselines BL1–BL3 and the project baseline, a separate model file |
 | `export_4d_video`: two render paths (server Chromium screenshot, browser composite) | frames differ between paths; render jobs held in one process's memory; large files | one renderer, async job, single and side-by-side layouts |
 | `export_4d_timeliner`, `export_4d_synchro` | IFC tag property set only; native IFC 4D left to the agent's own script; no import | `export_4d` (Navisworks, SYNCHRO, IFC4 4D) and `import_4d` |
 | `model_history`, `ifc_diff` | moved/re-exported elements not re-linked | `relink_model` after a model revision |
@@ -109,7 +109,7 @@ Links are saved with the project:
   - each element is *ahead*, *on time*, *late*, *not started* or *complete* against the chosen baseline at that date
     (TimeLiner's Early/Late appearance rules);
   - counts and percentages by zone, the elements and activities behind each figure, and planned value vs earned value
-    by zone (from the clone's earned value engine and the quantities);
+    by zone (from ScheduleCraft's earned value engine and the quantities);
   - critical-path changes between the baseline and the current schedule, for delay narratives.
 - **`set_element_status`** `{handle, guids, status: installed|in_progress|not_installed, date}`: element-level progress
   (from site checks or reality capture). It overrides the activity % for those elements and can propose the activity's %
@@ -190,7 +190,7 @@ The MCP server is a Node process, often with no GPU. The plan:
 1. **M1: model, links, exports.** Build `open_model`, `list_elements`, `element_info`, `quantities`, `link_elements`,
    `link_by_rules`, `link_status`, `set_4d_keys`, `export_4d` (navisworks, synchro, ifc4d, csv) and `import_4d`, plus
    the `.4d.json` file. This replaces 6 of the platform's 9 tools and fixes the calendar bug, because dates come from
-   the clone's F9.
+   ScheduleCraft's F9.
 2. **M2: simulation and comparison.** Build `simulate_4d` (state tables plus PNG snapshots), `compare_4d`,
    `set_element_status`, and the viewer output.
 3. **M3: video.** Build `render_4d` single and side-by-side, with date, legend, activity list, Gantt strip and S-curve

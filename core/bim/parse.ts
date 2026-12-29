@@ -134,9 +134,9 @@ export interface ParseIfcOptions {
   tilesOut?: string;
   /** Explicit worker script path (bundles that relocate the file). */
   workerPath?: string;
-  /** IFC bytes one geometry run meshes at most (default P6CLONE_GEOM_CHUNK_MB, 300 MB): the memory a run takes follows it. */
+  /** IFC bytes one geometry run meshes at most (default SCHEDULECRAFT_GEOM_CHUNK_MB, 300 MB): the memory a run takes follows it. */
   chunkBytes?: number;
-  /** Bytes per display tile (default P6CLONE_TILE_MB, 32 MB). */
+  /** Bytes per display tile (default SCHEDULECRAFT_TILE_MB, 32 MB). */
   tileBytes?: number;
   /** Progress while meshing: runs done of runs. */
   onProgress?: (done: number, total: number, note: string) => void | Promise<void>;
@@ -231,7 +231,7 @@ interface RunSummary { elements: number; placements: number; meshes: number; fai
 // a child's own JS heap is small (typed arrays and WASM live outside it); its limit only keeps a runaway child from growing past what the
 // machine has: half of it, at least 1 GB (no fixed ceiling: it was also held to 4 GB; owner 2026-11-30, every launch scales with the machine, 29.7.1)
 export const geometryHeapMb = (ramBytes: number = machineMemBytes()) => Math.max(1024, Math.floor((ramBytes / 1048576) * 0.5));
-const childEnv = () => ({ ...process.env, ...heartbeatEnv(), P6CLONE_WEBIFC: webIfcEntry(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
+const childEnv = () => ({ ...process.env, ...heartbeatEnv(), SCHEDULECRAFT_WEBIFC: webIfcEntry(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
 
 /** What the agent is told when the liveness watch ended a worker: the step, how long with no progress or the bound passed, what was
  *  tried, and the alternatives (owner rules 2026-10-27 and 2026-10-28: no fixed time limit). */
@@ -270,8 +270,8 @@ function workerScript(opts: ParseIfcOptions): string | null {
 export type Run = { ok: true; note?: string } | { ok: false; note: string; stuck?: StuckData };
 export type Built = { ok: true; note?: string; meshed: number; failures: number; tiles: TileRecord[]; stuck?: StuckData } | { ok: false; note: string; stuck?: StuckData };
 
-/** IFC bytes one geometry run takes on: the option, else P6CLONE_GEOM_CHUNK_MB (300). */
-export const chunkBytesOf = (opts: ParseIfcOptions = {}) => Math.max(1 << 16, opts.chunkBytes ?? envNumber('P6CLONE_GEOM_CHUNK_MB', 300) * 1048576);
+/** IFC bytes one geometry run takes on: the option, else SCHEDULECRAFT_GEOM_CHUNK_MB (300). */
+export const chunkBytesOf = (opts: ParseIfcOptions = {}) => Math.max(1 << 16, opts.chunkBytes ?? envNumber('SCHEDULECRAFT_GEOM_CHUNK_MB', 300) * 1048576);
 
 /** Geometry for the whole model: in one worker run when the file is no bigger than a chunk; else cut into chunks
  *  (geomChunk.mjs: each a valid IFC with a batch of products and everything they reference), each meshed on its own.
@@ -408,7 +408,7 @@ export async function absorbRun(dir: string, index: IfcIndex, tilesDir: string |
   if (tilesDir) {
     const worker = workerScript(opts), tiler = worker ? join(dirname(worker), 'geomTiles.mjs') : null;
     if (!tiler || !existsSync(tiler)) return { ok: false, note: 'the display tiler (geomTiles.mjs beside geomWorker.mjs) is missing. The model is indexed; the 3D view is not available for it.' };
-    const t = await runNode(tiler, [dir, tilesDir, String(state.tiles.length), String(opts.tileBytes ?? tileBytesOf()), String(envNumber('P6CLONE_INSTANCE_MIN', 4, { whole: true }))], () => existsSync(join(dir, 'tiles.json')), 'The display tiler', 'one pass over the placed meshes, a tile file written at a time');
+    const t = await runNode(tiler, [dir, tilesDir, String(state.tiles.length), String(opts.tileBytes ?? tileBytesOf()), String(envNumber('SCHEDULECRAFT_INSTANCE_MIN', 4, { whole: true }))], () => existsSync(join(dir, 'tiles.json')), 'The display tiler', 'one pass over the placed meshes, a tile file written at a time');
     if (!t.ok) return { ok: false, note: `the display tiles could not be written: ${t.note}` };
     state.tiles.push(...(JSON.parse(readFileSync(join(dir, 'tiles.json'), 'utf8')) as TileRecord[]));
   }

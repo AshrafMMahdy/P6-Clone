@@ -1,4 +1,4 @@
-# Revit and Navisworks models in the clone (for 4D and for every agent)
+# Revit and Navisworks models in ScheduleCraft (for 4D and for every agent)
 
 Status: approved by the user 2026-10-21 ("Ok you can build them"). Built: RVT (whiq-v0.1.31); NWD elements, properties, Revit quantities and GlobalIds (format notes: docs/navisworks-format.md). Next: NWD geometry, then TimeLiner.
 
@@ -7,7 +7,7 @@ Status: approved by the user 2026-10-21 ("Ok you can build them"). Built: RVT (w
 A 4D schedule needs the model's elements: identity (GlobalId / Revit ElementId), class or category, level, family and
 type, material, parameters, and quantities. Projects share them as Revit `.rvt` files and as Navisworks `.nwd`/`.nwc`
 files (the federated model BIM coordinators, contractors and MEP engineers publish), not only as IFC. The platform's
-other agents (QS, Procurement...) read the same files through the clone's MCP server, so opening a model must not need a
+other agents (QS, Procurement...) read the same files through ScheduleCraft's MCP server, so opening a model must not need a
 schedule.
 
 Not the goal: a 3D viewer. Geometry matters only for quantities (derived volumes, areas) and the 4D video.
@@ -33,7 +33,7 @@ Not the goal: a 3D viewer. Geometry matters only for quantities (derived volumes
    Measured on the user's 2016 villa: the NWC carries the RVT's Revit ElementIds (192 of 200 sampled).
 4. **Model without a schedule.** `open_model` without a handle opens the file into a new model-only workspace (an
    empty project named after the file) and answers its handle and owner_key; list_elements, element_info and
-   quantities work on it. `P6CLONE_TOOLSETS=core,4d` gives an agent the model tools only.
+   quantities work on it. `SCHEDULECRAFT_TOOLSETS=core,4d` gives an agent the model tools only.
 
 ## Limits
 

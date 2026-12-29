@@ -17,10 +17,10 @@
 //   - Record 75 fields: Resource ID, Units, Work, Baseline Work, Actual Work, Overtime Work, Cost, Baseline Cost,
 //     Actual Cost, Start, Finish, Delay, Resource Unique ID. Units "250%" or 2.5 (fraction) are both read.
 //   - Constraint Type is written as its number (0 ASAP .. 7 FNLT); names ("Start No Earlier Than") are also read.
-//   - MPX 4.0 has no task calendars and no status date: the clone writes the activity calendar name in Text4
+//   - MPX 4.0 has no task calendars and no status date: ScheduleCraft writes the activity calendar name in Text4
 //     and the P6 data date as the project "Current Date". P6 values (Activity ID, activity type, P6 constraint
 //     codes, secondary constraint, duration type) travel in Text1..Text6; they are read back only from files whose
-//     project Keywords carry the P6CLONE marker, so Text fields of other MPX files are left alone.
+//     project Keywords carry the SCHEDULECRAFT marker, so Text fields of other MPX files are left alone.
 //   - Durations are written in hours ("40h"); d/w/mo units are read with record 11's hours per day/week.
 //   - At most three working periods per day exist in MPX; extra P6 shifts are merged into the third period.
 import { baseCurrency } from '../currency.ts';
@@ -31,7 +31,7 @@ import { formatP6Date, minutesToSerial, parseP6Date, serialToMinutes } from '../
 import { p6num } from '../schedule/cpm.ts';
 import { defaultShifts, emptyTask, MSP_FIRST_DAY, MSP_LAST_DAY, MSP_RANGE_WORDS, projectFromDb, projectToDb, type MAssign, type MCal, type MPred, type MProject, type MRes, type MTask, type P6Extra, type RelType } from './shared.ts';
 
-const MARKER = 'P6CLONE: Text1=Activity ID, Text2=Activity Type, Text3=Constraint, Text4=Calendar, Text5=Secondary Constraint, Text6=Duration Type';
+const MARKER = 'SCHEDULECRAFT: Text1=Activity ID, Text2=Activity Type, Text3=Constraint, Text4=Calendar, Text5=Secondary Constraint, Text6=Duration Type';
 
 const TASK_FIELDS = { name: 1, wbs: 2, level: 3, text1: 4, text2: 5, text3: 6, text4: 7, text5: 8, text6: 9, duration: 40, remaining: 43, pct: 44, start: 50, finish: 51, earlyStart: 52, earlyFinish: 53, lateStart: 54, lateFinish: 55, actualStart: 58, actualFinish: 59, constraintDate: 68, preds: 70, uidPreds: 74, id: 90, constraintType: 91, freeSlack: 93, totalSlack: 94, uid: 98, outline: 99, milestone: 121 };
 const TASK_NAMES: Record<string, number> = {
@@ -200,7 +200,7 @@ function readMpx(text: string, findings: Finding[]): MProject {
       case '57': { const c = res ? m.calendars.find((x) => x.name === res!.name) : undefined; if (c) addException(c, f); break; }
       case '30':
         m.title = f[1] ?? ''; projCalName = f[4] ?? ''; m.start = date(f[5]); m.finish = date(f[6]); m.statusDate = date(f[8]);
-        m.name = f[27] || f[1] || ''; marked = (f[29] ?? '').startsWith('P6CLONE');
+        m.name = f[27] || f[1] || ''; marked = (f[29] ?? '').startsWith('SCHEDULECRAFT');
         break;
       case '40': resModel = model(f, RES_NAMES); break;
       case '41': resModel = model(f, null); break;
@@ -224,7 +224,7 @@ function readMpx(text: string, findings: Finding[]): MProject {
       }
       case '55': if (res) { const c = newCal(res.name, false, f.slice(2, 9), f[1]); res.calUid = c.uid; resCalName.delete(res); } break;
       case '70': {
-        if (!taskModel) { findings.push({ severity: 'warning', code: 'MPX_NO_TASK_MODEL', message: 'Task records appear before a task model record (60/61); the clone default field order was assumed.', p6: 'P6 cannot map task fields without the model record.' }); taskModel = Object.values(TASK_FIELDS); }
+        if (!taskModel) { findings.push({ severity: 'warning', code: 'MPX_NO_TASK_MODEL', message: 'Task records appear before a task model record (60/61); ScheduleCraft default field order was assumed.', p6: 'P6 cannot map task fields without the model record.' }); taskModel = Object.values(TASK_FIELDS); }
         const mod = taskModel;
         const v = (n: number) => { const i = mod.indexOf(n); return i >= 0 ? f[i + 1] ?? '' : ''; };
         const id = numv(v(TASK_FIELDS.id)) ?? m.tasks.length + 1;
@@ -351,7 +351,7 @@ export function writeMpx(db: Db, opts: { projIds?: string[] } = {}): string {
   }
 
   rec(30, m.title, '', '', calName.get(m.calUid) ?? '', date(m.start), date(m.finish || m.start), 0, date(m.statusDate), '',
-    '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', m.name, 'Primavera P6 Clone', MARKER);
+    '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', m.name, 'ScheduleCraft', MARKER);
 
   const R = RES_FIELDS;
   const resModel = [R.id, R.uid, R.name, R.code, R.text1, R.maxUnits, R.rate, R.calendar];

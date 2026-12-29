@@ -148,7 +148,7 @@ export function buildMenu(win: BrowserWindow): Menu {
     },
     {
       label: '&Help', submenu: [
-        cmd('&About P6 Clone', 'help.about'),
+        cmd('&About ScheduleCraft', 'help.about'),
       ],
     },
   ];

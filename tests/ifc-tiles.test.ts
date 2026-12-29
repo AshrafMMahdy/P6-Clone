@@ -12,8 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { makeIfc } from '../scripts/make-ifc.ts';
 
 const FX = join(import.meta.dirname, 'fixtures', '4d');
-const CHROME = [process.env.P6CLONE_CHROMIUM, '/opt/pw-browsers/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find((p) => p && existsSync(p));
-if (CHROME) process.env.P6CLONE_CHROMIUM = CHROME;
+const CHROME = [process.env.SCHEDULECRAFT_CHROMIUM, '/opt/pw-browsers/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find((p) => p && existsSync(p));
+if (CHROME) process.env.SCHEDULECRAFT_CHROMIUM = CHROME;
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
@@ -121,7 +121,7 @@ test('the memory estimate covers what reading a model takes, without doubling it
   for (const mode of ['index', 'mesh']) {
     if (process.platform !== 'linux') break;
     const cache = tmp('p6-mem-cache-');
-    const out = JSON.parse(execFileSync(process.execPath, ['--max-old-space-size=2048', '--input-type=module', '-e', code, mode], { encoding: 'utf8', env: { ...process.env, P6CLONE_MODEL_CACHE: cache } }).trim().split('\n').pop()!);
+    const out = JSON.parse(execFileSync(process.execPath, ['--max-old-space-size=2048', '--input-type=module', '-e', code, mode], { encoding: 'utf8', env: { ...process.env, SCHEDULECRAFT_MODEL_CACHE: cache } }).trim().split('\n').pop()!);
     const need = loadNeeds(f, { geometry: mode === 'mesh' }).total;
     const used = out.peak - out.base;
     assert.ok(need >= used, `${mode}: estimate ${Math.round(need / 1048576)} MB below the ${Math.round(used / 1048576)} MB it took`);
@@ -132,7 +132,7 @@ test('the memory estimate covers what reading a model takes, without doubling it
 
 test('a cache of the old format is set aside (renamed, never deleted) and the model is read and meshed again', { timeout: 300_000 }, async () => {
   const cache = tmp('p6-cache-');
-  await withEnv({ P6CLONE_MODEL_CACHE: cache }, async () => {
+  await withEnv({ SCHEDULECRAFT_MODEL_CACHE: cache }, async () => {
     const { fileHash, loadModel, SUPERSEDED } = await import('../core/bim/model.ts');
     const f = join(FX, 'Duplex_A_20110907.ifc');
     const hash = await fileHash(f);
@@ -145,7 +145,7 @@ test('a cache of the old format is set aside (renamed, never deleted) and the mo
     assert.ok(m.index.elements.length > 200 && m.index.elements.some((e) => e.geom));
     // the new cache read back in another process: the same index, fingerprints and tiles
     const url = JSON.stringify(pathToFileURL(join(import.meta.dirname, '..', 'core', 'bim', 'model.ts')).href);
-    const back = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `const { loadModel } = await import(${url}); const m = await loadModel(${JSON.stringify(f)}); console.log(JSON.stringify({ n: m.index.elements.length, v: m.index.elements.reduce((s, e) => s + (e.derivedVolumeM3 ?? 0), 0), tiles: !!m.tiles, e: JSON.stringify(m.index.elements[7]) }));`], { encoding: 'utf8', env: { ...process.env, P6CLONE_MODEL_CACHE: cache } }).trim().split('\n').pop()!);
+    const back = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `const { loadModel } = await import(${url}); const m = await loadModel(${JSON.stringify(f)}); console.log(JSON.stringify({ n: m.index.elements.length, v: m.index.elements.reduce((s, e) => s + (e.derivedVolumeM3 ?? 0), 0), tiles: !!m.tiles, e: JSON.stringify(m.index.elements[7]) }));`], { encoding: 'utf8', env: { ...process.env, SCHEDULECRAFT_MODEL_CACHE: cache } }).trim().split('\n').pop()!);
     assert.equal(back.n, m.index.elements.length);
     assert.ok(Math.abs(back.v - m.index.elements.reduce((s, e) => s + (e.derivedVolumeM3 ?? 0), 0)) < 1e-6);
     assert.equal(back.tiles, true);
@@ -194,7 +194,7 @@ test('the viewer page signals it has started before the tiles, fails in labelled
 });
 
 test('the render page carries its tiles beside it, whatever the model\'s size, every file in written (the client route)', { timeout: 300_000 }, async () => {
-  await withEnv({ P6CLONE_CHROMIUM: undefined }, async () => {
+  await withEnv({ SCHEDULECRAFT_CHROMIUM: undefined }, async () => {
     const { h } = await linked(join(FX, 'Duplex_A_20110907.ifc'));
     const out = tmp('p6-cr-');
     const r = await call('render_4d', { handle: h, path: out, kind: 'video' });

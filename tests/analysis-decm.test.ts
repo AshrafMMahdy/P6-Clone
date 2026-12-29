@@ -14,7 +14,7 @@ import { decm, DECM_IDS, DECM_THRESHOLD_SOURCE } from '../core/analysis/decm.ts'
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8'));
 const at = (d: string) => parseP6Date(`${d} 00:00`)!;
@@ -31,7 +31,7 @@ const FIXTURES = [['cleanChain', B.cleanChain], ['withFloat', B.withFloat], ['wi
 
 // ------------------------------------------------------------------------------------------------ against the source
 
-test('the 15 checks of guideline 6, in the source\'s order with its names (its two checks of planning-package types, which P6 does not have, are not in the clone); the answer says passed, failed, not assessed', () => {
+test('the 15 checks of guideline 6, in the source\'s order with its names (its two checks of planning-package types, which P6 does not have, are not in ScheduleCraft); the answer says passed, failed, not assessed', () => {
   const r = decm(B.delayed().db, {});
   assert.deepEqual(r.checks.map((c) => c.id), DECM_IDS);
   assert.equal(DECM_IDS.length, 15);
@@ -50,12 +50,12 @@ test('the 15 checks of guideline 6, in the source\'s order with its names (its t
   assert.ok(!('profile' in r), 'one set of thresholds, DCMA\'s: no profile');
 });
 
-test('the source\'s results where the clone\'s inputs coincide: lags, out-of-sequence (a started activity), progress with no start, actuals after the status date, hard constraints, dangling activities', () => {
+test('the source\'s results where ScheduleCraft\'s inputs coincide: lags, out-of-sequence (a started activity), progress with no start, actuals after the status date, hard constraints, dangling activities', () => {
   // logicVariety at 20 Jan: the lag (C: SS+2 from A) and the two hard constraints (B Start On, E Finish On or Before; A's Start On or After is not hard) are the source's findings
   const lv = by(decm(B.logicVariety().db, { statusDate: at('2026-01-20') })), sv = srcChecks('logicVariety', 'decm_status_2026_01_20');
   assert.equal(lv['06A205a'].result, sv['06A205a'].status);
   assert.equal(lv['06A205a'].numerator, sv['06A205a'].violation_count);
-  assert.equal(lv['06A205a'].denominator, sv['06A205a'].total_items, '9 relationships in both: no task is complete, so the clone\'s population (relationships of incomplete tasks) is the source\'s (all)');
+  assert.equal(lv['06A205a'].denominator, sv['06A205a'].total_items, '9 relationships in both: no task is complete, so ScheduleCraft\'s population (relationships of incomplete tasks) is the source\'s (all)');
   assert.deepEqual(ids(lv['06A209a']), sv['06A209a'].evidence);
   assert.equal(lv['06A209a'].result, 'fail');
   assert.equal(lv['06A209a'].metric, 40, '2 of the 5 incomplete tasks (the milestones are not in dcma\'s population)');
@@ -66,13 +66,13 @@ test('the source\'s results where the clone\'s inputs coincide: lags, out-of-seq
   assert.deepEqual(ids(g['06A212a']), sg['06A212a'].evidence);
   assert.equal(`${g['06A212a'].numerator}/${g['06A212a'].denominator}`, `${sg['06A212a'].violation_count}/${sg['06A212a'].total_items}`);
   for (const id of ['06A204b', '06A205a', '06A209a', '06A505a', '06A505b']) assert.equal(g[id].result, sg[id].status, `gaming ${id}`);
-  // gamingCurrent as it is (T2 25 % with no actual start): the source's progress with no start is the clone's too (06A505a fails in both), but the source also calls it out-of-sequence (it reads the percent); the clone's rule needs an actual start
+  // gamingCurrent as it is (T2 25 % with no actual start): the source's progress with no start is ScheduleCraft's too (06A505a fails in both), but the source also calls it out-of-sequence (it reads the percent); ScheduleCraft's rule needs an actual start
   const gc = by(decm(B.gaming().current.db, { statusDate: at('2026-01-29') })), sc = srcChecks('gamingCurrent', 'decm');
   assert.equal(gc['06A505a'].result, 'fail');
   assert.equal(sc['06A505a'].status, 'fail');
   assert.deepEqual(ids(gc['06A505a']), ['T2']);
   assert.equal(sc['06A212a'].status, 'fail');
-  assert.equal(gc['06A212a'].result, 'pass', 'DIFFERENCE: a started activity is out of sequence (the review rule the clone has), progress with no actual start is 06A505a');
+  assert.equal(gc['06A212a'].result, 'pass', 'DIFFERENCE: a started activity is out of sequence (the review rule ScheduleCraft has), progress with no actual start is 06A505a');
   // every fixture: the ids of the dangling activities, hard constraints and lag agree (06A205a / 06A209a / 06A204b) wherever the source flags something
   for (const [name, build] of FIXTURES) {
     const c = by(decm(build().db, { statusDate: at('2026-01-20') })), s = srcChecks(name, 'decm');
@@ -84,12 +84,12 @@ test('the source\'s results where the clone\'s inputs coincide: lags, out-of-seq
 
 test('EXPECTED DIFFERENCES from the source\'s results, each with its reason', () => {
   // 1. population: dcma_14's tasks are the incomplete ones that are not milestones; the source counts every non-summary, non-LOE task (complete ones and milestones included).
-  //    delayed: T1 is complete, so the clone's 06A204b population is T2 and T3 (the source: T1, T2, T3), and T3 (no successor) is the one dangling task (the source flags the complete T1 as a dangling start too)
+  //    delayed: T1 is complete, so ScheduleCraft's 06A204b population is T2 and T3 (the source: T1, T2, T3), and T3 (no successor) is the one dangling task (the source flags the complete T1 as a dangling start too)
   const d = by(decm(B.delayed().db, { statusDate: at('2026-01-20') })), sd = srcChecks('delayed', 'decm');
   assert.deepEqual([d['06A204b'].numerator, d['06A204b'].denominator], [1, 2]);
   assert.deepEqual(ids(d['06A204b']), ['T3']);
   assert.deepEqual([sd['06A204b'].violation_count, sd['06A204b'].total_items], [2, 3]);
-  // 2. no baseline in the file: the source counts every activity as missing its baseline dates (cleanChain: 4 of 4 fail); the clone has no baseline to look in, so it is not assessed, with the reason (a project with a baseline is judged: delayed 0 of 3 in both)
+  // 2. no baseline in the file: the source counts every activity as missing its baseline dates (cleanChain: 4 of 4 fail); ScheduleCraft has no baseline to look in, so it is not assessed, with the reason (a project with a baseline is judged: delayed 0 of 3 in both)
   const c = by(decm(B.cleanChain().db, { statusDate: at('2026-01-20') }));
   assert.equal(c['06A501a'].result, 'not_assessed');
   assert.match(c['06A501a'].note!, /^Missing baseline dates not assessed: no project baseline is assigned to .+; assign one with edit assign_baseline, or pass baseline\.$/);
@@ -97,7 +97,7 @@ test('EXPECTED DIFFERENCES from the source\'s results, each with its reason', ()
   assert.equal(d['06A501a'].result, 'pass');
   assert.deepEqual([d['06A501a'].numerator, d['06A501a'].denominator], [0, 3]);
   assert.equal(sd['06A501a'].status, 'pass');
-  // 3. the source's fixtures carry no forecast dates, so its forecast check (its 06A506c; DCMA's 06A506b) never finds anything; the clone has the real forecast dates, and a status date later than the file's own schedule makes the forecast of unfinished work lie before it.
+  // 3. the source's fixtures carry no forecast dates, so its forecast check (its 06A506c; DCMA's 06A506b) never finds anything; ScheduleCraft has the real forecast dates, and a status date later than the file's own schedule makes the forecast of unfinished work lie before it.
   //    cleanChain, scheduled at 5 Jan and judged at 20 Jan: T1 (starts 5 Jan) and T2 (10 Jan) are not yet started and forecast to start before 20 Jan; T3 starts on 20 Jan (not before)
   assert.equal(c['06A506b'].result, 'fail');
   assert.deepEqual(ids(c['06A506b']), ['T1', 'T2']);
@@ -106,7 +106,7 @@ test('EXPECTED DIFFERENCES from the source\'s results, each with its reason', ()
   const own = by(decm(B.cleanChain().db, {}));
   assert.equal(own['06A506b'].result, 'pass');
   assert.equal(own['06A506b'].numerator, 0);
-  // 4. a loop: the source scores the critical path of its best-effort CPM; the clone's check fails and names the loop (P6 cannot schedule it)
+  // 4. a loop: the source scores the critical path of its best-effort CPM; ScheduleCraft's check fails and names the loop (P6 cannot schedule it)
   const loop = by(decm(B.withCycle().db, {}));
   assert.equal(loop['06A401a'].result, 'fail');
   assert.match(loop['06A401a'].note!, /^[XYZ], [XYZ], [XYZ] are in a loop\.$/);

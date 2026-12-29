@@ -18,7 +18,7 @@ import { dataDir, dataFile, dataNote, dataRoot, moveLegacyData } from './dataPat
 
 registerSandboxScheme([BIM_SCHEME]); // before ready, in one call: the code sandbox's scheme and the 4D viewer's p6c4d://
 
-const DB_FILE = () => dataFile('Database', 'p6clone-db.json');
+const DB_FILE = () => dataFile('Database', 'schedulecraft-db.json');
 let win: BrowserWindow | null = null;
 
 // Optional automation: --import <file> opens the import wizard on that file; --user-data <dir> isolates the database.
@@ -45,9 +45,9 @@ if (dataNote) console.log(`[data] ${dataNote}`);
 // Large programmes (100 MB XERs, 100k+ activities) are held in the window's memory: allow it more than V8's default.
 app.commandLine.appendSwitch('js-flags', `--max-old-space-size=${WINDOW_HEAP_MB}`);
 // Background mode: started by a test or another program (a remote-debugging port, which Playwright always passes and a
-// person never does), with --background, or P6CLONE_BACKGROUND=1. The windows open minimized and never take the front
+// person never does), with --background, or SCHEDULECRAFT_BACKGROUND=1. The windows open minimized and never take the front
 // of the screen from what the user is doing; they keep rendering and running timers as if shown (owner, 2026-11-04).
-const background = argv.includes('--background') || app.commandLine.hasSwitch('remote-debugging-port') || process.env.P6CLONE_BACKGROUND === '1';
+const background = argv.includes('--background') || app.commandLine.hasSwitch('remote-debugging-port') || process.env.SCHEDULECRAFT_BACKGROUND === '1';
 if (background) {
   for (const s of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(s);
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -59,7 +59,7 @@ function createWindow(): void {
   win = new BrowserWindow({
     show: !background,
     width: 1440, height: 900, minWidth: 900, minHeight: 600,
-    title: 'Primavera P6 Professional (Clone)',
+    title: 'ScheduleCraft',
     backgroundColor: '#f0f0f0',
     icon: join(__dirname, 'icon.png'),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: !background },
@@ -73,7 +73,7 @@ function createWindow(): void {
   win.on('closed', () => { win = null; });
   win.webContents.on('render-process-gone', (_e, d) => {
     console.error(`window process ended: ${d.reason} (exit ${d.exitCode})`);
-    if (d.reason !== 'clean-exit') dialog.showErrorBox('P6 Clone', `The window stopped (${d.reason}). Your database file was not changed; reopen the app to continue.`);
+    if (d.reason !== 'clean-exit') dialog.showErrorBox('ScheduleCraft', `The window stopped (${d.reason}). Your database file was not changed; reopen the app to continue.`);
   });
 }
 
@@ -149,7 +149,7 @@ ipcMain.handle('pdf', async (_e, defaultName: string, landscape: boolean) => {
 // The Activities printout (renderer/print): a document of page-sized SVGs, printed / previewed / saved from a hidden
 // window so the app window is untouched. Page size and margins come from the document itself.
 ipcMain.handle('print:html', async (_e, html: string, mode: 'print' | 'pdf' | 'preview', defaultName: string) => {
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-print-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-print-'));
   const file = join(dir, 'schedule.html');
   writeFileSync(file, html);
   const doc = new BrowserWindow({ show: false, width: 1200, height: 900, webPreferences: { sandbox: true } });
@@ -174,7 +174,7 @@ ipcMain.handle('print:html', async (_e, html: string, mode: 'print' | 'pdf' | 'p
 
 ipcMain.handle('print:preview', async (_e, landscape: boolean) => {
   const data = await win!.webContents.printToPDF({ landscape, printBackground: true, pageSize: 'A3' });
-  const file = join(mkdtempSync(join(tmpdir(), 'p6clone-preview-')), 'Print Preview.pdf');
+  const file = join(mkdtempSync(join(tmpdir(), 'schedulecraft-preview-')), 'Print Preview.pdf');
   writeFileSync(file, data);
   const pv = shown(new BrowserWindow({ show: !background, width: 1100, height: 850, title: 'Print Preview', parent: win!, icon: join(__dirname, 'icon.png'), webPreferences: { plugins: true } }));
   pv.setMenu(null);
@@ -226,7 +226,7 @@ ipcMain.handle('startup:import', () => {
 
 // Microsoft Project .mpp bridge (needs an installed Microsoft Project, like P6). Temp files live in their own folder.
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-msp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-msp-'));
   try { return await fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -237,12 +237,12 @@ ipcMain.handle('msp:mppToXml', (_e, bytes: Uint8Array) => withTempDir(async (dir
   return new Uint8Array(readFileSync(xml));
 }));
 
-// item 61: Asta Powerproject .pp through MPXJ — the reader the packaged p6clone engine ships beside it (the repository's .cache/mpxj in
-// development, as analysis-export-ipc.ts finds it); no Asta needed. The clone writes no .pp: an Asta user is handed P6 XML, which Asta imports.
+// item 61: Asta Powerproject .pp through MPXJ — the reader the packaged schedulecraft engine ships beside it (the repository's .cache/mpxj in
+// development, as analysis-export-ipc.ts finds it); no Asta needed. ScheduleCraft writes no .pp: an Asta user is handed P6 XML, which Asta imports.
 ipcMain.handle('asta:ppToXml', (_e, bytes: Uint8Array) => withTempDir(async (dir) => {
   const pp = join(dir, 'import.pp');
   writeFileSync(pp, bytes);
-  if (app.isPackaged && !process.env.P6CLONE_MPXJ) process.env.P6CLONE_MPXJ = join(process.resourcesPath, 'whiq-agent', 'engines', 'p6clone', 'mpxj');
+  if (app.isPackaged && !process.env.SCHEDULECRAFT_MPXJ) process.env.SCHEDULECRAFT_MPXJ = join(process.resourcesPath, 'whiq-agent', 'engines', 'schedulecraft', 'mpxj');
   const xml = new TextEncoder().encode((await mppToMspdi(pp, 'pp')).slice());
   return { xml, ids: [...(await astaTaskIds(pp))] };
 }));

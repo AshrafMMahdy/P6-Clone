@@ -8,7 +8,7 @@ import { applyOps } from '../core/project/ops.ts';
 import { scheduleProjects } from '../core/schedule/cpm.ts';
 import { baselineOf } from '../core/analysis/common.ts';
 
-test('Microsoft Project Baseline and Baseline1-10 come in as saved baselines, any number; the clone writes its own back', () => {
+test('Microsoft Project Baseline and Baseline1-10 come in as saved baselines, any number; ScheduleCraft writes its own back', () => {
   const { db } = parseMspdi(readFileSync(join(import.meta.dirname, 'fixtures', 'rich-mspdi.xml'), 'utf8'));
   const proj = rows(db, 'PROJECT').find((p) => !p._baseline_of)!;
   const saved = rows(db, 'PROJECT').filter((p) => p._baseline_of === proj.proj_id);
@@ -17,7 +17,7 @@ test('Microsoft Project Baseline and Baseline1-10 come in as saved baselines, an
   assert.ok(baselineOf(db, proj, 'bl1'), 'Baseline1 is BL1');
   assert.ok(baselineOf(db, proj, saved[0].proj_short_name), 'any saved baseline by name');
 
-  // a project of the clone's with five saved baselines: Baseline, Baseline1-3 and Baseline4 in the file
+  // a project of ScheduleCraft's with five saved baselines: Baseline, Baseline1-3 and Baseline4 in the file
   const d: Db = { tables: {} };
   assert.ok(applyOps(d, [{ op: 'add_project', currency: 'USD', id: 'MB', start: '2026-03-02' }, { op: 'add_activity', id: 'A', name: 'A', duration_days: 5 }]).ok);
   const pid = rows(d, 'PROJECT')[0].proj_id;

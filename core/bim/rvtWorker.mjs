@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Revit to IFC4 — runs in its OWN process (spawned by rvt.ts): rvt-rs's WebAssembly reader (rvt/, Apache-2.0, with the
- * clone's changes in rvt/p6clone.patch) opens the .rvt / .rfa and writes the model as IFC4 a piece at a time (the model
+ * Revit to IFC4 — runs in its OWN process (spawned by rvt.ts): rvt-rs's WebAssembly reader (rvt/, Apache-2.0, with
+ * ScheduleCraft's changes in rvt/schedulecraft.patch) opens the .rvt / .rfa and writes the model as IFC4 a piece at a time (the model
  * never comes into JavaScript, the IFC is never one string), at the best quality the file allows (element geometry,
  * else typed elements, else the spatial scaffold), with Revit's own property sets where the file saves its parameters
  * (Revit 2023 and later), and rvt-rs's diagnostics: what it read, approximated or left out.

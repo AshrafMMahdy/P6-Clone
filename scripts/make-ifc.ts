@@ -26,12 +26,12 @@ export function makeIfc(out: string, elements: number, o: MakeIfcOptions = {}): 
   put('ISO-10303-21;');
   put('HEADER;');
   put("FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');");
-  put(`FILE_NAME('synthetic.ifc','2026-10-21T00:00:00',('P6 clone'),('make-ifc'),'make-ifc','make-ifc','');`);
+  put(`FILE_NAME('synthetic.ifc','2026-10-21T00:00:00',('ScheduleCraft'),('make-ifc'),'make-ifc','make-ifc','');`);
   put("FILE_SCHEMA(('IFC4'));");
   put('ENDSEC;');
   put('DATA;');
   put("#1=IFCPERSON($,'Synth','Model',$,$,$,$,$);");
-  put("#2=IFCORGANIZATION($,'P6 clone',$,$,$);");
+  put("#2=IFCORGANIZATION($,'ScheduleCraft',$,$,$);");
   put('#3=IFCPERSONANDORGANIZATION(#1,#2,$);');
   put("#4=IFCAPPLICATION(#2,'1.0','make-ifc','make-ifc');");
   put('#5=IFCOWNERHISTORY(#3,#4,$,.ADDED.,$,$,$,1792540800);');

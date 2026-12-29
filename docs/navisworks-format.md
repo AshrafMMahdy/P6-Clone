@@ -1,4 +1,4 @@
-# Navisworks files: what the clone's reader knows
+# Navisworks files: what ScheduleCraft's reader knows
 
 Clean-room: worked out from the bytes of sample files only (the two in `tests/fixtures/navisworks`, the samples listed in
 `sample 4D/SOURCES.md`, the user's own files), never from Autodesk or third-party reader code. Code: `core/bim/nwd/`.

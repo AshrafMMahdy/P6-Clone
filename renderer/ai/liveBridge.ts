@@ -1,7 +1,7 @@
 // The window's side of the open schedule's MCP server (main/live-mcp.ts): it lists the window's tools and runs a
 // call the embedded platform agent makes (item 29.5: the engine's vocabulary): the lookups on the open projects; ui, edit and report
 // on screen with their cursor, undo and delete prompts (renderer/ai/live.ts); and save, the open project written as a schedule file
-// in its working folder for its own schedule tools (the p6clone engine's open_file and what reads it).
+// in its working folder for its own schedule tools (the schedulecraft engine's open_file and what reads it).
 import { type ToolDef } from '../../core/query/tools.ts';
 import { LIVE_LOOKUPS, runLiveLookup } from '../../core/query/liveTools.ts';
 import { rows } from '../../core/db.ts';
@@ -13,7 +13,7 @@ import { exportFile } from '../io.ts';
 import { NEW_XER_NOTE, NEW_XER_VERSION } from '../../core/xer/write.ts';
 
 const AGENT_TOOLS: ToolDef[] = [
-  { name: 'save', description: 'Save an open project as a schedule file in this chat\'s working folder (00_INPUTS/), as the engine\u2019s save writes one, for your own schedule tools: then the p6clone engine\'s open_file with the returned path, and schedule, check_schedule, monte_carlo and the rest on its handle. format: xer (the default) or p6xml (P6 XML), the engine\u2019s names. project: its Project ID (default: the first open project). Changes nothing in the app.', parameters: { type: 'object', properties: { project: { type: 'string' }, format: { type: 'string', enum: ['xer', 'p6xml'] } } } },
+  { name: 'save', description: 'Save an open project as a schedule file in this chat\'s working folder (00_INPUTS/), as the engine\u2019s save writes one, for your own schedule tools: then the schedulecraft engine\'s open_file with the returned path, and schedule, check_schedule, monte_carlo and the rest on its handle. format: xer (the default) or p6xml (P6 XML), the engine\u2019s names. project: its Project ID (default: the first open project). Changes nothing in the app.', parameters: { type: 'object', properties: { project: { type: 'string' }, format: { type: 'string', enum: ['xer', 'p6xml'] } } } },
 ];
 
 async function saveProject(args: Record<string, any>): Promise<unknown> {

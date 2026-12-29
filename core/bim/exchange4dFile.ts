@@ -64,7 +64,7 @@ const CONVERSION: Record<LengthUnit, [string, number] | null> = { mm: null, cm: 
 /** The copy's length unit made the caller's (open_model length_unit: the unit the caller says the file's numbers are in), so the program
  *  the package goes to draws it at that size: the length unit the project's unit assignment holds is written again as the caller's (by
  *  its id: whatever names it now names the caller's), else the caller's is added to that assignment, else the project is given one (a
- *  unit assignment the project does not name is not in force: IFC's SI units are, as web-ifc and the clone read it). */
+ *  unit assignment the project does not name is not in force: IFC's SI units are, as web-ifc and ScheduleCraft read it). */
 export async function lengthUnitEdit(src: string, unit: LengthUnit, t: StepAppend & { end: number }): Promise<StepEdit> {
   let project: number | null = null;
   const assignments = new Map<number, string>(), lengthUnits = new Set<number>();
@@ -152,7 +152,7 @@ function statementAt(path: string, id: number, end: number): { at: number; end: 
  *  written again in place, and its lines put first. */
 function appendStreamed(src: string, dst: string, t: StepAppend & { end: number }, write: (put: (line: string) => void) => void, edit?: StepEdit): void {
   // beside, under the name the MCP server's own atomic writes use (a host mirroring the folder skips it)
-  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.p6clone-tmp`);
+  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
   const ifd = openSync(src, 'r'), ofd = openSync(tmp, 'w');
   try {
     const buf = Buffer.alloc(BLOCK), size = statSync(src).size;
@@ -190,7 +190,7 @@ export async function ifc4dFile(db: Db, projId: string, src: string, dst: string
 
 /** The link table (linksCsv) written as it is made: UTF-8, CRLF, beside and renamed into place. */
 export function linksCsvFile(db: Db, projId: string, ix: IfcIndex | null, dst: string): void {
-  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.p6clone-tmp`);
+  const tmp = join(dirname(dst), `.${basename(dst)}.${randomBytes(4).toString('hex')}.schedulecraft-tmp`);
   const fd = openSync(tmp, 'w');
   try { let buf = ''; linksCsvLines(db, projId, ix, (l) => { buf += l + '\r\n'; if (buf.length > 1 << 22) { writeSync(fd, buf); buf = ''; } }); if (buf) writeSync(fd, buf); }
   catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }

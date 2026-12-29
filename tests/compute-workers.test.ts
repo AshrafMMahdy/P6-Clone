@@ -70,12 +70,12 @@ test('a patch for rows removed or reordered sends the table whole; a change it c
 
 // ---- the tools --------------------------------------------------------------------------------------------------------------------
 test('the same answers and the same changes on a copy in a worker as in the server: F9, levelling, progress, Monte Carlo (seeded), analysis; and undo', { timeout: 300_000 }, async () => {
-  const off = env({ P6CLONE_COMPUTE_WORKERS: '0' });
+  const off = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' });
   const a = await open(), b = await open();
   off();
   const base = await dates(a);
   const run = async (h: typeof a, workers: boolean) => {
-    const restore = env({ P6CLONE_COMPUTE_WORKERS: workers ? undefined : '0' });
+    const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: workers ? undefined : '0' });
     try {
       return {
         schedule: strip((await call('schedule', { ...h })).d),
@@ -101,7 +101,7 @@ test('a refusal from the tool comes back as the same refusal; a bad owner key ne
   const h = await open();
   const bad = await call('monte_carlo', { ...h, project: 'NO-SUCH' });
   assert.equal(bad.err, true);
-  const off = env({ P6CLONE_COMPUTE_WORKERS: '0' });
+  const off = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' });
   const same = await call('monte_carlo', { ...h, project: 'NO-SUCH' });
   off();
   assert.deepEqual(bad.d.error.code, same.d.error.code);
@@ -183,7 +183,7 @@ test('LOB plans and PDFs are made in the worker and come back whole (files writt
 test('windows_analysis with another open project as an update (updates: [{handle}]) works in the worker, as it did in the server; an unknown handle is refused as before', { timeout: 300_000 }, async () => {
   const a = await open(), b = await open();
   const ask = async (workers: boolean, handle: string) => {
-    const restore = env({ P6CLONE_COMPUTE_WORKERS: workers ? undefined : '0' });
+    const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: workers ? undefined : '0' });
     try { return await call('windows_analysis', { ...a, updates: [{ handle, name: 'other' }], max_ids: 5 }); } finally { restore(); }
   };
   const inWorker = await ask(true, b.handle), inServer = await ask(false, b.handle);
@@ -199,18 +199,18 @@ test('a call ended mid-write: its temporary files go, and exactly what it had fi
   const { settleWrites, targetOf, logTmp, readTmpLog } = await import('../mcp/compute.ts');
   const { existsSync } = await import('node:fs');
   const dir = mkdtempSync(join(tmpdir(), 'p6-compute-tmp-'));
-  assert.equal(targetOf(join(dir, '.plan.pdf.1a2b3c4d.p6clone-tmp')), join(dir, 'plan.pdf'));
-  assert.equal(targetOf(join(dir, '.plan.pdf.jabc123-1a2b3c4d.p6clone-tmp')), join(dir, 'plan.pdf'), 'a worker\u2019s file carries its job\u2019s tag');
+  assert.equal(targetOf(join(dir, '.plan.pdf.1a2b3c4d.schedulecraft-tmp')), join(dir, 'plan.pdf'));
+  assert.equal(targetOf(join(dir, '.plan.pdf.jabc123-1a2b3c4d.schedulecraft-tmp')), join(dir, 'plan.pdf'), 'a worker\u2019s file carries its job\u2019s tag');
   const since = Date.now(), token = 'abc123', tag = `j${token}-`;
   // the worker logs each temporary file in shared memory BEFORE it makes it: readable after the worker is gone
   const log = new SharedArrayBuffer(1 << 12);
-  const half = join(dir, `.half.pdf.${tag}00112233.p6clone-tmp`), done = join(dir, `.done.pdf.${tag}44556677.p6clone-tmp`), never = join(dir, `.never.pdf.${tag}8899aabb.p6clone-tmp`);
+  const half = join(dir, `.half.pdf.${tag}00112233.schedulecraft-tmp`), done = join(dir, `.done.pdf.${tag}44556677.schedulecraft-tmp`), never = join(dir, `.never.pdf.${tag}8899aabb.schedulecraft-tmp`);
   for (const t of [half, done, never]) logTmp(log, t);
   assert.deepEqual(readTmpLog(log), [half, done, never]);
   writeFileSync(half, 'x');                    // still being written: removed
   writeFileSync(join(dir, 'done.pdf'), 'y');   // renamed just before the end: finished (its message may never have arrived)
   // a file of this job that was not even logged (the log was full), and one of another job: only this job's goes
-  const unlogged = join(dir, `.lost.pdf.${tag}ccddeeff.p6clone-tmp`), other = join(dir, '.other.pdf.jffffff-00000000.p6clone-tmp'), plain = join(dir, '.mine.pdf.00000000.p6clone-tmp');
+  const unlogged = join(dir, `.lost.pdf.${tag}ccddeeff.schedulecraft-tmp`), other = join(dir, '.other.pdf.jffffff-00000000.schedulecraft-tmp'), plain = join(dir, '.mine.pdf.00000000.schedulecraft-tmp');
   for (const f of [unlogged, other, plain]) writeFileSync(f, 'z');
   const { finished, left } = settleWrites(readTmpLog(log), since, [dir], token);
   assert.deepEqual(finished, [join(dir, 'done.pdf')]);
@@ -222,7 +222,7 @@ test('a call ended mid-write: its temporary files go, and exactly what it had fi
   assert.equal(existsSync(join(dir, 'done.pdf')), true, 'a finished file is kept');
   // a full log drops the entry, never overruns
   const tiny = new SharedArrayBuffer(16);
-  logTmp(tiny, join(dir, 'a-very-long-name-that-does-not-fit.p6clone-tmp'));
+  logTmp(tiny, join(dir, 'a-very-long-name-that-does-not-fit.schedulecraft-tmp'));
   assert.deepEqual(readTmpLog(tiny), []);
 });
 
@@ -258,7 +258,7 @@ test('memory a worker reserves inside a call is told to the main thread and coun
     // the main thread counts what the worker told it
     rt.adjustReserved(30 * MB); const up = Math.round((rt.usedMemory() - free0) / MB); rt.adjustReserved(-30 * MB);
     console.log(JSON.stringify({ seen, refused, up, back: Math.round((rt.usedMemory() - free0) / MB) }));`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, P6CLONE_MEM_BUDGET_MB: '200' } });
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, SCHEDULECRAFT_MEM_BUDGET_MB: '200' } });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').pop()!);
   assert.deepEqual(out.seen, [50, 'used+50', -50]);
@@ -327,7 +327,7 @@ test('server_status does not load the reasoner model on the server\'s main threa
 test('the default result folder is a failure to say, never a refusal, also in a worker; a caller\'s own export is held to the write root there too', { timeout: 120_000 }, async () => {
   const bad = mkdtempSync(join(tmpdir(), 'p6-default-folder-'));
   writeFileSync(join(bad, 'analysis'), 'x'); // (the default folder cannot be made: "analysis" is a file)
-  const restore = env({ P6CLONE_COMPUTE_WORKERS: undefined });
+  const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: undefined });
   const h = await open();
   setRoots(null, bad);
   try {

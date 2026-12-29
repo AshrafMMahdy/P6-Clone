@@ -114,7 +114,7 @@ test('MCP HTTP: token, origin, sessions as callers, owner keys, root, per-caller
 
 test('MCP HTTP: at the handle limit the idlest project is moved to a recovery file and comes back on its next call', { timeout: 60_000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'p6mcp-evict-'));
-  const s = await server(root, { P6CLONE_MAX_HANDLES: '1' });
+  const s = await server(root, { SCHEDULECRAFT_MAX_HANDLES: '1' });
   try {
     const a = await s.session();
     const p1 = (await a('new_project', { currency: 'USD', id: 'E1', start: '2026-03-02' })).data;

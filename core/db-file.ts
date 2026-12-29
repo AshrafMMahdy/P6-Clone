@@ -1,5 +1,5 @@
 // Database file format: JSON Lines, so a database of any size is saved and loaded in pieces (one JavaScript string
-// cannot exceed ~512 MB, which a few large XER imports would). Line 1: {"p6clone":2, meta, ui}; then per table a
+// cannot exceed ~512 MB, which a few large XER imports would). Line 1: {"schedulecraft":2, meta, ui}; then per table a
 // {"table", fields} line followed by {"rows"} lines of at most ROWS_PER_LINE rows.
 import { ValuePool, type Db, type PoolColumn } from './db.ts';
 
@@ -8,7 +8,7 @@ const ROWS_PER_LINE = 1000; // (older files have up to 5000; any number reads th
 /** The lines of a database file, made one at a time (the whole file never has to be in memory as text). */
 export function* dbLines(db: Db, ui: unknown): Generator<string> {
   const { tables, ...meta } = db;
-  yield JSON.stringify({ p6clone: 2, meta, ui });
+  yield JSON.stringify({ schedulecraft: 2, meta, ui });
   for (const [name, t] of Object.entries(tables)) {
     yield JSON.stringify({ table: name, fields: t.fields });
     for (let i = 0; i < t.rows.length; i += ROWS_PER_LINE) yield JSON.stringify({ rows: t.rows.slice(i, i + ROWS_PER_LINE) });
@@ -30,7 +30,7 @@ export class DbReader {
     if (!line || this.v1) return;
     const x = JSON.parse(line);
     if (!this.db) {
-      if (x.p6clone !== 2) { this.db = x.db; this.ui = x.ui; this.v1 = true; return; } // version 1: the whole database on one line
+      if (x.schedulecraft !== 2) { this.db = x.db; this.ui = x.ui; this.v1 = true; return; } // version 1: the whole database on one line
       this.db = { ...x.meta, tables: {} } as Db;
       this.ui = x.ui;
     } else if (x.table) {

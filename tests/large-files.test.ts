@@ -1,4 +1,4 @@
-// Big schedules (audit of file-size limits, P6-clone rows): writers that go to the file as they make it, every list
+// Big schedules (audit of file-size limits, ScheduleCraft rows): writers that go to the file as they make it, every list
 // reachable page by page, an oversized answer written whole to a file, and every call's working set counted in the
 // memory budget before it starts, refused in words when it cannot fit.
 import { test } from 'node:test';
@@ -123,7 +123,7 @@ test('a call whose working set does not fit is refused up front, in words, with 
     assert.equal(r.err, true);
     assert.equal(r.d.error.code, 'memory_budget');
     assert.match(r.d.error.reason, /Monte Carlo of [\d,]+ activities × 20,000 iterations with its result files needs about \d+ MB of memory/);
-    assert.match(r.d.error.reason, /MB of the budget of \d+ MB \(P6CLONE_MEM_BUDGET_MB\) is free/);
+    assert.match(r.d.error.reason, /MB of the budget of \d+ MB \(SCHEDULECRAFT_MEM_BUDGET_MB\) is free/);
     assert.match(r.d.error.next_step, /at most [\d,]+ iterations/);
     assert.equal(r.d.error.retry_after_ms, undefined, 'nothing else is running: retrying would not help');
     // what fits runs

@@ -11,7 +11,7 @@ import { formatP6Date, parseP6Date, minutesToSerial, serialToMinutes } from '../
 // ---------- minimal XML tree
 
 /** s / e: where the element starts and ends in the parsed text (to keep an element verbatim). */
-/** clone: what a <!--p6clone field=CODE--> comment inside the element says (the XER code a text P6 shares between codes came from). */
+/** clone: what a <!--schedulecraft field=CODE--> comment inside the element says (the XER code a text P6 shares between codes came from). */
 export interface XNode { name: string; children: XNode[]; text: string; s?: number; e?: number; clone?: Record<string, string> }
 
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -65,7 +65,7 @@ export function parseXml(text: string | Chunked, split?: (parents: string[], nam
       if (!last && m.index > prev) { const u = unfinishedAt(buf, prev); if (u >= 0) { used = u; break; } }
       prev = re.lastIndex;
       const top = stack[stack.length - 1];
-      if (m[0].startsWith('<!--p6clone ')) { for (const kv of m[0].slice(12, -3).trim().split(/\s+/)) { const i = kv.indexOf('='); if (i > 0) (top.clone ??= {})[kv.slice(0, i)] = kv.slice(i + 1); } continue; }
+      if (m[0].startsWith('<!--schedulecraft ')) { for (const kv of m[0].slice(12, -3).trim().split(/\s+/)) { const i = kv.indexOf('='); if (i > 0) (top.clone ??= {})[kv.slice(0, i)] = kv.slice(i + 1); } continue; }
       if (m[1] != null) top.text += m[1];
       else if (m[2]) {
         const name = m[2].replace(/^\w+:/, '');
@@ -127,7 +127,7 @@ const ENUMS: Record<string, Record<string, string>> = {
   //  ProjectThreshold Status 'Enabled'|'Disabled', DetailToMonitor 'Activity'|'WBS'   https://docs.oracle.com/cd/F88966_01/English/Integration_Documentation/p6_eppm_web_services_reference/42401.htm
   //  WBS EarnedValueETCComputeType 'ETC = Remaining Cost for Activity'|'PF = 1'|'PF = Custom Value'|'PF = 1 / CPI'|'PF = 1 / (CPI * SPI)'   https://docs.oracle.com/cd/F88966_01/English/Integration_Documentation/business_object_events_reference/34274.htm
   // Only the codes the data shows are paired. Two codes for one text (EE_Rem_hr and EE_Rem; WS_Open and WBS_Active) both write that text; the first listed is what the text reads back as, and the
-  // other is kept in a <!--p6clone field=CODE--> comment beside it (P6 ignores comments; this clone reads it), so a clone round trip is exact. TM_Task <-> 'Activity' is paired by elimination (TM_WBS <-> 'WBS').
+  // other is kept in a <!--schedulecraft field=CODE--> comment beside it (P6 ignores comments; ScheduleCraft reads it), so a ScheduleCraft round trip is exact. TM_Task <-> 'Activity' is paired by elimination (TM_WBS <-> 'WBS').
   review_type: { RV_OK: 'OK' }, issue_status: { IS_Open: 'Open' }, thresh_status: { TS_Enable: 'Enabled' }, thresh_type: { TM_WBS: 'WBS', TM_Task: 'Activity' },
   ev_etc: { EE_Rem_hr: 'ETC = Remaining Cost for Activity', EE_Rem: 'ETC = Remaining Cost for Activity', EE_PF_1: 'PF = 1', EE_PF_cpi: 'PF = 1 / CPI' },
   // MPXJ writes this level-priority default as 'priority_type,ASC_BY_FIELD/ASC' in its XER (PrimaveraXERFileWriter, column LevelPriorityList) and as '(0||priority_type(sort_type|ASC)())' in its P6 XML
@@ -150,7 +150,7 @@ const PROJECT_MAP: FieldMap = [['ObjectId', 'proj_id'], ['Id', 'proj_short_name'
   ['CriticalActivityPathType', 'critical_path_type', 'enum:critical_path_type'], ['ActivityIdPrefix', 'task_code_prefix'], ['ActivityIdSuffix', 'task_code_base', 'num'], ['ActivityIdIncrement', 'task_code_step', 'num'],
   ['ActivityDefaultDurationType', 'def_duration_type', 'enum:duration_type'], ['ActivityDefaultPercentCompleteType', 'def_complete_pct_type', 'enum:complete_pct_type'], ['ActivityDefaultActivityType', 'def_task_type', 'enum:task_type'],
   ['GUID', 'guid'], ['CurrentBaselineProjectObjectId', 'sum_base_proj_id']];
-/** Schedule options as direct Project children: what earlier P6 Clone builds wrote (read for old files only). */
+/** Schedule options as direct Project children: what earlier ScheduleCraft builds wrote (read for old files only). */
 const OLD_SCHED_MAP: FieldMap = [['RelationshipLagCalendar', 'sched_calendar_on_relationship_lag', 'enum:lag_calendar'], ['TotalFloatType', 'sched_float_type', 'enum:float_type'], ['ProgressOverride', 'sched_progress_override', 'bool'],
   ['RetainedLogic', 'sched_retained_logic', 'bool'], ['MakeOpenEndedActivitiesCritical', 'sched_open_critical_flag', 'bool'], ['UseExpectedFinishDates', 'sched_use_expect_end_flag', 'bool'],
   ['IgnoreOtherProjectRelationships', 'sched_outer_depend_type']];
@@ -259,7 +259,7 @@ function toParts(r: Row, map: FieldMap): Part[] {
     if (v) out.push([tag, `<${tag}>${esc(v)}</${tag}>`]);
     if (conv?.startsWith('enum:') || conv?.startsWith('strict:')) { // a code that shares its text with an earlier one: kept beside it
       const list = ENUMS[conv.slice(conv.indexOf(':') + 1)], code = r[field];
-      if (v && list?.[code] === v && Object.keys(list).find((k) => list[k] === v) !== code && /^\w+$/.test(code)) out.push(['#clone', `<!--p6clone ${field}=${code}-->`]);
+      if (v && list?.[code] === v && Object.keys(list).find((k) => list[k] === v) !== code && /^\w+$/.test(code)) out.push(['#clone', `<!--schedulecraft ${field}=${code}-->`]);
     }
   }
   return out;
@@ -478,7 +478,7 @@ export function p6xmlLosses(db: Db, projIds?: string[]): P6XmlLoss[] {
     if (how === 'lenient') add('CALENDAR', 'clndr_data', CAL_LENIENT_REASON, 1, c.clndr_name);
     else if (how === 'none') add('CALENDAR', 'clndr_data', CAL_NONE_REASON, 1, c.clndr_name);
   }
-  // the ERMHDR line: its currency is written (the Currency element); the rest has no element and is kept only in a comment this clone reads
+  // the ERMHDR line: its currency is written (the Currency element); the rest has no element and is kept only in a comment ScheduleCraft reads
   const H = db.header?.raw;
   if (H && H.length > 3) { const parts = H.slice(1), names = ermhdrFields(parts); parts.forEach((v, i) => { if (i > 0 && i < parts.length - 1 && has(v) && v !== 'Project') add('ERMHDR', names[i], HEADER_REASON); }); } // (all but the version, the 'Project' tag and the currency)
   // a WBS category reference whose list (the PHASE table) is not there is left out
@@ -500,7 +500,7 @@ export function p6xmlLosses(db: Db, projIds?: string[]): P6XmlLoss[] {
   }
   return [...out.values()].sort((a, b) => a.reason.localeCompare(b.reason) || a.table.localeCompare(b.table) || a.field.localeCompare(b.field));
 }
-const HEADER_REASON = 'ERMHDR value with no element in P6 XML: kept only in a comment that P6 ignores and this clone reads back';
+const HEADER_REASON = 'ERMHDR value with no element in P6 XML: kept only in a comment that P6 ignores and ScheduleCraft reads back';
 const UNMAPPED_REASON = 'a column (or table) with data that this writer has no map for';
 const UDF_AREA_REASON = 'user-defined field value on an object whose P6 XML element this writer gives no UDF list (its type\'s subject area is in items)';
 const UDF_VALUE_REASON = 'user-defined field value held in a column other than the one its type writes';
@@ -531,7 +531,7 @@ export function p6xmlLossNotes(losses: P6XmlLoss[]): string[] {
 /** Tables the XER-to-XML writer carries by other means than a field map: their fields round-trip in nested elements (checked by tests/p6xml-coverage.test.ts). */
 export const P6XML_SPECIAL_TABLES = ['CALENDAR', 'SCHEDOPTIONS', 'PROJPCAT', 'RSRCRCAT', 'TASKACTV', 'UDFVALUE', 'RSRCCURVDATA'];
 
-/** The XML tags the reader turns into the clone's own columns, converting the value (dates, enumerations, flags) or
+/** The XML tags the reader turns into ScheduleCraft's own columns, converting the value (dates, enumerations, flags) or
  *  folding it (a calendar's week and exceptions into clndr_data): every other leaf is kept as it is (xml:<Tag>). */
 export function p6xmlConvertedTags(): Set<string> {
   const maps = [PROJECT_MAP, OLD_SCHED_MAP, SCHED_MAP, WBS_MAP, ACT_MAP, REL_MAP, RSRC_MAP, RATE_MAP, UOM_MAP, EXPCAT_MAP, CURVE_MAP, RSRCROLE_MAP, ASSIGN_MAP, EXP_MAP, CODETYPE_MAP, CODE_MAP, CODEASSIGN_MAP, ACCOUNT_MAP, OBS_MAP, UDFTYPE_MAP, UDFVAL_MAP, CURR_MAP, ROLE_MAP, MEMO_MAP, STEP_MAP, PCODETYPE_MAP, PCODE_MAP, RCODETYPE_MAP, RCODE_MAP, TOPIC_MAP, WBSMEMO_MAP, PHASE_MAP, P6XML_ROOT_MAP, TASKNOTE_MAP, SPEND_MAP];
@@ -554,7 +554,7 @@ function keepRest(n: XNode, r: Row, used: Iterable<string>, prefix = '_xml_'): R
   }
   return r;
 }
-/** An element the clone has no table for, as a row of _XML_<Element> (read_table: XML:<Element>): its leaves. */
+/** An element ScheduleCraft has no table for, as a row of _XML_<Element> (read_table: XML:<Element>): its leaves. */
 const xmlRow = (n: XNode, extra: Row = {}): Row => keepRest(n, { ...extra }, [], '');
 
 function fromXml(n: XNode, map: FieldMap, alsoUsed: string[] = [], keep = true): Row {
@@ -568,7 +568,7 @@ function fromXml(n: XNode, map: FieldMap, alsoUsed: string[] = [], keep = true):
     else if (conv === 'bool') v = v === 'true' || v === '1' ? 'Y' : 'N';
     else if (conv?.startsWith('enum:') || conv?.startsWith('strict:')) { const e = ENUMS[conv.slice(conv.indexOf(':') + 1)]; v = v === 'None' || v === '<None>' ? '' : Object.entries(e).find(([, l]) => l === v)?.[0] ?? v; }
     else if (conv === 'color') v = v.replace(/^#/, '');
-    else if (conv === 'pct') v = Number.isFinite(Number(v)) && v !== '' && Math.abs(Number(v)) <= 1 ? String(Math.round(Number(v) * 100 * 1e6) / 1e6) : v; // (older P6 Clone files wrote the percent itself; a fraction is at most 1)
+    else if (conv === 'pct') v = Number.isFinite(Number(v)) && v !== '' && Math.abs(Number(v)) <= 1 ? String(Math.round(Number(v) * 100 * 1e6) / 1e6) : v; // (older ScheduleCraft files wrote the percent itself; a fraction is at most 1)
     if (field === 'sched_outer_depend_type') v = v === 'true' || v === '1' ? 'SD_None' : 'SD_Both';
     if ((conv?.startsWith('enum:') || conv?.startsWith('strict:')) && n.clone?.[field] && ENUMS[conv.slice(conv.indexOf(':') + 1)]?.[n.clone[field]] === c.text.trim()) v = n.clone[field]; // (the code the text was written for)
     r[field] = v;
@@ -609,7 +609,7 @@ function calendarXml(r: Row): string {
 
 function calendarRow(n: XNode): Row {
   const parseT = (s: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(s); return m ? +m[1] * 60 + +m[2] : NaN; };
-  // P6's Finish is the last working minute (hh:59 or hh:29); older P6 Clone files wrote the end itself (hh:00, 00:00 = midnight)
+  // P6's Finish is the last working minute (hh:59 or hh:29); older ScheduleCraft files wrote the end itself (hh:00, 00:00 = midnight)
   const endT = (s: string) => { const v = parseT(s); return v % 30 === 29 ? v + 1 : v === 0 ? 1440 : v; };
   const shifts = (x: XNode) => kids(x, 'WorkTime').map((w) => ({ start: parseT(val(w, 'Start')), end: endT(val(w, 'Finish')) })).filter((s) => s.end > s.start);
   const joined = (ss: Shift[]) => [...ss].sort((a, b) => a.start - b.start).reduce<Shift[]>((out, s) => { const l = out[out.length - 1]; if (l && l.end === s.start) l.end = s.end; else out.push({ ...s }); return out; }, []); // (periods that touch are one)
@@ -681,11 +681,11 @@ export function writeP6XmlTo(db: Db, opts: { projIds?: string[]; version?: strin
   const ns = `http://xmlns.oracle.com/Primavera/P6/V${ver}/API/BusinessObjects`;
   const out = { push: (line: string) => put(line + '\n') };
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-  // the ERMHDR line (version, date, user, database, currency...) has no element in P6 XML: kept in a comment P6 ignores and this clone reads back
+  // the ERMHDR line (version, date, user, database, currency...) has no element in P6 XML: kept in a comment P6 ignores and ScheduleCraft reads back
   const hdr = db.header?.raw?.slice(1) ?? [];
   const hdrCurrency = ermhdrCurrency(db.header?.raw);
   out.push(`<APIBusinessObjects xmlns="${ns}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="${ns} http://xmlns.oracle.com/Primavera/P6/V${ver ?? '19.12'}/API/p6apibo.xsd">`);
-  if (hdr.length) out.push(`<!--p6clone ermhdr=${encodeURIComponent(JSON.stringify(hdr)).replace(/-/g, '%2D')}-->`);
+  if (hdr.length) out.push(`<!--schedulecraft ermhdr=${encodeURIComponent(JSON.stringify(hdr)).replace(/-/g, '%2D')}-->`);
   // an element's children are written in the order P6's schema lists them (extra: its nested <Code>, <UDF>, <Values>... as [tag, xml])
   const el = (tag: string, r: Row, map: FieldMap, extra: Part[] = []) => out.push(`<${tag}>${inOrder(tag, [...toParts(r, map), ...extra])}</${tag}>`);
   const udfType = new Map(rows(db, 'UDFTYPE').map((u) => [u.udf_type_id, u]));
@@ -803,7 +803,7 @@ export function parseP6Xml(text: string): { db: Db; findings: Finding[] } {
     const m = topMap.find(([tag]) => tag === n.name);
     if (m) { const r = fromXml(n, m[2]); if (n.name === 'ResourceCurve') curveValuesRead(n, r); push(m[1], r); if (n.name === 'Resource') { for (const u of udfRows(n, r.rsrc_id, '')) push('UDFVALUE', u); for (const c of kids(n, 'Code')) push('RSRCRCAT', { rsrc_id: r.rsrc_id, rsrc_catg_type_id: val(c, 'TypeObjectId'), rsrc_catg_id: val(c, 'ValueObjectId') }); } }
     else if (n.name === 'Calendar') push('CALENDAR', calendarRow(n));
-    else if (n.name !== 'Project' && n.name !== 'BaselineProject') push(`_XML_${n.name}`, xmlRow(n)); // an object the clone has no table for: kept
+    else if (n.name !== 'Project' && n.name !== 'BaselineProject') push(`_XML_${n.name}`, xmlRow(n)); // an object ScheduleCraft has no table for: kept
   };
   /** One child of a project into its group's rows; a value it takes from the project (it names no project or WBS of
    *  its own) is noted, so it is put right should the project's ObjectId or WBSObjectId come later in the file. */
@@ -821,7 +821,7 @@ export function parseP6Xml(text: string): { db: Db; findings: Finding[] } {
     }
     const m = n.name === 'ActivityNote' && !child(n, 'NotebookTopicObjectId') && !child(n, 'ObjectId') ? (['ActivityNote', 'TASKNOTE', TASKNOTE_MAP] as [string, string, FieldMap]) : projMap.find(([tag]) => tag === n.name);
     if (m) { const r = fromXml(n, m[2]); if (m[1] === 'TASKPROC') { const pc = val(n, 'PercentComplete'); if (pc) r.complete_pct = String(Number(pc) > 1 ? Number(pc) : Math.round(Number(pc) * 1e6) / 1e4); } if (m[1] !== 'ACTVCODE') or(r, 'proj_id', 'pid'); if (m[1] === 'TASKPRED') or(r, 'pred_proj_id', 'pid'); if (m[1] === 'WBSMEMO' || m[1] === 'WBSBUDG') or(r, 'wbs_id', 'root'); put(m[1], r); }
-    else put(`_XML_${n.name}`, xmlRow(n, { proj_id: pid })); // an object the clone has no table for: kept
+    else put(`_XML_${n.name}`, xmlRow(n, { proj_id: pid })); // an object ScheduleCraft has no table for: kept
   };
   const isProject = (name: string) => name === 'Project' || name === 'BaselineProject';
   const split = (parents: string[], name: string) => (parents.length === 1 && parents[0] === 'APIBusinessObjects' && !isProject(name))
@@ -864,7 +864,7 @@ export function parseP6Xml(text: string): { db: Db; findings: Finding[] } {
     const sox = child(p, 'ScheduleOptions');
     const so = sox ? schedOptionsRow(sox) : fromXml(p, OLD_SCHED_MAP, [], false);
     if (p.name === 'Project') Object.assign(so, fromXml(p, LIMIT_PATHS_MAP, [], false));
-    // the project's own objects the clone has no table for (its leaves are kept on its row, its heavy children above)
+    // the project's own objects ScheduleCraft has no table for (its leaves are kept on its row, its heavy children above)
     for (const c of p.children) if (c.children.length && !['ScheduleOptions', 'Code', 'UDF'].includes(c.name) && !HEAVY.has(c.name)) push(`_XML_${c.name}`, xmlRow(c, { proj_id: pid }));
     if (Object.keys(so).length) push('SCHEDOPTIONS', { schedoptions_id: pid, proj_id: pid, ...so });
     const rootId = val(p, 'WBSObjectId') || `${pid}00000`;
@@ -875,7 +875,7 @@ export function parseP6Xml(text: string): { db: Db; findings: Finding[] } {
     for (const [t, r] of g.rows) push(t, r);
     groups.delete(p);
   }
-  // P6 writes percentages as fractions; files from earlier P6 Clone builds wrote 0-100 (told apart by any value over 1)
+  // P6 writes percentages as fractions; files from earlier ScheduleCraft builds wrote 0-100 (told apart by any value over 1)
   const tasks = rows(db, 'TASK');
   if (!tasks.some((t) => Number(t.phys_complete_pct) > 1)) for (const t of tasks) if (t.phys_complete_pct) t.phys_complete_pct = String(Math.round(Number(t.phys_complete_pct) * 1e6) / 1e4);
   // an XER's RSRCROLE row also names the resource and the role (their IDs, names and the resource's type): the XML says only which two are linked

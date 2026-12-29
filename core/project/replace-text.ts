@@ -179,7 +179,7 @@ const EXACT = new Set(['task_code', 'udf_text', 'actv_code_type', 'proj_catg_typ
 /** Fields that end like a name but are P6's own: the table a UDF is on, a threshold's column, a UDF's system name. */
 const NOT_TEXT = new Set(['table_name', 'thresh_field_name', 'udf_type_name', 'name_sep_char']);
 export function isTextField(table: string, field: string): boolean {
-  // what a P6 XML file held that the clone has no column for is kept as _xml_<Tag> (a repeated tag as <Tag>#2): text only where the tag is a name, description, note or the like
+  // what a P6 XML file held that ScheduleCraft has no column for is kept as _xml_<Tag> (a repeated tag as <Tag>#2): text only where the tag is a name, description, note or the like
   // (Status, Type, Priority... are P6's own words)
   if (field.startsWith('_xml_')) return NAME_FIELD.test(field.slice(5).replace(/#\d+$/, ''));
   if (field.startsWith('_')) return field === '_name';

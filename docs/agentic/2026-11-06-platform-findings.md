@@ -1,7 +1,7 @@
-# For the platform agent: findings from embedding the scheduler agent in the P6 clone (2026-11-06)
+# For the platform agent: findings from embedding the scheduler agent in ScheduleCraft (2026-11-06)
 
-One list, nothing counted twice. References are at White-Hat-IQ-2 `33-chat-only` `fe0ad77f`. The clone carries a
-workaround for most as a patch in `AshrafMMahdy/P6-Clone/patches/whiq-agent/` (named per item); take them, or fix in
+One list, nothing counted twice. References are at White-Hat-IQ-2 `33-chat-only` `fe0ad77f`. ScheduleCraft carries a
+workaround for most as a patch in `AshrafMMahdy/schedulecraft-whiq/patches/whiq-agent/` (named per item); take them, or fix in
 your own way. Items 1-4 show up when the platform runs locally (desktop or self-hosted), but 1 matters everywhere.
 
 ## Bugs
@@ -17,7 +17,7 @@ your own way. Items 1-4 show up when the platform runs locally (desktop or self-
    page can run code in the jail. Fix: as in clone patch `04` (`foreign()`).
 3. **Node engines never start under Electron.** `engines/craftSupervisor.ts:548` drops `ELECTRON_RUN_AS_NODE` from the
    engine environment, and `engines.ts:116` runs a `kind: node` engine with `process.execPath` (electron.exe in a desktop
-   app), so the p6clone engine opens as a windowless app and every start times out (-32001). Patch `03`.
+   app), so the schedulecraft engine opens as a windowless app and every start times out (-32001). Patch `03`.
 4. **Local code and transcription tools are gated on the E2B key.** `03 .../tools/index.ts:395` and
    `tools/shared/index.ts:104` hide `run_code` / `save_sandbox_file` / `transcribe_audio` without `E2B_API_KEY` in local
    mode, even with `VM_SANDBOX=on`. Also: `transcribe_audio` does not need a sandbox at all (it goes through the router's
@@ -29,15 +29,15 @@ your own way. Items 1-4 show up when the platform runs locally (desktop or self-
    `<home>/tmp/x`, while the restore code in the jail reads the jail's real `/tmp`.
 6. **Snapshots cover only sandboxes the platform ends itself.** `e2bClient.ts` snapshots in `destroyForChat` (:492)
    after its own idle (:42); a local service that ends a session (idle, memory, crash) leaves the platform on an empty
-   replacement whose later snapshot can overwrite the good one. (The clone's Pyodide service snapshots its own.)
+   replacement whose later snapshot can overwrite the good one. (ScheduleCraft's Pyodide service snapshots its own.)
 7. **PQ-VAE sidecar limits.** `pqvae/sidecar.py` `/review_schedule` (:414) index-errors past 256 activities and
    `/trajectory` (:526) past 120 periods; JWM (11,404 activities) takes about 216 s, over `pqvaeClient.ts:344`'s 180 s
-   client timeout (the sidecar keeps computing, later calls queue). Your call on limits; the clone's Node port windows
+   client timeout (the sidecar keeps computing, later calls queue). Your call on limits; ScheduleCraft's Node port windows
    past 256, abandons work when the client goes, and shares readings for names differing only in digits above 3,000
    never-read names (with a notice).
 8. **PQ-VAE text readings are re-read after every idle stop** (efficiency, no accuracy change). `textenc.py` `_cache`
-   is memory-only and dropped when the sidecar stops after 600 s (`PQVAE_IDLE_S`). Port the clone's disk cache
-   (P6-Clone commit `dee95f2`, `main/pqvae/textCache.ts`; Node, so port rather than cherry-pick). Language-neutral
+   is memory-only and dropped when the sidecar stops after 600 s (`PQVAE_IDLE_S`). Port ScheduleCraft's disk cache
+   (ScheduleCraft commit `dee95f2`, `main/pqvae/textCache.ts`; Node, so port rather than cherry-pick). Language-neutral
    layout: `<root>/<sha256(model id)[:16]>/model.txt` (`name@revision:variant#sha12`) and 256 shards `<xx>.bin`
    (xx = first byte of sha256(text)) of 1,568-byte records: sha256 of the UTF-8 text (32) + 384 float32 LE.
    Append-only; a short last record is ignored. Hosted: the root must be on storage that survives a redeploy.
@@ -49,7 +49,7 @@ your own way. Items 1-4 show up when the platform runs locally (desktop or self-
     Providers", which a desktop or self-hosted run does not have; and a search seat set to a provider that cannot
     search (`provider_not_searchable` 424) shows that same refusal instead of naming the provider.
 
-## Additions the clone made that the platform may want
+## Additions ScheduleCraft made that the platform may want
 
 12. **Memories as Markdown files** (patch `05`, `memoryMarkdown.ts`): with `WHIQ_MEMORY_DIR`, one file per memory,
     `<dir>/<General | project>/<Facts | Preferences | People and parties | Decisions | Other | Project introduction>/`;

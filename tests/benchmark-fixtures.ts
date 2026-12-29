@@ -1,6 +1,6 @@
-// The test fixtures of the Bellator Schedule Intelligence benchmark (our copy's tests/fixtures/schedules.ts), rebuilt as small P6 projects the way the clone's tests build
+// The test fixtures of the Bellator Schedule Intelligence benchmark (our copy's tests/fixtures/schedules.ts), rebuilt as small P6 projects the way ScheduleCraft's tests build
 // projects: new project + edit operations (applyOps), F9 (scheduleProjects), a baseline saved (build_baseline) where the fixture has one, and history as separate saved updates.
-// Every project has a 7-day, 24-hour calendar ("D7"), so a working day on it is a calendar day and the clone's working-day figures equal the source's calendar-day ones.
+// Every project has a 7-day, 24-hour calendar ("D7"), so a working day on it is a calendar day and ScheduleCraft's working-day figures equal the source's calendar-day ones.
 // Relationships and lags are as the source gives them. What P6 cannot hold is said where it happens (the loop; progress with no actual start is written onto the row, as a file can carry it).
 // The source's numbers for these fixtures are frozen in tests/fixtures/benchmark-golden.json (how: its _how). The later packages' tests use this file for the other analyses' fixtures.
 import { writeFileSync } from 'node:fs';
@@ -118,7 +118,7 @@ export const overAllocated = (): Built => project('OVER', [
   { id: 'A', duration_days: 10, resources: ['Crew'] }, { id: 'B', duration_days: 10, resources: ['Crew'] }, { id: 'C', duration_days: 5, predecessors: ['A', 'B'], resources: ['Crew'] }], { resources: [{ id: 'Crew', max_units_per_day: 1 }] });
 
 /** The planning-horizon fixture (golden: horizon.tasks, the source's tasks with dates): P0 complete before the data date (3-5 Jan), then A..K, resources R on A B D E G I, data date 2026-01-05. Every start and finish is the CPM's
- *  from 5 Jan on the 7-day calendar (so the source's forecast dates and the clone's early dates are the same days). The source's "planned finish" is the project's BASELINE here (a real one, assigned to the project): it was saved from a
+ *  from 5 Jan on the 7-day calendar (so the source's forecast dates and ScheduleCraft's early dates are the same days). The source's "planned finish" is the project's BASELINE here (a real one, assigned to the project): it was saved from a
  *  schedule in which C had no predecessor A (it finished on day 3), F was 6 days shorter (27 -> 21), I 6 days shorter (10 -> 4) and J 6 days longer (so that J's finish is the same); the project was then changed to what the fixture says and scheduled again, so against the baseline
  *  the forecast finish of C is 10 days later, F 6 and I 6: forecast drift. (The planned dates P6 keeps equal the early dates after a calculation; they are not what drifts.) */
 export function horizon(): Built {

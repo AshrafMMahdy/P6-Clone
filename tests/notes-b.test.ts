@@ -186,7 +186,7 @@ test('21: each project has its own data date in the calculation; the answers sho
   assert.equal(d.checks.find((c: any) => c.id === 'cpli').result, 'not_assessed');
 });
 
-test('23: a missing baseline is said the same way by every tool, naming the clone\'s own way', async () => {
+test('23: a missing baseline is said the same way by every tool, naming ScheduleCraft\'s own way', async () => {
   const h = await built('2026-01-05', [act('A', 5, { actual_start: '2026-01-05 08:00' }), act('B', 3), rel('A', 'B')]);
   await call('schedule', { handle: h, data_date: '2026-01-08' });
   const reason = 'no project baseline is assigned to P; assign one with edit assign_baseline';

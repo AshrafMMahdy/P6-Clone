@@ -22,7 +22,7 @@ const st = await win.evaluate(() => (window as any).p6.whiq.status());
 ok(st.ok && st.data.state === 'ready', 'the agent reports ready');
 // the open schedule's MCP server: the agent connected to it, and it answers as the agent would call it
 const servers = await win.evaluate(() => (window as any).p6.whiq.mcpStatus());
-const liveEntry = (servers.data ?? []).find((x: any) => x.id === 'p6clone_live');
+const liveEntry = (servers.data ?? []).find((x: any) => x.id === 'schedulecraft_live');
 ok(liveEntry?.status === 'connected', `the agent is connected to the open schedule: ${JSON.stringify(liveEntry ?? servers).slice(0, 220)}`);
 const cfg = JSON.parse(readFileSync(join(profile, 'whiq', 'runtime', 'mcp-servers.json'), 'utf8'))[0];
 const rpc = async (method: string, params: unknown) => (await (await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...cfg.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as any;

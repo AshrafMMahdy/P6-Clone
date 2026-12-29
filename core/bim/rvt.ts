@@ -12,7 +12,7 @@ import { envNumber } from '../env.ts';
 
 export const RVT_FORMAT = 2; // the conversion: a new rvt-rs build or a change here bumps it, so old conversions are not reused (2: rvt-rs 0.10.0, base quantities and Revit's own property sets)
 /** The memory rvt-rs's reader takes per byte of Revit file: about 8x, the ONE number every limit and message here comes
- *  from. Measured with p6clone.patch, rvt-rs 0.10.0, Node 24.14.0: the whole process peaked at 173, 225 and 264 MB for
+ *  from. Measured with schedulecraft.patch, rvt-rs 0.10.0, Node 24.14.0: the whole process peaked at 173, 225 and 264 MB for
  *  7, 12 and 19 MB projects (a slope of 7.6 MB per MB of file over a program of about 120 MB; WebAssembly's own memory
  *  was 147 MB for the 19 MB one). It is the file, its element partition unpacked and what is built from it. Rounded up
  *  to 8; the README, the docs and the error texts say "about 8 times" and point here. */
@@ -20,10 +20,10 @@ export const REVIT_MEMORY_PER_BYTE = 8;
 /** The memory rvt-rs's process takes to read a Revit file of `bytes` (REVIT_MEMORY_PER_BYTE, and the program: 128 MB). */
 export const revitNeed = (bytes: number) => Math.round(128 * 1048576 + bytes * REVIT_MEMORY_PER_BYTE);
 /** The largest Revit file rvt-rs can read: its WebAssembly memory stops at 4 GB, so 4096 / REVIT_MEMORY_PER_BYTE = 512 MB,
- *  with a margin down to 450 (P6CLONE_REVIT_MAX_MB). The margin matters: the slope was measured on 7 to 19 MB projects. */
-// AGREED LIMIT (owner, 2026-11-28): 450 MB (P6CLONE_REVIT_MAX_MB) — the largest Revit file read; larger is refused, naming it — why: item 26 rule 4 (classified in
-// item 76) — necessary because rvt-rs's WebAssembly memory stops at 4 GB (4096 / 8 = 512 MB of file), the margin to 450 the clone's (above).
-export const revitMaxBytes = () => envNumber('P6CLONE_REVIT_MAX_MB', 450) * 1048576;
+ *  with a margin down to 450 (SCHEDULECRAFT_REVIT_MAX_MB). The margin matters: the slope was measured on 7 to 19 MB projects. */
+// AGREED LIMIT (owner, 2026-11-28): 450 MB (SCHEDULECRAFT_REVIT_MAX_MB) — the largest Revit file read; larger is refused, naming it — why: item 26 rule 4 (classified in
+// item 76) — necessary because rvt-rs's WebAssembly memory stops at 4 GB (4096 / 8 = 512 MB of file), the margin to 450 ScheduleCraft's (above).
+export const revitMaxBytes = () => envNumber('SCHEDULECRAFT_REVIT_MAX_MB', 450) * 1048576;
 /** A Revit file the reader cannot open: past revitMaxBytes (refused before it is read), or one that ran the reader out
  *  of working memory under that size (ranOut: what it said). */
 export class RevitTooLarge extends Error {
@@ -67,7 +67,7 @@ export interface RevitSource {
   geometry?: { from_the_file: number; bounding_box_only: number; note: string };
 }
 
-const cacheDir = () => process.env.P6CLONE_MODEL_CACHE || join(tmpdir(), 'p6clone-ifc-cache');
+const cacheDir = () => process.env.SCHEDULECRAFT_MODEL_CACHE || join(tmpdir(), 'schedulecraft-ifc-cache');
 /** Is the conversion of this file already in the cache (so no size limit applies: it is not read again)? */
 export async function rvtCached(path: string): Promise<boolean> {
   const base = join(cacheDir(), `${await fileHash(path)}-rvt${RVT_FORMAT}`);

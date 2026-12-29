@@ -1,7 +1,7 @@
 // Tactplan exchange. Tactplan (Vico Office's successor) has no project file: each grid goes in and out as a CSV or a
 // clipboard table. Layouts from its 2.5.1 import dialogs and a real Grid export:
 //   Locations: Id, Name, Level, Location level (the tree in row order; level 0 is the root "Project")
-//   Grid: Id, Name, Code, Start date, Finish date, Color, ASAP, Paced, Milestone, Trade (the clone's; Tactplan leaves an
+//   Grid: Id, Name, Code, Start date, Finish date, Color, ASAP, Paced, Milestone, Trade (ScheduleCraft's; Tactplan leaves an
 //         unmapped column out), Location precision, then a column per
 //         location under a header of one row per level (the level legend "Floor (2)" down the precision column, each
 //         location's path down its column); one row per subtask; durations in days; empty = not in the task, * = in

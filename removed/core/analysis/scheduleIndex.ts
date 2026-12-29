@@ -1,7 +1,7 @@
-// schedule_index: the schedule health score and the schedule risk index, from the same figures, on the open file's own tables (the analyses are the clone's own, like DCMA). Ported from our copy of the Bellator
+// schedule_index: the schedule health score and the schedule risk index, from the same figures, on the open file's own tables (the analyses are ScheduleCraft's own, like DCMA). Ported from our copy of the Bellator
 // Schedule Intelligence benchmark ("Bellatorsi API/src/endpoints/tier1/healthScore.ts" and "endpoints/forensics/scheduleRiskIndex.ts", with logicAudit.ts, progressAudit.ts and resourceAnalysis.ts behind them): the source's method
-// numbers are carried over as they are, each with its file:line; what the clone does differently is P6's stored float and critical flag (no second CPM), working days on each activity's calendar, the real baselines, actual dates and
-// data date, the clone's one BEI, and the real resource limits. Where a P6 file does not carry an input, the part is `not assessed` with the reason (never an invented 100, 1 or 0); a composite is re-weighted over the parts that
+// numbers are carried over as they are, each with its file:line; what ScheduleCraft does differently is P6's stored float and critical flag (no second CPM), working days on each activity's calendar, the real baselines, actual dates and
+// data date, ScheduleCraft's one BEI, and the real resource limits. Where a P6 file does not carry an input, the part is `not assessed` with the reason (never an invented 100, 1 or 0); a composite is re-weighted over the parts that
 // are assessed (scheduleRiskIndex.ts:194-198) and the answer says which parts were left out and why.
 import { groupBy, rows } from '../db.ts';
 import { formatP6Date } from '../dates.ts';
@@ -154,7 +154,7 @@ function integrityRisk(prog: ReturnType<typeof F.progressAnomalies>): SubMetric 
 export interface ResourceRow { resource: string; name: string; limit_set: boolean; over_allocated: boolean; severity: string; over_allocated_periods: number; periods_total: number; peak_demand: number | null; peak_limit: number | null; on_critical_activity: boolean }
 export interface ResourceFigures { resources: ResourceRow[]; limited: number; over_allocated: ResourceRow[]; work_activities: number; unresourced: Offender[] }
 
-/** The resource part: over-allocation from the clone's resource histogram (weekly periods, its real limits; a resource with no limit set is left out of over-allocation, as the histogram leaves it), the coverage gap on dcma_14 check 10's
+/** The resource part: over-allocation from ScheduleCraft's resource histogram (weekly periods, its real limits; a resource with no limit set is left out of over-allocation, as the histogram leaves it), the coverage gap on dcma_14 check 10's
  *  population and loading rule (an incomplete task that is not WBS summary, level of effort or a milestone, with no resource or expense loaded), and whether an over-allocated resource is on a critical activity. */
 function resourceRisk(s: Scope): { metric: SubMetric; figures: ResourceFigures | null } {
   const asg = rows(s.db, 'TASKRSRC').filter((a) => a.rsrc_id && s.projIds.has(a.proj_id || s.ctx.taskById.get(a.task_id)?.proj_id || ''));
@@ -316,7 +316,7 @@ export function shapeScheduleIndex(r: ScheduleIndexResult, first: <T>(l: T[]) =>
   const answer = {
     ...whole,
     summary: { ...summary, ...cutDates },
-    // the sub-metric breakdown of the risk stays whole (five entries); the lists are cut to the clone's rule
+    // the sub-metric breakdown of the risk stays whole (five entries); the lists are cut to ScheduleCraft's rule
     drivers: first(whole.drivers),
     logic_findings: whole.logic_findings.map((f) => ({ ...f, activities: first(f.activities) })),
     progress_anomalies: first(anomalies), resources: first(resourceRows), unresourced_activities: first(unresourced),

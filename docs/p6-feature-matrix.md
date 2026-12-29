@@ -1,4 +1,4 @@
-# P6 Clone vs Primavera P6 Professional: feature matrix
+# ScheduleCraft vs Primavera P6 Professional: feature matrix
 
 > Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
 
@@ -20,14 +20,14 @@ Audit date: 2026-10-17, at commit `ed16126`. Read-only audit: nothing was fixed 
 |---|---|
 | **done** | Works like P6 for normal use |
 | **partial** | Exists but incomplete or behaves differently; the Notes say exactly how |
-| **missing** | Not in the clone |
+| **missing** | Not in ScheduleCraft |
 | **n/a** | Server, security or multi-user feature that makes no sense in a single-user local clone (Users, Security Profiles, Check In/Out, Job Services, Refresh F5...) |
 | **extra** | Clone-only addition, not a P6 item (not counted in the P6 totals) |
 
 ### AI and MCP/CLI columns
 
 - **AI** = the in-app assistant. `op X` = an `edit_project` operation (`core/project/ops.ts`: add_project, copy_project, set_project, add_calendar, add_holidays, add_wbs, delete_wbs, add_activity, update_activity, delete_activity, dissolve_activity, add/update/delete_relationship, add_resource, assign_resource, unassign_resource). `lookup X` = `core/query/tools.ts` (list_projects, project_summary, find_activities, get_activity, list_wbs, critical_path, schedule_health, resource_summary, earned_value, trace_logic). Other live tools: select_activity, set_print_options, list_reports, open_report, run_report_dialog, create_report, undo. `UI only` / `UI*` = only by driving the screen with ui_menu / ui_click / ui_type. Limits that apply to many rows: ui_click reaches buttons, tabs, labels and open context-menu items only (`renderer/ai/live.ts:112`), so it **cannot pick a table row** in a dialog or window (Projects, baselines, layouts, columns, dictionaries) and cannot open a right-click menu; ui_type fills labelled inputs and selects only (`live.ts:121`), so it **cannot fill textareas** (notebooks) or the unlabelled inline cells of the dictionary grids; every file pick or save is a native dialog it cannot drive. There is no schedule, level or progress tool (it drives the dialogs), and it **cannot read** the Schedule, Leveling or Import logs or the validation findings.
-- **MCP/CLI** = `mcp/server.ts` tools (open_file, new_project, list_open, edit, schedule, update_progress, level_resources, validate, review, the lookups, compare, undo, save, export_pdf, export_excel, import_excel, earned_value, list_reports, run_report, create_report, close) and `cli/p6clone.ts` commands (validate, export, schedule, progress, level, new, edit, print, export-excel, import-excel, reports, report, query incl. `query trace`, review, diff, compare). `—` = not possible.
+- **MCP/CLI** = `mcp/server.ts` tools (open_file, new_project, list_open, edit, schedule, update_progress, level_resources, validate, review, the lookups, compare, undo, save, export_pdf, export_excel, import_excel, earned_value, list_reports, run_report, create_report, close) and `cli/schedulecraft.ts` commands (validate, export, schedule, progress, level, new, edit, print, export-excel, import-excel, reports, report, query incl. `query trace`, review, diff, compare). `—` = not possible.
 
 ## Summary of counts
 
@@ -71,7 +71,7 @@ Ranked for the two uses: **(V)** validating XER output from the platform's sched
 
 | # | Gap | Use | Why it matters | Where |
 |---|---|---|---|---|
-| 1 | **Modern XER layouts are inferred, not observed.** Exports for 8.x–24.12 reuse the 6.2 layout plus kept source fields: real 15.1/24.12 fields drop or 5.0-era fields appear, and field/table order differs. Real 15.1, 19.12, 20.12 and 24.12 exports already sit in `downloaded XERs/` but `schema-observed.json` ignores them | V | The clone's "what P6 writes" is the yardstick for the agent's XER; an inferred layout can pass or fail the agent for the wrong reason | Export wizard; XER table coverage |
+| 1 | **Modern XER layouts are inferred, not observed.** Exports for 8.x–24.12 reuse the 6.2 layout plus kept source fields: real 15.1/24.12 fields drop or 5.0-era fields appear, and field/table order differs. Real 15.1, 19.12, 20.12 and 24.12 exports already sit in `downloaded XERs/` but `schema-observed.json` ignores them | V | ScheduleCraft's "what P6 writes" is the yardstick for the agent's XER; an inferred layout can pass or fail the agent for the wrong reason | Export wizard; XER table coverage |
 | 2 | **Silent scheduling-option gaps.** "Make open-ended activities critical" is saved but never read by `cpm.ts`; "Actual Dates" progress mode behaves as Retained Logic; multiple float paths are never calculated (Float Path columns only echo the XER); "float based on finish of each project / opened projects" has no control; the Total Float option is mislabelled "Calculate float based on" | V T | A file that uses these options gets dates/floats that differ from P6 with no warning; a trainee is shown the wrong effect | Scheduling options |
 | 3 | **Fixed:** Update Existing now matches and keeps what the file lacks (per-data-type Update / Keep / Do Not Import / Remove from Project), Add Into Existing Project and Do Not Import for dictionaries added; MCP `import_file`. Was: **Import "Update Existing" acts as Replace** (activities only in the target are deleted) and "Insert New" makes duplicate resource IDs; no "Do Not Import" per data type, no Link Existing | V | Testing "apply the agent's update XER to the current project" gives the wrong result | Import wizard |
 | 4 | **XER data the UI cannot show, edit or act on.** Activity UDF values cannot be edited anywhere; code and UDF columns are read-only; WBS and resource UDF values are invisible; UDFs cover 4 of 10 subject areas; PROJECT settings such as WBS separator, fiscal year, summarize level, default cost account, rate type, leveling priority and the Resources tab flags are never shown; the new Calculations tab stores its flags but the engine ignores all except "% complete based on steps" | V T | Imported agent data that cannot be seen cannot be checked, and these are core P6 lessons | Codes and UDFs; Project Details tabs |
@@ -84,7 +84,7 @@ Ranked for the two uses: **(V)** validating XER output from the platform's sched
 | 11 | **Earned value settings are fixed and PV is approximated**: % complete technique and ETC technique can't be set; PV is a straight-line calendar share of the baseline dates, not P6's spread | V T | EV reports differ from P6 on resource-loaded XERs; EV techniques can't be taught | Admin Preferences; Reports |
 | 12 | **Activity Details still hides P6 fields**: Status tab has no Units/Costs panel and no side-by-side Physical/Units %; Resources tab lacks Role, Driving, editable Units/Time, assignment dates, lag, cost account, rate type; General lacks Responsible Manager; Summary is dates only; Expenses tab has name, account, budget and actual only; tabs can't be customised | V T | TASKRSRC and cost fields in agent XERs can't be checked in the UI | Activity Details tabs |
 | 13 | **Column catalogue is about 70 fixed fields** (no folders, no Edit Column): missing Units/Cost % complete, Planned Duration, Remaining Float, BL duration/start variance, primary resource, nonlabor/material units and costs, user baselines | V T | Columns are how a reviewer inspects a file | View menu |
-| 14 | **P6 XML is still lossy and not schema-ordered**: notes, RoleRate/ResourceRole, UoM, curves, issues, thresholds, financial periods, ~35 PROJECT fields, leveling options; RateType written raw; no ERMHDR so legacy files give a false DATES_NOT_CURRENT | V | If the agent also emits P6 XML, the clone can't vouch for it | P6 XML |
+| 14 | **P6 XML is still lossy and not schema-ordered**: notes, RoleRate/ResourceRole, UoM, curves, issues, thresholds, financial periods, ~35 PROJECT fields, leveling options; RateType written raw; no ERMHDR so legacy files give a false DATES_NOT_CURRENT | V | If the agent also emits P6 XML, ScheduleCraft can't vouch for it | P6 XML |
 | 15 | **Encoding and selected-project export**: always cp1252 (non-Latin text silently becomes "?"); a selected-project export drops NONWORK and RISKTYPE; CLI/MCP can't export one project or choose the encoding; MCP `validate` checks memory, not the bytes `save` writes | V | Arabic project names (common in the samples) and per-project exports are part of real agent output | Export wizard; CLI / MCP surface |
 | 16 | **Baselines are project-baseline only**: no user BL1–3, no Update Baseline, no rename/type; finish variance in calendar days, not working days | V T | Variance numbers differ from P6; BL1-3 is standard training | Baselines |
 | 17 | **Activity Network view is missing** (Trace Logic covers a part) | T | Classic P6 view for teaching logic | Activity Network and Trace Logic |
@@ -119,7 +119,7 @@ Not features, but wrong behaviour seen while tracing:
 | MCP `update_progress` passes `null` when `data_date` is empty; MCP `create_report` lives only in the session | `mcp/server.ts:209,70` |
 | P6 XML writes assignment RateType as the raw XER code ("COST_PER_QTY") instead of P6's label | `core/xml/p6xml.ts:114` |
 | Activity cost columns, Resources, Assignments and Portfolios format money as US$ whatever the base currency | `model.ts:101`, `ResourcesView.tsx:31`, `AssignmentsView.tsx:34`, `PortfoliosView.tsx:16` |
-| Print Preview and Save as PDF leave a `%TEMP%\p6clone-print-*` folder behind each time, even when the save is cancelled (seen live) | `renderer/print.ts` / `main/main.ts` print path |
+| Print Preview and Save as PDF leave a `%TEMP%\schedulecraft-print-*` folder behind each time, even when the save is cancelled (seen live) | `renderer/print.ts` / `main/main.ts` print path |
 | The first undo step after an import is the import itself: Edit > Undo empties the Activities window while the project stays "open" (Redo restores it). Not wrong, but surprising for a trainee | `renderer/store.ts` journal |
 
 # The matrix
@@ -700,7 +700,7 @@ Not features, but wrong behaviour seen while tracing:
 | Tools > Top-Down Estimation | Spread estimated labour units down the WBS | missing | — | — | — |
 | Tools > Issue Navigator | List threshold-generated issues | missing | PROJISSU/thresholds are only XER passthrough (core/db.ts) | — | — |
 | Tools > Spell Check | Check spelling in text fields/notebooks | missing | — | — | — |
-| Tools > Visualizer (v20+) | Separate Gantt/timescaled-logic designer app | missing | Low value; the clone's Gantt + print engine cover part of it | — | MCP export_pdf; CLI print (substitutes) |
+| Tools > Visualizer (v20+) | Separate Gantt/timescaled-logic designer app | missing | Low value; ScheduleCraft's Gantt + print engine cover part of it | — | MCP export_pdf; CLI print (substitutes) |
 | Tools > Job Services / Publish / Check In-Out / Unifier and Cloud links | Server or enterprise features | n/a | — | — | — |
 
 ### Scheduling options (F9 and Options)
@@ -775,7 +775,7 @@ Not features, but wrong behaviour seen while tracing:
 | Schedule Check: hard constraints, high float, negative float, long durations, invalid dates | DCMA-style checks | partial | review.ts:40-46; same: no in-app UI | lookup schedule_health | MCP review; CLI review |
 | Schedule Check: resources, missed tasks, CPLI, BEI, critical path test | DCMA 14 complete | partial | Resources (review.ts:47-49) and out-of-sequence (50-51). **Missing: missed tasks (vs baseline), BEI, CPLI, critical-path test** | — | — |
 | Saved dates P6 would change on F9 | (clone-only) | extra | review.ts:54-57 uses stored-dates.ts. Valuable for validating agent XERs | — | MCP review/validate; CLI review |
-| Schedule Check output (report, export) | Printable/exportable check report | partial | Text (reviewText review.ts:63) and JSON; exit codes 0/1/3 for CI (p6clone.ts:50) | — | CLI review [--json] |
+| Schedule Check output (report, export) | Printable/exportable check report | partial | Text (reviewText review.ts:63) and JSON; exit codes 0/1/3 for CI (schedulecraft.ts:50) | — | CLI review [--json] |
 
 ## 8. Admin and User Preferences
 
@@ -861,7 +861,7 @@ Not features, but wrong behaviour seen while tracing:
 | Run Report: HTML file / ASCII text file | File outputs | done | output.ts:26-38 (ASCII = CSV) | run_report_dialog | MCP/CLI .html/.csv/.txt |
 | Run Report: PDF and Excel | (clone extra) | extra | output.ts:11-14,41-46 | run_report_dialog | MCP/CLI .pdf/.xlsx |
 | Report headers/footers and page setup | Page Setup for reports | done | reportPages uses Page Setup variables (output.ts:16-22) | set_print_options | MCP/CLI settings |
-| User-report persistence | Stored in the P6 database | partial | Saved in the clone DB (_REPORT). MCP create_report lives only in the session and is not written to the file (server.ts:70,134-138) | — | MCP session only |
+| User-report persistence | Stored in the P6 database | partial | Saved in ScheduleCraft DB (_REPORT). MCP create_report lives only in the session and is not written to the file (server.ts:70,134-138) | — | MCP session only |
 
 ## 10. Import and export formats
 
@@ -1030,7 +1030,7 @@ Not features, but wrong behaviour seen while tracing:
 
 | Item | P6 behaviour | Clone status | Notes | AI | MCP/CLI |
 |---|---|---|---|---|---|
-| Copy grid cells to Excel (Ctrl+C) | Copies selected rows/columns as tab-separated text | missing | Ctrl+C copies activities to an internal clipboard for pasting in the clone only (commands.ts:9-16,167); nothing reaches the OS clipboard | — | — |
+| Copy grid cells to Excel (Ctrl+C) | Copies selected rows/columns as tab-separated text | missing | Ctrl+C copies activities to an internal clipboard for pasting in ScheduleCraft only (commands.ts:9-16,167); nothing reaches the OS clipboard | — | — |
 | Paste from Excel into the table | Paste into columns | missing | — | — | — |
 | Send Project (e-mail) | File > Send Project | missing | No mail/MAPI integration | — | — |
 | Layouts import/export (.plf) | Open Layout > Import/Export | missing | Layouts live in the _LAYOUT table only; Open/Save/Save As have no file import/export (EnterpriseDialogs.tsx:1275+) | ui_menu View > Layout | — |

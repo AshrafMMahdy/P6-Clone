@@ -24,7 +24,7 @@ export interface AgentModels {
   seats?: Partial<Record<Seat, string>>;
 }
 
-const envOf = (i: number) => `P6CLONE_PROVIDER_${i}_KEY`;
+const envOf = (i: number) => `SCHEDULECRAFT_PROVIDER_${i}_KEY`;
 
 /** The router config and the environment its child process needs (the keys). */
 export function routerConfig(m: AgentModels): { config: Record<string, unknown>; env: Record<string, string> } {

@@ -42,7 +42,7 @@ test('MCP: an agent builds, schedules, reviews, undoes, saves and reopens a proj
   const c = client();
   try {
     const init = await c.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-    assert.equal(init.result.serverInfo.name, 'p6-clone');
+    assert.equal(init.result.serverInfo.name, 'schedulecraft');
     const names = (await c.rpc('tools/list')).result.tools.map((t: { name: string }) => t.name);
     for (const n of ['open_file', 'new_project', 'edit', 'schedule', 'check_schedule', 'activity_table', 'get_activity', 'undo', 'save']) assert.ok(names.includes(n), n);
 

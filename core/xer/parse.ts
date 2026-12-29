@@ -121,7 +121,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
   let cols: PoolColumn[] = [];
   let sawHeader = false;
   // %E markers with data after them (a file some tool wrote with %E after each table, or after each row): the data is
-  // read on as if the markers were not there, so nothing in the file is lost and the file can be repaired (the clone
+  // read on as if the markers were not there, so nothing in the file is lost and the file can be repaired (ScheduleCraft
   // writes one %E, at the end); the marker is reported
   let endAt = 0, strayEnds = 0;
   const after = { lines: 0, tables: new Set<string>(), first: 0 };
@@ -196,7 +196,7 @@ export function parseXerSource(src: ByteSource, opts: { encoding?: TextEncodingN
     findings.push({
       severity: 'error', code: 'DATA_AFTER_END',
       message: `%E end marker at line ${after.first}${strayEnds > 1 ? ` (and ${strayEnds - 1} more)` : ''}, but ${after.lines} more line(s) of data follow (${namesText(ts, 'tables_after_end')}); they were read as if the marker${strayEnds > 1 ? 's were' : ' was'} not there.`,
-      p6: 'An XER has one %E, at its end. A file with %E between its tables or rows was not written by P6, and P6 may stop reading at the first one; saved by the clone it has one %E, at the end.',
+      p6: 'An XER has one %E, at its end. A file with %E between its tables or rows was not written by P6, and P6 may stop reading at the first one; saved by ScheduleCraft it has one %E, at the end.',
     });
   }
   if (!sawHeader) findings.push({ severity: 'fatal', code: 'NO_HEADER', message: 'First line is not an ERMHDR header.', p6: 'P6 rejects the file as not a valid XER file.' });

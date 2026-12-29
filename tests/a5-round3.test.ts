@@ -88,7 +88,7 @@ function server(env: Record<string, string>, cwd: string) {
 function place(...names: string[]) {
   const base = mkdtempSync(join(tmpdir(), 'p6rec-'));
   for (const n of names) mkdirSync(join(base, n));
-  return { base, rec: join(base, '.p6clone-recovery'), env: (more: Record<string, string> = {}) => ({ TMPDIR: base, TMP: base, TEMP: base, P6CLONE_CHECKPOINT_MS: '100', ...more }), at: (n: string) => join(base, n) };
+  return { base, rec: join(base, '.schedulecraft-recovery'), env: (more: Record<string, string> = {}) => ({ TMPDIR: base, TMP: base, TEMP: base, SCHEDULECRAFT_CHECKPOINT_MS: '100', ...more }), at: (n: string) => join(base, n) };
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A pid that is surely not running: a process that has already exited. */
@@ -145,7 +145,7 @@ test('after a crash (SIGKILL) a new server brings the handles back from the dead
 
 test('two live servers without a storage root stay isolated: one exiting never saves or touches the other\'s moved-out projects', { timeout: 60_000 }, async () => {
   const w = place('a', 'b');
-  const env = w.env({ P6CLONE_MAX_HANDLES: '1' });
+  const env = w.env({ SCHEDULECRAFT_MAX_HANDLES: '1' });
   const A = server(env, w.at('a')), B = server(env, w.at('b'));
   const x = await A.tool('new_project', { currency: 'USD', id: 'XA', start: '2026-03-02' });
   await A.tool('edit', { handle: x.handle, operations: [{ op: 'add_activity', id: 'A1', name: 'unsaved in A', duration_days: 1 }] });
@@ -206,7 +206,7 @@ test('a Microsoft Project import from before v0.1.14 (task UIDs, no source mark)
   const ids = (await call('find_activities', { handle: o.handle })).activities.map((x: any) => x.id);
   const r = await call('edit', { handle: o.handle, operations: [{ op: 'add_relationship', pred: ids[0], succ: ids[1], type: 'SS' }] });
   assert.match(r.notes[0], /Microsoft Project keeps one per pair/);
-  assert.equal(o.tasks_without_unique_id, undefined, 'the clone writes Unique IDs into its MPX');
+  assert.equal(o.tasks_without_unique_id, undefined, 'ScheduleCraft writes Unique IDs into its MPX');
   await call('close', { handle: o.handle, discard: true });
   // an MPX whose tasks carry no Unique ID: said in a field of its own (diagnostics lists the first 40 findings only), however many findings come before it
   const bare = join(mkdtempSync(join(tmpdir(), 'p6mpx-')), 'bare.mpx');

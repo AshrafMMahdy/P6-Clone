@@ -194,6 +194,6 @@ export function dataDigest(tables: Record<string, { rows: Row[] } | undefined>, 
   }
   return h.digest('hex');
 }
-/** The fields the clone keeps on a PROJECT row beside P6's data, which an XER does not carry: its place in the EPS and its name there.
+/** The fields ScheduleCraft keeps on a PROJECT row beside P6's data, which an XER does not carry: its place in the EPS and its name there.
  *  Scheduling never reads them (edit operations on the EPS read the place). */
 export const PROJECT_PLACE_FIELDS = ['_eps_id', '_name'] as const;

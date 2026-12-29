@@ -45,7 +45,7 @@ Two blind reviews by fresh agents; every finding was fixed:
     the render tests on Windows. Both pass alone, with and without this change.
 - Linux (WSL, real Chromium), the full suite: 800 tests, 0 fail, 141 skipped.
 
-## Live proof (owner's laptop, real engine `dist-cli/p6clone-mcp.cjs` over MCP stdio, Chrome on the GPU, ffmpeg)
+## Live proof (owner's laptop, real engine `dist-cli/schedulecraft-mcp.cjs` over MCP stdio, Chrome on the GPU, ffmpeg)
 The model is the buildingSMART duplex, 1,500 one-day activities linked to it, rendered at 1920x1080 (frames_total 333).
 Every final video was checked with `ffmpeg -v error … -f null` (0 errors) and ffprobe `-count_frames`.
 

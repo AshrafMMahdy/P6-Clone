@@ -19,10 +19,10 @@ await win.waitForSelector('button:has-text("View Diagnostics...")'); await win.c
 await win.evaluate(() => (window as any).p6.aiSetConfig({ enabled: true, provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'm-1', actions: true }, 'sk-test-data-folders'));
 await win.waitForTimeout(2500);   // the database saves on a short delay
 await app.close();
-ok(existsSync(join(made, 'Data', 'Database', 'p6clone-db.json')) && existsSync(join(made, 'Data', 'Settings', 'ai-assistant.json')), 'a new profile keeps its data in Data\\Database and Data\\Settings');
+ok(existsSync(join(made, 'Data', 'Database', 'schedulecraft-db.json')) && existsSync(join(made, 'Data', 'Settings', 'ai-assistant.json')), 'a new profile keeps its data in Data\\Database and Data\\Settings');
 
 const old = mkdtempSync(join(tmpdir(), 'p6data-old-'));
-copyFileSync(join(made, 'Data', 'Database', 'p6clone-db.json'), join(old, 'p6clone-db.json'));
+copyFileSync(join(made, 'Data', 'Database', 'schedulecraft-db.json'), join(old, 'schedulecraft-db.json'));
 copyFileSync(join(made, 'Data', 'Settings', 'ai-assistant.json'), join(old, 'ai-assistant.json'));
 if (existsSync(join(made, 'Local State'))) copyFileSync(join(made, 'Local State'), join(old, 'Local State'));   // unlocks the encrypted key
 mkdirSync(join(old, 'whiq', 'logs'), { recursive: true }); writeFileSync(join(old, 'whiq', 'logs', 'agent.log'), 'old log\n');
@@ -32,7 +32,7 @@ app = await launch(old);
 win = await app.firstWindow();
 await win.waitForSelector('.grid-row, button:has-text("Open Project")', { timeout: 30000 }).catch(() => {});
 const data = join(old, 'Data');
-ok(existsSync(join(data, 'Database', 'p6clone-db.json')) && existsSync(join(old, 'p6clone-db.json.moved')), 'the database moved to Data\\Database, the original kept as .moved');
+ok(existsSync(join(data, 'Database', 'schedulecraft-db.json')) && existsSync(join(old, 'schedulecraft-db.json.moved')), 'the database moved to Data\\Database, the original kept as .moved');
 ok(existsSync(join(data, 'Settings', 'ai-assistant.json')) && existsSync(join(old, 'ai-assistant.json.moved')), 'the AI settings moved to Data\\Settings');
 ok(existsSync(join(data, 'Logs', 'agent.log')), 'the agent\'s logs moved to Data\\Logs');
 ok(existsSync(join(data, 'Agent', 'runtime', 'memory.json')) && !existsSync(join(data, 'Agent', 'logs')), 'the agent\'s files moved to Data\\Agent (its logs not twice)');
@@ -45,6 +45,6 @@ await app.close();
 app = await launch(old);   // a second start: nothing left to move, nothing moved twice
 win = await app.firstWindow();
 await win.waitForTimeout(1500);
-ok(!existsSync(join(data, 'Database', 'p6clone-db.json.moved')) && existsSync(join(old, 'p6clone-db.json.moved')), 'a second start moves nothing again');
+ok(!existsSync(join(data, 'Database', 'schedulecraft-db.json.moved')) && existsSync(join(old, 'schedulecraft-db.json.moved')), 'a second start moves nothing again');
 await app.close();
 rmSync(made, { recursive: true, force: true }); rmSync(old, { recursive: true, force: true });

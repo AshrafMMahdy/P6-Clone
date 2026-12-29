@@ -1,7 +1,7 @@
 // Microsoft Project .mpp and Asta Powerproject .pp files read without Microsoft Project or Asta: MPXJ (LGPL-2.1+, mpxj/ beside the program; the
 // repository's .cache/mpxj, filled by scripts/mpxj-files.mjs) turns the file into Microsoft Project XML in a Java process
-// of its own, and the clone reads that XML as it reads any (mspdi.ts): every element of every task, resource,
-// assignment and calendar, as the file has it. Java: P6CLONE_JAVA, else the runtime shipped in mpxj/jre/<os>-<arch>/,
+// of its own, and ScheduleCraft reads that XML as it reads any (mspdi.ts): every element of every task, resource,
+// assignment and calendar, as the file has it. Java: SCHEDULECRAFT_JAVA, else the runtime shipped in mpxj/jre/<os>-<arch>/,
 // else the machine's own. MPXJ reads .mpp and .pp (item 61); it writes neither (save as Microsoft Project XML, which Project opens, or as
 // P6 XML or Microsoft Project XML, which Asta imports).
 import { envNumber } from '../env.ts';
@@ -19,7 +19,7 @@ import { childTail } from '../bim/jobWorker.ts';
 const here = () => { try { return typeof __dirname === 'string' ? __dirname : dirname(fileURLToPath(import.meta.url)); } catch { return null; } };
 /** The MPXJ folder (lib/ with the jars, jre/ with the runtimes): beside a bundle, else the repository's cache. */
 export function mpxjHome(): string | null {
-  const explicit = process.env.P6CLONE_MPXJ;
+  const explicit = process.env.SCHEDULECRAFT_MPXJ;
   if (explicit) return existsSync(join(explicit, 'lib')) ? explicit : null;
   const h = here();
   if (!h) return null;
@@ -30,9 +30,9 @@ export function mpxjHome(): string | null {
   return null;
 }
 const platformDir = () => `${process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux'}-${process.arch}`;
-/** The Java that runs MPXJ: P6CLONE_JAVA, the shipped runtime for this machine, else "java" (the machine's own). */
+/** The Java that runs MPXJ: SCHEDULECRAFT_JAVA, the shipped runtime for this machine, else "java" (the machine's own). */
 export function javaPath(home = mpxjHome()): string {
-  if (process.env.P6CLONE_JAVA) return process.env.P6CLONE_JAVA;
+  if (process.env.SCHEDULECRAFT_JAVA) return process.env.SCHEDULECRAFT_JAVA;
   const exe = process.platform === 'win32' ? 'java.exe' : 'java';
   const shipped = home ? join(home, 'jre', platformDir(), 'bin', exe) : null;
   return shipped && existsSync(shipped) ? shipped : 'java';
@@ -44,7 +44,7 @@ export class MppReaderMissing extends Error {}
 
 /** A text file read in pieces of about `pieceBytes` (never one string: a document can be larger than the longest string, about 512 MB). A BOM is dropped. */
 // AGREED LIMIT (owner, 2026-11-28): 32 MB — the converted XML is read in pieces of this size — why: item 26 rule 5, "Timers, memory, and safety - agreed" — arbitrary by agreement (memory).
-export function* readPieces(path: string, pieceBytes = envNumber('P6CLONE_XML_CHUNK_BYTES', 32 * 1048576, { whole: true })): Generator<string> {
+export function* readPieces(path: string, pieceBytes = envNumber('SCHEDULECRAFT_XML_CHUNK_BYTES', 32 * 1048576, { whole: true })): Generator<string> {
   const fd = openSync(path, 'r'), dec = new StringDecoder('utf8'), buf = Buffer.alloc(Math.max(1024, pieceBytes));
   try {
     let first = true;
@@ -65,8 +65,8 @@ export function readChunked(path: string, pieceBytes?: number): Chunked {
 }
 
 /** What the conversion was doing when it was ended, in words: the step, the silence or the bound with its value, what was tried, the alternatives. */
-/** The kinds of file MPXJ reads for the clone (item 61: Asta Powerproject's .pp beside Microsoft Project's .mpp): the file's name in a sentence,
- *  and where the user turns when the clone cannot read it (the file's own program exports a format the clone reads). */
+/** The kinds of file MPXJ reads for ScheduleCraft (item 61: Asta Powerproject's .pp beside Microsoft Project's .mpp): the file's name in a sentence,
+ *  and where the user turns when ScheduleCraft cannot read it (the file's own program exports a format ScheduleCraft reads). */
 export type MpxjKind = 'mpp' | 'pp';
 export const MPXJ_KIND: Record<MpxjKind, { file: string; without: string; route: string }> = {
   mpp: { file: 'the .mpp', without: 'an .mpp without Microsoft Project', route: 'open the .mpp in Microsoft Project and save it as Microsoft Project XML (File > Save As > XML), then open that' },
@@ -95,7 +95,7 @@ async function runMpxj(home: string, input: string, out: string, kind: MpxjKind)
     child.on('error', (e) => { stop(); done((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'no-java' : e.message); });
     child.on('close', (c) => { stop(); done(c ?? -1); });
   });
-  if (code === 'no-java') throw new MppReaderMissing(`Reading ${name} needs Java, and there is none here (${java}): this installation ships one in mpxj/jre/ for Windows and Linux on x64; elsewhere install a Java runtime (the jars are Java 8 class files) or set P6CLONE_JAVA to one.`);
+  if (code === 'no-java') throw new MppReaderMissing(`Reading ${name} needs Java, and there is none here (${java}): this installation ships one in mpxj/jre/ for Windows and Linux on x64; elsewhere install a Java runtime (the jars are Java 8 class files) or set SCHEDULECRAFT_JAVA to one.`);
   if (stuck) throw mppStuck(stuck, kind);
   if (code !== 0 || !existsSync(out)) {
     const why = /MPXJException: ([^\n\r]*)|Exception: ([^\n\r]*)/.exec(text);
@@ -118,7 +118,7 @@ function readerHome(path: string, kind: MpxjKind): string {
  *  string. MPXJ tells the file's kind by its content; `kind` is only how the answers name it. */
 export async function mppToMspdi(path: string, kind: MpxjKind = 'mpp'): Promise<Chunked> {
   const home = readerHome(path, kind);
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-mpp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-mpp-'));
   // a plain name: Java on Windows reads its arguments in the system code page, which mangles an Arabic or Chinese name
   const input = join(dir, `in.${kind}`), out = join(dir, 'out.xml');
   try {
@@ -132,7 +132,7 @@ export async function mppToMspdi(path: string, kind: MpxjKind = 'mpp'): Promise<
  *  to Primavera. MPXJ reads it (activity_id) but Microsoft Project XML has no place for it, so MPXJ's JSON of the file is read for it. */
 export async function astaTaskIds(path: string): Promise<Map<string, string>> {
   const home = readerHome(path, 'pp');
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-pp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-pp-'));
   const input = join(dir, 'in.pp'), out = join(dir, 'out.json');
   try {
     copyFileSync(path, input);

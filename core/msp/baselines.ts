@@ -1,4 +1,4 @@
-// Microsoft Project's baselines (Baseline, Baseline1-10) and the clone's saved baselines. Reading: each baseline number
+// Microsoft Project's baselines (Baseline, Baseline1-10) and ScheduleCraft's saved baselines. Reading: each baseline number
 // in the file becomes a saved baseline (a copy of the project with that baseline's dates): Baseline is assigned as the
 // project baseline, Baseline1-3 as BL1-BL3, the rest are saved by name (P6 keeps any number). Writing: the project
 // baseline is Baseline, BL1-BL3 are Baseline1-3, other saved baselines take Baseline4-10 in the order they were saved.
@@ -59,7 +59,7 @@ export function importMspBaselines(db: Db, xml: string | FoundBaselines, minutes
   return names;
 }
 
-/** The <Baseline> elements of a task for the clone's saved baselines (numbers as described above). */
+/** The <Baseline> elements of a task for ScheduleCraft's saved baselines (numbers as described above). */
 export function baselineNumbers(db: Db, proj: Row): Map<number, string> {
   const out = new Map<number, string>();
   if (proj.sum_base_proj_id && proj.sum_base_proj_id !== proj.proj_id) out.set(0, proj.sum_base_proj_id);

@@ -38,7 +38,7 @@ const waitJob = async (id: string) => { for (; ;) { const v = (await call('job_s
 const batchOf = (n: number, acts: number) => Array.from({ length: n }, (_, i) => ({ name: `s${i}`, overrides: [{ op: 'update_activity', id: `A${i % acts}`, duration_days: 1 + (i % 5) }] }));
 
 test('evaluate_batch: a scenario that throws is an ok:false row, the others still come back', async () => {
-  const restore = env({ P6CLONE_COMPUTE_WORKERS: '0' }); // (the test hook lives in this process)
+  const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' }); // (the test hook lives in this process)
   const h = await chain(20);
   const scenarios = batchOf(4, 20);
   batchHooks.failScenario = 2;
@@ -57,7 +57,7 @@ test('evaluate_batch: a scenario that throws is an ok:false row, the others stil
 });
 
 test('evaluate_batch cancelled mid-way (inline, no worker) returns the rows done, marked partial', async () => {
-  const restore = env({ P6CLONE_COMPUTE_WORKERS: '0' });
+  const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' });
   try {
     const h = await chain(60);
     const job = (await call('evaluate_batch', { ...h, scenarios: batchOf(300, 60), async: true })).d.job_id;
@@ -112,7 +112,7 @@ test('monte_carlo cancelled in a worker returns the statistics of the iterations
 });
 
 test('monte_carlo failing after some iterations returns the iterations done, marked partial with the error', async () => {
-  const restore = env({ P6CLONE_COMPUTE_WORKERS: '0' });
+  const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' });
   mcHooks.failAt = 60;
   try {
     const h = await chain(30);
@@ -141,7 +141,7 @@ test('monte_carlo failing after some iterations returns the iterations done, mar
 });
 
 test('monte_carlo failing inside an iteration’s accounting: the partial statistics cover exactly the iterations done', async () => {
-  const restore = env({ P6CLONE_COMPUTE_WORKERS: '0' });
+  const restore = env({ SCHEDULECRAFT_COMPUTE_WORKERS: '0' });
   try {
     const h = await chain(30);
     mcHooks.failAccountingAt = 30;

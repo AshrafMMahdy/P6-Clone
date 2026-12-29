@@ -1,4 +1,4 @@
-// MPP bridge. Like Primavera P6, the clone cannot read or write the binary .mpp format itself: it asks an installed
+// MPP bridge. Like Primavera P6, ScheduleCraft cannot read or write the binary .mpp format itself: it asks an installed
 // Microsoft Project (COM automation, "MSProject.Application") to convert between .mpp and Microsoft Project XML.
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -78,9 +78,9 @@ export function convertError(direction: ConvertDirection, code: number | null, s
   const detail = stderr.replace(/\s+/g, ' ').trim().slice(0, 400).replace(/[.\s]+$/, '');
   if (stuck) return mspStuck(direction, stuck).message;
   if (code === EXIT.noProject || /MSPROJECT_NOT_AVAILABLE|ENOENT/.test(detail)) return `${MSP_REQUIRED}. Microsoft Project could not be started on this computer${detail ? ` (${detail.replace(/^MSPROJECT_NOT_AVAILABLE:\s*/, '')})` : ''}.`;
-  if (code === EXIT.open) return `Microsoft Project could not open the file, so the clone could not ${what}${detail ? `: ${detail.replace(/^OPEN_FAILED:\s*/, '')}` : ''}.`;
-  if (code === EXIT.save || code === EXIT.missingOutput) return `Microsoft Project could not write the converted file, so the clone could not ${what}${detail ? `: ${detail.replace(/^SAVE_FAILED:\s*/, '')}` : ''}.`;
-  return `Converting with Microsoft Project failed (exit code ${code ?? 'none'}), so the clone could not ${what}${detail ? `: ${detail}` : ''}. ${MSP_REQUIRED}.`;
+  if (code === EXIT.open) return `Microsoft Project could not open the file, so ScheduleCraft could not ${what}${detail ? `: ${detail.replace(/^OPEN_FAILED:\s*/, '')}` : ''}.`;
+  if (code === EXIT.save || code === EXIT.missingOutput) return `Microsoft Project could not write the converted file, so ScheduleCraft could not ${what}${detail ? `: ${detail.replace(/^SAVE_FAILED:\s*/, '')}` : ''}.`;
+  return `Converting with Microsoft Project failed (exit code ${code ?? 'none'}), so ScheduleCraft could not ${what}${detail ? `: ${detail}` : ''}. ${MSP_REQUIRED}.`;
 }
 
 async function runConvert(direction: ConvertDirection, inPath: string, outPath: string): Promise<void> {

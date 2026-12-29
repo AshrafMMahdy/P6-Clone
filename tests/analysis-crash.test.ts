@@ -328,7 +328,7 @@ test('MCP crash_schedule: a cancel that lands after the last step applies nothin
   let count = 0, abortAt = Infinity;
   const abort = new AbortController();
   (globalThis as any).setImmediate = (fn: any, ...rest: any[]) => { if (new Error().stack!.includes('checkpoint') && ++count >= abortAt) abort.abort(); return real(fn, ...rest); };
-  process.env.P6CLONE_COMPUTE_WORKERS = '0'; // in this process, where the checkpoints can be counted
+  process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0'; // in this process, where the checkpoints can be counted
   try {
     const plain = await call('crash_schedule', args);
     assert.equal(plain.d.stop, 'SUCCESS'); assert.ok(plain.d.steps.length >= 1);
@@ -339,7 +339,7 @@ test('MCP crash_schedule: a cancel that lands after the last step applies nothin
     assert.equal(r.d.applied, false);
     assert.equal(r.d.steps.length, plain.d.steps.length, 'the steps done are the answer');
     assert.ok(r.d.notes.some((n: string) => /^Cancelled after \d+ steps: the result covers those only\.$/.test(n)), JSON.stringify(r.d.notes)); assert.ok(r.d.notes.includes('Not applied: a cancelled run changes nothing in the project; the ops are the changes of the steps done.'));
-  } finally { (globalThis as any).setImmediate = real; delete process.env.P6CLONE_COMPUTE_WORKERS; }
+  } finally { (globalThis as any).setImmediate = real; delete process.env.SCHEDULECRAFT_COMPUTE_WORKERS; }
   assert.equal((await call('get_activity', { handle: np.handle, activity_id: 'L0' })).d.orig_days, 10, 'the project is not changed');
   // as a job: cancelled part-way with steps done, the job reads cancelled
   const big = (await call('new_project', { currency: 'USD', id: 'CRJ', start: '2026-03-02' })).d;

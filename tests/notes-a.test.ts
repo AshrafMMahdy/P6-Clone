@@ -10,7 +10,7 @@ import { SAMPLES_DIR } from './helpers.ts';
 
 setRoots(join(import.meta.dirname, '..'), mkdtempSync(join(tmpdir(), 'p6-notes-a-')));
 const call = async (name: string, args: Record<string, unknown>) => { const r = await callTool(name, args); return toolResult(r.out, r.isError).structuredContent as any; };
-/** A project made in the clone: new_project, then the operations. */
+/** A project made in ScheduleCraft: new_project, then the operations. */
 async function built(start: string, ops: unknown[], id = 'P'): Promise<string> {
   const p = await call('new_project', { currency: 'USD', id, start });
   const e = await call('edit', { handle: p.handle, operations: ops });
@@ -112,7 +112,7 @@ test('6: a schedule that cannot be calculated stops monte_carlo with a refusal, 
   if (r.error) { assert.equal(r.error.code, 'schedule_failed'); assert.doesNotMatch(JSON.stringify(r), /bug in the server/); assert.match(r.error.message, /loop/); }
 });
 
-test('9: validate does not warn about the clone\'s own in-memory EPS table', async () => {
+test('9: validate does not warn about ScheduleCraft\'s own in-memory EPS table', async () => {
   const h = await built('2026-01-05', [act('A', 2)]);
   const v = await call('validate', { handle: h });
   assert.ok(!JSON.stringify(v).includes('Unknown table EPS'));

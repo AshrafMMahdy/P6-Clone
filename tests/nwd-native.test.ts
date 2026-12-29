@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-nwnative-'));
+process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-nwnative-'));
 const { loadModel } = await import('../core/bim/model.ts');
 const { nwdToIfc } = await import('../core/bim/nwd.ts');
 const { parseIfc } = await import('../core/bim/parse.ts');

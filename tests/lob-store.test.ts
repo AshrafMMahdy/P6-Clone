@@ -56,7 +56,7 @@ test('an altered notebook is detected; the sidecar is used, else the model is re
   const { db } = saved();
   const m = memo(db);
   // one character of the data changed, as an editor in P6 might
-  const at = m.wbs_memo.indexOf('P6CLONE-LOB') + 120;
+  const at = m.wbs_memo.indexOf('SCHEDULECRAFT-LOB') + 120;
   m.wbs_memo = m.wbs_memo.slice(0, at) + (m.wbs_memo[at] === 'A' ? 'B' : 'A') + m.wbs_memo.slice(at + 1);
   const side = loadLobModels(db, { LOB: model() }).get(lobId(db))!;
   assert.equal(side.from, 'sidecar');
@@ -70,7 +70,7 @@ test('an altered notebook is detected; the sidecar is used, else the model is re
   assert.equal(rb.model.tasks[0].segments[0].crewSize, 10);
 });
 
-test('reconcile lists what changed outside the clone', () => {
+test('reconcile lists what changed outside ScheduleCraft', () => {
   const { db, pid } = saved();
   applyOps(db, [{ op: 'delete_activity', id: 'PW-P1F2', project: 'LOB' }, { op: 'update_activity', id: 'PW-P1F3', project: 'LOB', duration_days: 9 }, { op: 'add_activity', id: 'PW-P1F9', name: 'extra', project: 'LOB' }, { op: 'set_udf', udf: 'LOB Task', value: 'PW', activity: 'PW-P1F9', project: 'LOB' }]);
   const r = reconcile(db, pid, model(), { hoursPerDay: 8 });

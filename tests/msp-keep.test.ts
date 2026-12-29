@@ -1,4 +1,4 @@
-// Microsoft Project XML edited through the clone: open -> save gives the file back with everything the clone did not
+// Microsoft Project XML edited through ScheduleCraft: open -> save gives the file back with everything ScheduleCraft did not
 // edit, element for element (notes, baselines, fixed costs, deadlines, contours, custom fields and their definitions,
 // leaf WBS codes, initials, outline codes, timephased data, the project summary task, blank rows, unassigned
 // assignments, resource calendars, elements Microsoft Project or other tools add) and with every UID kept.
@@ -33,10 +33,10 @@ test('MSPDI: an untouched file comes back element for element, in order, every U
   for (const s of ['<Notes>Asbestos survey cleared 2026-02-20.</Notes>', '<Baseline><Number>1</Number>', '<FixedCost>120000</FixedCost>', '<FixedCostAccrual>3</FixedCostAccrual>', '<Deadline>2026-03-09T17:00:00</Deadline>',
     '<WorkContour>3</WorkContour>', '<Alias>Room</Alias>', '<Value>Rooms 201-210</Value>', '<WBS>1.1</WBS>', '<Initials>J</Initials>', '<Views>', '<Filters>', '<OutlineCodes>',
     '<UID>27</UID>', '<UID>31</UID>', '<ResourceUID>-65535</ResourceUID>', '<IsNull>1</IsNull>', '<Name>Clinic Fitout</Name>', '<TimephasedData><Type>2</Type>']) assert.ok(out.includes(s), s);
-  assert.ok(!out.includes('P6 Activity ID'), 'the clone\'s own custom fields are not written into a customer\'s Text1');
+  assert.ok(!out.includes('P6 Activity ID'), 'ScheduleCraft\'s own custom fields are not written into a customer\'s Text1');
 });
 
-test('MSPDI: the elements the clone neither reads nor writes (task costs and fixed cost, baseline cost, resource cost per use, timephased values) are byte-identical after an in-place save that edits something else', () => {
+test('MSPDI: the elements ScheduleCraft neither reads nor writes (task costs and fixed cost, baseline cost, resource cost per use, timephased values) are byte-identical after an in-place save that edits something else', () => {
   const src = readFileSync(FILE, 'utf8');
   const { db } = parseMspdi(src);
   assert.equal(applyOps(db, [{ op: 'update_activity', id: 'uid:155', name: 'Partitions and doors' }, { op: 'add_activity', id: 'N2', name: 'Extra', wbs: '1', duration_days: 1 }]).ok, true);
@@ -49,7 +49,7 @@ test('MSPDI: the elements the clone neither reads nor writes (task costs and fix
   for (const x of src.match(/<(FixedCost|CostPerUse)>[^<]*<\/\1>|<Baseline>(?:(?!<\/Baseline>)[\s\S])*<\/Baseline>/g) ?? []) assert.ok(out.replace(/>\s+</g, '><').includes(x.replace(/>\s+</g, '><')), x.slice(0, 80));
 });
 
-test('MSPDI: edits change only what they touch; what changed is the clone\'s, everything else stays the file\'s', () => {
+test('MSPDI: edits change only what they touch; what changed is ScheduleCraft\'s, everything else stays the file\'s', () => {
   const src = readFileSync(FILE, 'utf8');
   const { db } = parseMspdi(src);
   const r = applyOps(db, [
@@ -70,10 +70,10 @@ test('MSPDI: edits change only what they touch; what changed is the clone\'s, ev
     '- Assignments/Assignment/Work=PT80H0M0S',
     '- Tasks/Task/Duration=PT40H0M0S', '- Tasks/Task/EarlyFinish=2026-03-16T17:00:00', '- Tasks/Task/Finish=2026-03-16T17:00:00', '- Tasks/Task/Name=Partitions', '- Tasks/Task/RemainingDuration=PT40H0M0S',
   ]);
-  // the edited task keeps what the clone did not edit (its baseline, custom field, constraint, link)
+  // the edited task keeps what ScheduleCraft did not edit (its baseline, custom field, constraint, link)
   const part = /<Task>(?:(?!<\/Task>)[\s\S])*<UID>155<\/UID>[\s\S]*?<\/Task>/.exec(out)![0];
   for (const s of ['<Name>Partitions and doors</Name>', '<Duration>PT48H0M0S</Duration>', '<Baseline><Number>0</Number>', '<Value>Rooms 201-206</Value>', '<ConstraintDate>2026-03-09T08:00:00</ConstraintDate>', '<PredecessorUID>140</PredecessorUID>']) assert.ok(part.includes(s), s);
-  // the new activity: the clone's elements, an unused UID, the next ID, its place under "Fitout works"
+  // the new activity: ScheduleCraft's elements, an unused UID, the next ID, its place under "Fitout works"
   const added = d.filter((x) => x.startsWith('+ Tasks/Task/UID=') || x.startsWith('+ Tasks/Task/ID=') || x.startsWith('+ Tasks/Task/OutlineNumber=') || x.startsWith('+ Tasks/Task/Name='));
   assert.deepEqual(added, ['+ Tasks/Task/ID=6', '+ Tasks/Task/Name=Partitions and doors', '+ Tasks/Task/Name=Snagging', '+ Tasks/Task/OutlineNumber=1.3', '+ Tasks/Task/UID=1']);
   // read back: the UIDs and the kept elements survive a second round
@@ -127,7 +127,7 @@ test('MSPDI links: an edit rewrites only the link it changed (type and lag, in i
   // untouched links of an edited task stay as written: the elapsed lag of 140 -> 162 when only 155 -> 162 changes
   const only = edited([{ op: 'update_relationship', pred: 'uid:155', succ: 'uid:162', lag_days: 2 }]);
   assert.deepEqual(links(taskXml(only.out, '162'))[1], links(taskXml(src, '162'))[1]);
-  // an added link: the clone's, after the file's
+  // an added link: ScheduleCraft's, after the file's
   const add = edited([{ op: 'add_relationship', pred: 'uid:140', succ: 'uid:162', type: 'SS' }, { op: 'add_activity', id: 'N1', name: 'New', wbs: '1' }, { op: 'add_relationship', pred: 'N1', succ: 'uid:162' }]);
   const l = links(taskXml(add.out, '162'));
   assert.deepEqual([l.length, l[0], l[1]], [3, links(taskXml(src, '162'))[0], links(taskXml(src, '162'))[1]]);
@@ -199,7 +199,7 @@ test('MSPDI F9: a Microsoft Project file schedules to Project\'s own dates (a st
   assert.deepEqual([...new Set(ch.changes.map((c) => c.source_uid))].sort(), ['155', '162']);
 });
 
-test('MSPDI F9: a file the clone wrote from P6 schedules by the rules of the P6 build that made its dates (named in the file, or seen in them)', async () => {
+test('MSPDI F9: a file ScheduleCraft wrote from P6 schedules by the rules of the P6 build that made its dates (named in the file, or seen in them)', async () => {
   const { parseXer } = await import('../core/xer/parse.ts');
   const { scheduleProjects } = await import('../core/schedule/cpm.ts');
   const { mspDateChanges } = await import('../core/msp/keep.ts');

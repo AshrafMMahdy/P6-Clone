@@ -1,4 +1,4 @@
-// What the platform needs to move its schedule computation to the clone (ledger A5 round 3(a)): activity_table (G-1),
+// What the platform needs to move its schedule computation to ScheduleCraft (ledger A5 round 3(a)): activity_table (G-1),
 // schedule options (G-3), one relationship per pair and type (G-4), duplicate assignments
 // (G-5), break_loops and loops (G-9), and a big network built in seconds (G-13).
 import { afterEach, test } from 'node:test';

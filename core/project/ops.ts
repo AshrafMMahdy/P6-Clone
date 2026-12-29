@@ -144,7 +144,7 @@ export function applyOps(db: Db, ops: unknown, o: OpsOptions = {}): OpsResult {
     withIdCache(() => record(db, (d) => {
       for (at = 0; at < list.length; at++) {
         batch.at = at;
-        // a calendar with no work time is a fact of the data, not a fault of the clone: named (while the change is still in place), with the way out
+        // a calendar with no work time is a fact of the data, not a fault of ScheduleCraft: named (while the change is still in place), with the way out
         try { results.push(apply(d, list[at] as Op, hpd, warnings, batch)); }
         catch (e) { if (e instanceof CalendarHorizonError && calendarsWithNoWork(d).length) fail(`Refused: ${noWorkTimeText(calendarsWithNoWork(d), d)}.`); throw e; }
       }

@@ -19,9 +19,9 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { err, d };
 };
 if (!existsSync(join(import.meta.dirname, '..', 'dist-viewer', 'viewer4d.js'))) spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'build-viewer4d.mjs')]);
-const CHROME = [process.env.P6CLONE_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
+const CHROME = [process.env.SCHEDULECRAFT_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
 // the server takes its Chromium from the environment only
-if (CHROME) process.env.P6CLONE_CHROMIUM = CHROME;
+if (CHROME) process.env.SCHEDULECRAFT_CHROMIUM = CHROME;
 
 async function duplex() {
   const np = (await call('new_project', { currency: 'USD', id: 'D4', start: '2026-03-02' })).d;
@@ -98,34 +98,34 @@ test('render_4d reports progress per frame and stops on cancel_job', { skip: !CH
   assert.equal(view.status, 'cancelled', JSON.stringify(view).slice(0, 300));
 });
 
-const FFMPEG = [process.env.P6CLONE_FFMPEG, ...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').map((d) => join(d, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'))].find((p) => p && existsSync(p));
-test('render_4d: MP4 everywhere (a WebM recording becomes MP4 with P6CLONE_FFMPEG; without it, WebM and a note)', { skip: (!CHROME && 'no Chromium here') || (!FFMPEG && 'no ffmpeg here'), timeout: 300_000 }, async () => {
+const FFMPEG = [process.env.SCHEDULECRAFT_FFMPEG, ...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').map((d) => join(d, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'))].find((p) => p && existsSync(p));
+test('render_4d: MP4 everywhere (a WebM recording becomes MP4 with SCHEDULECRAFT_FFMPEG; without it, WebM and a note)', { skip: (!CHROME && 'no Chromium here') || (!FFMPEG && 'no ffmpeg here'), timeout: 300_000 }, async () => {
   const { h } = await duplex();
-  const saved = { rec: process.env.P6CLONE_RECORD_WEBM, ff: process.env.P6CLONE_FFMPEG };
-  process.env.P6CLONE_RECORD_WEBM = '1'; // as a Chromium without an H.264 encoder (Chromium for Testing) records
+  const saved = { rec: process.env.SCHEDULECRAFT_RECORD_WEBM, ff: process.env.SCHEDULECRAFT_FFMPEG };
+  process.env.SCHEDULECRAFT_RECORD_WEBM = '1'; // as a Chromium without an H.264 encoder (Chromium for Testing) records
   try {
-    process.env.P6CLONE_FFMPEG = FFMPEG!;
+    process.env.SCHEDULECRAFT_FFMPEG = FFMPEG!;
     const mp4 = await call('render_4d', { handle: h, path: mkdtempSync(join(tmpdir(), 'p6-4d-ff-')), kind: 'video', step: 14, width: 640, height: 360, file_name: 'progress.mp4' });
     assert.equal(mp4.err, false, JSON.stringify(mp4.d).slice(0, 300));
     assert.equal(mp4.d.mime, 'video/mp4');
     assert.equal(basename(mp4.d.written[0]), 'progress.mp4');
     assert.equal(readFileSync(mp4.d.written[0]).subarray(4, 8).toString('latin1'), 'ftyp');
-    delete process.env.P6CLONE_FFMPEG;
+    delete process.env.SCHEDULECRAFT_FFMPEG;
     const webm = await call('render_4d', { handle: h, path: mkdtempSync(join(tmpdir(), 'p6-4d-ff-')), kind: 'video', step: 14, width: 640, height: 360 });
     assert.equal(webm.d.mime, 'video/webm');
-    assert.match(webm.d.note, /P6CLONE_FFMPEG/);
+    assert.match(webm.d.note, /SCHEDULECRAFT_FFMPEG/);
   } finally {
-    if (saved.rec == null) delete process.env.P6CLONE_RECORD_WEBM; else process.env.P6CLONE_RECORD_WEBM = saved.rec;
-    if (saved.ff == null) delete process.env.P6CLONE_FFMPEG; else process.env.P6CLONE_FFMPEG = saved.ff;
+    if (saved.rec == null) delete process.env.SCHEDULECRAFT_RECORD_WEBM; else process.env.SCHEDULECRAFT_RECORD_WEBM = saved.rec;
+    if (saved.ff == null) delete process.env.SCHEDULECRAFT_FFMPEG; else process.env.SCHEDULECRAFT_FFMPEG = saved.ff;
   }
 });
 
 test('instanced and merged meshes draw the same building, and the same page draws the same frame again (Chromium)', { skip: !CHROME && 'no Chromium here', timeout: 300_000 }, async () => {
   const { inChromium } = await import('../core/bim/headless.ts');
   const drawn = async (instanceMin: string | undefined) => {
-    const saved = { m: process.env.P6CLONE_INSTANCE_MIN, c: process.env.P6CLONE_MODEL_CACHE };
-    if (instanceMin) process.env.P6CLONE_INSTANCE_MIN = instanceMin; else delete process.env.P6CLONE_INSTANCE_MIN;
-    process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-inst-')); // meshed afresh
+    const saved = { m: process.env.SCHEDULECRAFT_INSTANCE_MIN, c: process.env.SCHEDULECRAFT_MODEL_CACHE };
+    if (instanceMin) process.env.SCHEDULECRAFT_INSTANCE_MIN = instanceMin; else delete process.env.SCHEDULECRAFT_INSTANCE_MIN;
+    process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-inst-')); // meshed afresh
     (await import('../core/bim/model.ts')).releaseModels(new Set());
     try {
       const { h } = await duplex();
@@ -133,7 +133,7 @@ test('instanced and merged meshes draw the same building, and the same page draw
       // pixels of the building (not the background, nor the see-through unlinked site), when everything is built
       return { instances: v.d.display.instances, px: await inChromium(CHROME!, v.d.written[0], (ev) => ev(`new Promise((r) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 238) + Math.abs(d[k + 1] - 241) + Math.abs(d[k + 2] - 245) > 80) n++; r(n); }; i.src = window.P6C4D_API.png('2027-06-01'); })`)) as number };
     } finally {
-      for (const [k, v] of [['P6CLONE_INSTANCE_MIN', saved.m], ['P6CLONE_MODEL_CACHE', saved.c]] as const) if (v == null) delete process.env[k]; else process.env[k] = v;
+      for (const [k, v] of [['SCHEDULECRAFT_INSTANCE_MIN', saved.m], ['SCHEDULECRAFT_MODEL_CACHE', saved.c]] as const) if (v == null) delete process.env[k]; else process.env[k] = v;
     }
   };
   const inst = await drawn(undefined), again = await drawn(undefined), merged = await drawn('1000000');
@@ -161,7 +161,7 @@ test('4D video quality: auto renders a small model in full; a draft (asked, or c
   assert.equal(draft.d.display.boxes, true);
   assert.match(draft.d.quality_note, /^Draft quality, as asked: 854x480, each element drawn as a simple box.*quick preview by choice, not how their model really looks/s);
   // the full model would take longer than the limit: auto draws a draft and says why
-  process.env.P6CLONE_RENDER_DRAFT_MINUTES = '0.000001';
+  process.env.SCHEDULECRAFT_RENDER_DRAFT_MINUTES = '0.000001';
   try {
     const long = await call('render_4d', { handle: h, path: join(out, 'long'), kind: 'video', step: 14 });
     assert.equal(long.d.quality, 'draft');
@@ -169,6 +169,6 @@ test('4D video quality: auto renders a small model in full; a draft (asked, or c
     const high = await call('render_4d', { handle: h, path: join(out, 'high'), kind: 'video', step: 14, quality: 'high' });
     assert.deepEqual(size(high.d), [1920, 1080]);
     assert.match(high.d.quality_note, /^Full detail, as asked: expect .*Tell the user it will take a while/s);
-  } finally { delete process.env.P6CLONE_RENDER_DRAFT_MINUTES; }
+  } finally { delete process.env.SCHEDULECRAFT_RENDER_DRAFT_MINUTES; }
   assert.equal((await call('render_4d', { handle: h, path: join(out, 'x'), kind: 'video', quality: 'ultra' })).d.error.code, 'bad_input');
 });

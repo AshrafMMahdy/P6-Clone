@@ -26,7 +26,7 @@ const env = (vars: Record<string, string | undefined>) => {
   return () => { for (const [k, v] of Object.entries(was)) { if (v == null) delete process.env[k]; else process.env[k] = v; } };
 };
 const WINDOW = 300;
-const SHORT = { P6CLONE_HEARTBEAT_MS: '100', P6CLONE_LIVENESS_WINDOW_MS: String(WINDOW), P6CLONE_MACHINE_FACTOR: '1' };
+const SHORT = { SCHEDULECRAFT_HEARTBEAT_MS: '100', SCHEDULECRAFT_LIVENESS_WINDOW_MS: String(WINDOW), SCHEDULECRAFT_MACHINE_FACTOR: '1' };
 
 /** A worker script: heartbeat.mjs's API is in scope (startHeartbeat already called). */
 const worker = (body: string) => {
@@ -72,7 +72,7 @@ test('the words for an ended job: the step, how long, the windows, what was trie
 });
 
 test('expectedMs: input size x the rate on this machine; the job’s own slower rate wins; under 1 MB tells nothing', () => {
-  const restore = env({ P6CLONE_MACHINE_FACTOR: '2' });
+  const restore = env({ SCHEDULECRAFT_MACHINE_FACTOR: '2' });
   try {
     assert.equal(machineFactor(), 2);
     const mb = 1048576;
@@ -84,8 +84,8 @@ test('expectedMs: input size x the rate on this machine; the job’s own slower 
     noteRate('geometry', 200 * 1000, 100 * mb); // 2 s/MB measured on this job: slower than 0.4 x f
     assert.equal(Math.round(expectedMs(100 * mb, 'geometry')), Math.round(100 * Math.max(0.4 * f, 2) * 1000));
     const e = rateEnv();
-    assert.ok(Number(e.P6CLONE_MACHINE_FACTOR) >= 1 && Number(e.P6CLONE_MACHINE_FACTOR) <= 5);
-    assert.ok(JSON.parse(e.P6CLONE_OWN_RATES).geometry >= 2);
+    assert.ok(Number(e.SCHEDULECRAFT_MACHINE_FACTOR) >= 1 && Number(e.SCHEDULECRAFT_MACHINE_FACTOR) <= 5);
+    assert.ok(JSON.parse(e.SCHEDULECRAFT_OWN_RATES).geometry >= 2);
   } finally { restore(); }
 });
 
@@ -222,7 +222,7 @@ const fakeFfmpeg = (body: string) => {
   return p;
 };
 test('ffmpeg is watched by its own progress and its processor time: slow but writing frames lives, spinning lives, waiting on nothing is ended', { skip: WIN && 'the stand-in is a script', timeout: 60_000 }, async () => {
-  const restore = env({ P6CLONE_LIVENESS_WINDOW_MS: String(WINDOW) });
+  const restore = env({ SCHEDULECRAFT_LIVENESS_WINDOW_MS: String(WINDOW) });
   try {
     const webm = Buffer.from('webm');
     const ok = await webmToMp4(webm, fakeFfmpeg("for (let i = 1; i <= 12; i++) { console.log('frame=' + i); console.log('progress=continue'); await sleep(150); } fs.writeFileSync(dst, 'mp4'); console.log('progress=end');"), { frames: 12 });
@@ -236,7 +236,7 @@ test('ffmpeg is watched by its own progress and its processor time: slow but wri
 
 // ---- the desktop app's page: the same watch (main/bim.ts) -------------------------------------------------------------------
 test('inPage (the desktop app’s video render): tiles and frames are the ticks; a page that neither moves nor works is ended with the step; a page whose process is gone ends the render at once', async () => {
-  const restore = env({ P6CLONE_LIVENESS_WINDOW_MS: String(WINDOW) });
+  const restore = env({ SCHEDULECRAFT_LIVENESS_WINDOW_MS: String(WINDOW) });
   try {
     const page = (state: (n: number) => unknown, onGone?: { fire?: () => void }) => {
       let handler: ((why: string) => void) | null = null, n = 0;

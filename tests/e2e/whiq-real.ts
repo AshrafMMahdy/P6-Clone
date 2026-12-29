@@ -1,9 +1,9 @@
 // End-to-end with the REAL model the owner set up (not a stand-in): the app runs on a fresh profile holding only a copy
 // of the owner's AI settings (ai-assistant.json, its key still encrypted, and Chromium's "Local State" that unlocks it on
 // this Windows account), so their projects and chats are never touched. The agent does planner's work on the open
-// project: reads it and works on screen, reviews it with its own scheduler tools (export, then the platform's P6 clone tools), runs
+// project: reads it and works on screen, reviews it with its own scheduler tools (export, then the platform's ScheduleCraft tools), runs
 // Python in the code sandbox and writes a Word report into the working folder. Costs the owner a little API credit.
-//   node tests/e2e/whiq-real.ts [--exe <P6 Clone.exe>]
+//   node tests/e2e/whiq-real.ts [--exe <ScheduleCraft.exe>]
 import { copyOwnerSettings } from './owner-settings.ts';
 import { _electron as electron } from 'playwright';
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -65,7 +65,7 @@ ok(/https?:\/\/[^\s)\]]+\.[a-z]{2,}/i.test(d.text.replace(/^.*?web.?search/is, '
 ok(!/web search failed|No web-search provider|provider_error|not enabled/i.test(d.text), 'the web search did not fail: ' + show(d.text));
 if (process.exitCode) {   // what the agent itself has for the last turn (its messages, with their hidden marks)
   for (const t of (await win.evaluate(() => (window as any).__ev ?? [])).filter((t: string) => !/^token/.test(t) || /=> $/.test(t)).slice(0, 80)) console.log('  ev ' + t);
-  const chats = await win.evaluate(() => JSON.parse(localStorage.getItem('p6clone.whiq.chats') ?? '{}'));
+  const chats = await win.evaluate(() => JSON.parse(localStorage.getItem('schedulecraft.whiq.chats') ?? '{}'));
   for (const id of Object.values(chats) as string[]) {
     const r = await win.evaluate((i) => (window as any).p6.whiq.chat(i), id);
     for (const m of (r.data?.messages ?? []).slice(-6)) console.log(`  [${m.role}${m.uiKind ? ' ' + m.uiKind : ''}] ${String(m.content ?? '').replace(/\s+/g, ' ').slice(0, 300)} ${(m.toolCalls ?? []).map((t: any) => `{${t.toolName} ${t.status} ${String(t.result ?? t.error ?? '').slice(0, 200)}}`).join(' ')}`);

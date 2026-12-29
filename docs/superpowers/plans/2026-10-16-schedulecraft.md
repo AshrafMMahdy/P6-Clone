@@ -1,4 +1,4 @@
-# P6 Clone Implementation Plan
+# ScheduleCraft Implementation Plan
 
 > **For agentic workers:** Executed natively by the session that wrote it (user delegated execution:
 > "build plan is up to you... let me know when everything is done"). Steps use `- [ ]` tracking.
@@ -13,7 +13,7 @@ core; Electron `main/` = window, native menu, dialogs, file IO, atomic DB persis
 **Tech Stack:** Node 24 (native TS type stripping, `node --test`), TypeScript (typecheck only),
 Electron, React, Vite, esbuild (main/preload bundle), Playwright (`_electron` smoke tests).
 
-**Spec:** `docs/superpowers/specs/2026-10-16-p6-clone-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-16-schedulecraft-design.md`
 
 ## Global Constraints
 
@@ -104,7 +104,7 @@ core/
   xml/p6xml.ts            parseP6Xml, writeP6Xml                [M6]
   report/reports.ts       report builders                       [M6]
   diff.ts                 diffDbs
-cli/p6clone.ts
+cli/schedulecraft.ts
 scripts/extract-schema.ts, scripts/oracle.ts, scripts/build.mjs
 main/main.ts, main/menu.ts, main/preload.ts
 renderer/index.html, renderer/main.tsx, renderer/store.ts, renderer/styles.css,
@@ -215,10 +215,10 @@ Tests: tests/validate.test.ts one synthetic case per code; snapshot test `tests/
 writes/compares `tests/__snapshots__/diagnostics.json` (code counts per file); real-P6 files: zero fatal/error.
 
 ### Task 1.6: CLI validate/export/diff
-`cli/p6clone.ts` commands: `validate <file> [--json]` (exit 0 clean/warnings, 1 errors, 2 fatal),
+`cli/schedulecraft.ts` commands: `validate <file> [--json]` (exit 0 clean/warnings, 1 errors, 2 fatal),
 `export <file> --version v --out path`, `diff a b [--json]` using `diffDbs(a: Db, b: Db): DiffEntry[]`
 (`{table, key, field?, kind: 'added'|'removed'|'changed', a?, b?}`) in core/diff.ts.
-Tests: tests/cli.test.ts spawns `node cli/p6clone.ts validate "Sample XERs/Tower-A.xer" --json`, parses JSON.
+Tests: tests/cli.test.ts spawns `node cli/schedulecraft.ts validate "Sample XERs/Tower-A.xer" --json`, parses JSON.
 
 ## Milestone 2 — Calendars + scheduler
 
@@ -292,7 +292,7 @@ main/main.ts (BrowserWindow 1400×900, title "Primavera P6 Professional - Clone"
 main/menu.ts (native menu per spec §12 sending `menu` IPC with command ids), main/preload.ts exposing
 `window.p6 = { onMenu(cb), openFile(filters): Promise<{path, bytes}|null>, saveFile(name, bytes, filters): Promise<string|null>, loadDb(): Promise<string|null>, saveDb(json): void, print(opts), printToPdf(opts) }`.
 scripts/build.mjs: esbuild main+preload → dist/main.cjs, dist/preload.cjs; vite build renderer → dist/renderer.
-`npm start` = build + electron. DB file `userData/p6clone-db.json` (tmp+rename).
+`npm start` = build + electron. DB file `userData/schedulecraft-db.json` (tmp+rename).
 
 ### Task 3.3: Renderer store + shell
 renderer/store.ts: `useDb()`, `mutate(label, fn(db))` (snapshot undo, persist), `undo()`, `redo()`, UI state

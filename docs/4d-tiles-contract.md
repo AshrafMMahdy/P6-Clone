@@ -2,8 +2,8 @@
 
 > Tool names in this document are as they were when it was written. Since 2026-11-29 an agent has 33 tools, one a job: [agent-tools.md](agent-tools.md) gives each earlier name's place.
 
-Status: built in the clone (INDEX_FORMAT 11, tiles format `p6c-4d-tiles` version 1). This is what the platform serves
-and listens for; the platform side is not changed by the clone. Code: `core/bim/tiles.ts` (layout),
+Status: built in ScheduleCraft (INDEX_FORMAT 11, tiles format `p6c-4d-tiles` version 1). This is what the platform serves
+and listens for; the platform side is not changed by ScheduleCraft. Code: `core/bim/tiles.ts` (layout),
 `core/bim/geomTiles.mjs` (writer), `viewer4d/viewer.ts` (the page), `core/bim/render4d.ts` (what render_4d writes),
 `core/bim/model.ts` (memory).
 
@@ -20,7 +20,7 @@ The model's display geometry is a folder of tiles, one folder per model, beside 
 | `boxes: true` (any kind) | the page draws each element as its bounding box from `model-<hash16>/boxes.bin`. Only when the caller asks: never a silent stand-in |
 
 The model is never packed into the page, whatever its size (owner, 2026-11-25: the one-file page, `embed: true` up to
-`P6CLONE_EMBED_MAX_MB` = 64 MB, is gone). A page that is served fetches its folder relative to its own address (section 3);
+`SCHEDULECRAFT_EMBED_MAX_MB` = 64 MB, is gone). A page that is served fetches its folder relative to its own address (section 3);
 a page with no address — the platform's preview pane shows a page in a sandboxed frame given its text (`about:srcdoc`) —
 asks the window holding it for each file: it posts `{ source: 'whiq-4d', type: 'file', id, path }` (`path` relative to the
 page: `model-<hash16>/manifest.json`, `…/tile-NNNNN.glb`, `…/elements.txt`, `…/boxes.bin`) and is answered
@@ -62,7 +62,7 @@ model-<hash16>/
   "guids": "elements.txt" }
 ```
 
-- **Sizes**: each tile is at most `P6CLONE_TILE_MB` (32 MB) plus its JSON (a few KB), except a single element bigger
+- **Sizes**: each tile is at most `SCHEDULECRAFT_TILE_MB` (32 MB) plus its JSON (a few KB), except a single element bigger
   than that, which gets a tile of its own. A GLB may be 4 GB and a browser's ArrayBuffer 2 GB; 32 MB keeps a fetch,
   a parse and a GPU upload small, and the platform's mirror (which reads a file whole) bounded.
 - **Element ordinal**: an element's place in the model index (express-id order). The page's timeline and the tiles
@@ -77,14 +77,14 @@ model-<hash16>/
     shears is merged instead.
   - `extras.p6c` of the file: `{ format: 1, elements, vertices, triangles, instances, bbox }`.
 - **Full geometry**: every triangle of every meshed element is in the tiles (tested element by element). The old
-  rule that drew the most detailed elements as boxes past `P6CLONE_VIEW_MAX_MB` is gone (`P6CLONE_VIEW_MAX_MB` and
-  `P6CLONE_VIEW_BATCH` are no longer read).
+  rule that drew the most detailed elements as boxes past `SCHEDULECRAFT_VIEW_MAX_MB` is gone (`SCHEDULECRAFT_VIEW_MAX_MB` and
+  `SCHEDULECRAFT_VIEW_BATCH` are no longer read).
 - **Format-neutral**: the tiler (`geomTiles.mjs`) reads a mesh stream, not IFC: `geoms.bin` (each distinct mesh once,
   float32 positions then uint32 indices), `geoms.meta` (float64 posOffset, vertexCount, idxOffset, indexCount per
   mesh), `places.bin` (float64 ordinal, mesh number, 4×4 column-major placement per placed mesh, an element's
   placements consecutive), `elems.meta` (float64 ordinal, vertices, triangles, volume, bbox 6, centroid 3 per element).
   `geomWorker.mjs` writes it from web-ifc; an RVT or NWD reader that writes the same four files gets the same tiles,
-  fingerprints and viewer. Navisworks files (`.nwd` / `.nwc` / `.nwf`, the clone's own reader, `nwd/native.ts`) do
+  fingerprints and viewer. Navisworks files (`.nwd` / `.nwc` / `.nwf`, ScheduleCraft's own reader, `nwd/native.ts`) do
   exactly that: no IFC in between. The reader (`nwdWorker.ts`, its own process) writes the index (the records an IFC
   of the model gives, element k as express id k + 1, Y up as web-ifc gives meshes) and these four files (each
   geometry block once, every piece placed), and the tiler makes the same tiles; an IFC4 is written, streamed, only
@@ -92,14 +92,14 @@ model-<hash16>/
   (`navisworksNeed`: a fixed 200 MB, 40× the biggest model's compressed tree, 9× all of them; the index 3×), and
   `open_model` answers its measured peak (`source.peak_memory_mb`). Measured (Windows, Node 24.14.0): a 509 MB
   federation (`scripts/make-federation.ts`: 160 copies of test.nwd, 262,400 elements, 320 million triangles) opens
-  through the MCP server at `P6CLONE_MEM_BUDGET_MB=2048` in 6.8 minutes: server 360 MB, reader 1,270 MB, every process
+  through the MCP server at `SCHEDULECRAFT_MEM_BUDGET_MB=2048` in 6.8 minutes: server 360 MB, reader 1,270 MB, every process
   together 1,647 MB (`scripts/measure-federation.mjs`); the IFC4 of 20 of those copies (1.6 GB) is written with the
-  reader at 727 MB. Revit files (`.rvt` / `.rfa`, rvt-rs with `core/bim/rvt/p6clone.patch`) are made into an IFC4
+  reader at 727 MB. Revit files (`.rvt` / `.rfa`, rvt-rs with `core/bim/rvt/schedulecraft.patch`) are made into an IFC4
   first, in rvt-rs's own process, written to disk a piece at a time; the index (linking, keys, exports, the agents'
   element data) is then streamed from it, and only the video's tiles mesh it, in chunks. What reading takes is the
   file and its element partition unpacked, which rvt-rs scans as a whole: about 8× the file in all
   (`REVIT_MEMORY_PER_BYTE` in `core/bim/rvt.ts`, the one measured constant: 173, 225 and 264 MB for 7, 12 and 19 MB
-  projects on rvt-rs 0.10.0; `revitNeed` = 128 MB + 8× the file); a file past `P6CLONE_REVIT_MAX_MB` (450 = 4 GB / 8
+  projects on rvt-rs 0.10.0; `revitNeed` = 128 MB + 8× the file); a file past `SCHEDULECRAFT_REVIT_MAX_MB` (450 = 4 GB / 8
   with a margin) is refused before it runs, and one that runs the reader out of memory under that is `model_too_large`
   too (never a lesser conversion); a full disk is `model_unreadable` with the cause. Both point first to an NWC, NWD or
   IFC export of the same model already in the project, and only then to the user. A half-written conversion of a dead
@@ -163,13 +163,13 @@ tiles (2,500,000 elements, 30,000,000 triangles): out of GPU memory at tile 21 o
 where there is more GPU memory, or ask for boxes (each element drawn as its bounding box)."*
 On the server (`render_4d`) these come back as the tool error `render_failed` with the code in `data.reason`.
 
-The server's headless Chromium draws on the machine's graphics card when it has one (`P6CLONE_RENDER_GPU`: auto, the
+The server's headless Chromium draws on the machine's graphics card when it has one (`SCHEDULECRAFT_RENDER_GPU`: auto, the
 default; on; off), else with the processor (SwiftShader); a render the graphics card cannot finish goes again in
 software, once, and the answer's `renderer` says which drew it. Measured on a 509 MB federation (320 million
 triangles, 24 frames at 1280x720): 60 minutes in software (about 2 million triangles a second), 34 seconds on this
 machine's graphics card (about 400 million); a 6 million triangle model, 73 s and 4 s. `quality` (images, video): standard (full geometry, 1280x720),
 high (1920x1080), draft (854x480, each element its bounding box), or auto (the default): standard unless
-`renderMinutes` estimates more than `AUTO_DRAFT_MINUTES` (5, owner decision 2026-10-27; `P6CLONE_RENDER_DRAFT_MINUTES`
+`renderMinutes` estimates more than `AUTO_DRAFT_MINUTES` (5, owner decision 2026-10-27; `SCHEDULECRAFT_RENDER_DRAFT_MINUTES`
 overrides it, `quality` per call) where it is drawn, then draft. Where it is drawn: this server's graphics card or
 processor, or, with no Chromium on the server, the user's own graphics card (the client render: estimated as a graphics
 card, and the note says so). The estimate counts `boxes: true`, `layout: side_by_side` (the model drawn twice a frame)
@@ -228,7 +228,7 @@ newest run, and the older ones are the stale ones). Parts loaded for a resume ar
 changed picture or `frames_total` is a `resume_mismatch`); only a call without resume replaces them. Any listed run, live or stale, is kept
 work: the failure answer carries the report, `resume` and the wording. A manifest image entry that resolves outside the write root is not
 followed, and `redrawn` says so. The runs are joined by copying packets (a refusal if their configurations differ) into
-`joined.<ext>.p6clone-tmp` in the `.parts` folder (a temporary name a mirror skips, until it is checked and moved into place), the result is
+`joined.<ext>.schedulecraft-tmp` in the `.parts` folder (a temporary name a mirror skips, until it is checked and moved into place), the result is
 checked frame by frame, and the `.parts` folder is removed after every successful render (video MP4, WebM converted to MP4 with ffmpeg, images).
 Images are written straight into the output folder as they are made; `render.json` lists each by its path **relative to the write root**
 (the output folder when the server has none), so a tree copied to another root (an engine restart) is the same render and its frames are not
@@ -239,7 +239,7 @@ route) nothing is rendered and `resume` is not used; the note says so and the pa
 
 **How a job is judged frozen** (`core/bim/liveness.ts`, `core/bim/heartbeat.mjs`): the platform's rule, one for every watch (owner
 decision 2026-11-08; the earlier gap multiple, floor, start-up windows and 10 x work bound are gone — they were never the owner's).
-Every window (5 s; `P6CLONE_LIVENESS_WINDOW_MS` shortens it for tests) a watch asks: did the work make progress (a tick, a unit done,
+Every window (5 s; `SCHEDULECRAFT_LIVENESS_WINDOW_MS` shortens it for tests) a watch asks: did the work make progress (a tick, a unit done,
 a new step, output written)? Alive. Else did it use the processor (10 ms or more in the window: a worker's process tree, the browser's,
 ffmpeg's, Microsoft Project's, a compute thread's own `Worker.cpuUsage`)? Alive — a job that works is never ended, however long.
 Neither, two windows in a row: frozen (waiting on a dialog nobody can see, a dead lock), and ended with the step, how long, what was
@@ -257,7 +257,7 @@ agent. After that only when the agent asks: `job_status` `wake_after_s`. Nothing
    *Expected times* (the second basis above, and the messages): an opaque call that cannot tick (web-ifc `OpenModel`, one inflate of a
    whole Navisworks section, rvt-rs's unpack, Microsoft Project's COM open/save) names its expected time, input size x the rate
    measured on this machine. The rate is the slower of the reference rate (below) scaled by a 300 ms start-up benchmark
-   (`machineFactor`, 1 to 5; `P6CLONE_MACHINE_FACTOR` replaces it) and this job's own measured rate on its earlier chunks or models
+   (`machineFactor`, 1 to 5; `SCHEDULECRAFT_MACHINE_FACTOR` replaces it) and this job's own measured rate on its earlier chunks or models
    (`noteRate`). It is an estimate, never a limit.
 
    | Call | Reference rate | Where it comes from |
@@ -302,7 +302,7 @@ Project and save it as XML). Microsoft Project (`main/msproject.ts`) is watched 
 PowerShell's child; found by name) with PowerShell / wmic / tasklist (`treeCpuMs`); output written while saving is progress; no
 processor time and no output for two windows is "waiting on a dialog", and only the Project instance the script started is ended.
 The Navisworks reader's tiler child passes its steps and ticks on to the reader's own heartbeat (a long tiling is not an idle
-reader). `P6CLONE_NWD_MINUTES`, which was a fixed 60-minute kill and then an optional cap, is gone (item 76): no time setting ends the reader.
+reader). `SCHEDULECRAFT_NWD_MINUTES`, which was a fixed 60-minute kill and then an optional cap, is gone (item 76): no time setting ends the reader.
 Microsoft Project's idle rule needs a reading of the process table that lists `WINPROJ.EXE` (`cpuCovering`); where only PowerShell can be
 seen (tasklist fall back), only the size bound applies.
 
@@ -320,7 +320,7 @@ optimise, windows and time-impact analysis), Monte Carlo, levelling, F9 and prog
 Excel and report files run on a COPY of their project in a worker thread (the server's own code, started with `workerData.p6Compute`), and
 hand back their answer and their changes as a patch (`core/journalPatch.ts`) that the main thread applies as one undoable change of the handle.
 The main thread only routes; other handles' calls, `job_status` and `cancel_job` are never behind a run. Cancelling a call ends its worker at once
-(`terminate()`, even in a synchronous loop), which is safe because it works on a copy. `P6CLONE_COMPUTE_WORKERS` sets the number of workers
+(`terminate()`, even in a synchronous loop), which is safe because it works on a copy. `SCHEDULECRAFT_COMPUTE_WORKERS` sets the number of workers
 (default CPUs - 1, at least 2; `0` runs everything in the server, for diagnosis). The cost: the main thread serialises the project once per
 call (about 70 ms for a 12 MB XER) and the memory budget reserves the copy. What cannot move, and why: opening and saving files (they create
 or serialise the session's database, so the main thread would pay for the copy of the whole result), editing, undo and redo (finite, fast
@@ -339,17 +339,17 @@ take longer. Take `WHIQ4D_EXPORT.started` (or the `whiq4d:started` message) as t
 `status().tiles.loaded` grows (reset the 90 s on each change), failing with `status().error.message` when
 `status().state === 'failed'`. Today's code already fails at once with the page's words, because `ready()` throws.
 
-## 5. Memory (what the clone reserves, and the platform's `p6ModelLimits`)
+## 5. Memory (what ScheduleCraft reserves, and the platform's `p6ModelLimits`)
 
 Measured with `scripts/measure-ifc.ts` (the process tree's RSS every 50 ms: the server, its geometry processes and
-the headless Chromium) under `P6CLONE_MEM_BUDGET_MB=1536` and the platform's heap (`--max-old-space-size=2048`).
+the headless Chromium) under `SCHEDULECRAFT_MEM_BUDGET_MB=1536` and the platform's heap (`--max-old-space-size=2048`).
 The estimate (`core/bim/model.ts` `loadNeeds`):
 
 - the index (only when the model is not cached): `min(size, INDEX_PER_BYTE × size + INDEX_KNEE) + INDEX_FIXED`, with
   `INDEX_PER_BYTE` 0.4, `INDEX_KNEE` 256 MB and `INDEX_FIXED` 160 MB (an index-only load adds `INDEX_WORKER_FIXED`, 96 MB, for the index worker's own Node runtime) (a small file costs about its own size while it is
   read; past 256 MB the pass collects every 128 MB read and the live index is about a quarter of the file);
 - meshing: one geometry run at a time on a chunk of the IFC, `MESH_PER_BYTE × chunk + MESH_FIXED` with
-  `MESH_PER_BYTE` 3.8 and `MESH_FIXED` 330 MB; the chunk is `P6CLONE_GEOM_CHUNK_MB` (300) or smaller, sized to the
+  `MESH_PER_BYTE` 3.8 and `MESH_FIXED` 330 MB; the chunk is `SCHEDULECRAFT_GEOM_CHUNK_MB` (300) or smaller, sized to the
   memory left beside the index (never under 16 MB), so a model is refused only when its index, or its index and the
   smallest chunk, do not fit. The refusal (`memory_budget`) names what it needs (index, meshing, chunk), the budget
   and what is free, and says when the same model opens with `geometry: false` (index only: linking, sets, 4D keys and
@@ -364,7 +364,7 @@ cached too). There is no size limit: these are the only checks.
 ## 6. Measurements
 
 `scripts/measure-ifc.ts` on this repository's hosted VM, 2026-10-21 (4 vCPUs, 16 GB shared with other sessions, so
-wall times are pessimistic), `P6CLONE_MEM_BUDGET_MB=1536`, heap 2048 MB. "Server" is the MCP server's own RSS; "tree"
+wall times are pessimistic), `SCHEDULECRAFT_MEM_BUDGET_MB=1536`, heap 2048 MB. "Server" is the MCP server's own RSS; "tree"
 adds its geometry processes and, for video, the headless Chromium (SwiftShader). All phases run one after another in
 one server process, so a later phase's peak includes what earlier ones left for the collector. Models: the IFC2X3
 Duplex fixture and synthetic IFC4 models (`scripts/make-ifc.ts`: storeys of walls, slabs, columns, beams, windows,

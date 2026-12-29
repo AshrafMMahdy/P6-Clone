@@ -3,7 +3,7 @@
 // scripted model calls transcribe_audio. Checks: the tool is offered (the seat is set, no sandbox needed), the agent
 // converted the recording with its bundled ffmpeg and sent it through the router's stt seat, and the transcript file
 // is in the working folder.
-//   node tests/e2e/whiq-stt.ts [--exe <P6 Clone.exe>]   (needs vendor/whiq-agent installed and built)
+//   node tests/e2e/whiq-stt.ts [--exe <ScheduleCraft.exe>]   (needs vendor/whiq-agent installed and built)
 import { _electron as electron } from 'playwright';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

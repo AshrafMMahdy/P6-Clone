@@ -11,7 +11,7 @@ import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright';
 
 const own = chromium.executablePath();
-const CHROME = [process.env.P6CLONE_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome', own].find((p) => p && existsSync(p));
+const CHROME = [process.env.SCHEDULECRAFT_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome', own].find((p) => p && existsSync(p));
 
 async function openPage(): Promise<{ page: Page; close: () => Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), 'p6-live-screen-'));
@@ -71,7 +71,7 @@ test('File > Page Setup set from end to end through ui: every setting the print-
     assert.ok(lists[1].rows.some((r: any) => r.text === 'original duration' && r.buttons.join() === 'Show'));
     assert.equal(answers[13].row, 'Free Float');
     assert.equal((await ui(page, { action: 'click', target: 'OK' })).error, undefined);
-    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('p6clone.pageSetup') ?? '{}'));
+    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('schedulecraft.pageSetup') ?? '{}'));
     assert.deepEqual({ paper: saved.paper, landscape: saved.landscape, fontPt: saved.fontPt, margins: saved.margins, content: saved.content, showLinks: saved.showLinks, range: saved.range, from: saved.from, to: saved.to, header: saved.header.center, footer: saved.footer.right, columns: saved.columns },
       { paper: 'A4', landscape: false, fontPt: 9, margins: { top: 10, bottom: 15, left: 10, right: 10 }, content: 'table', showLinks: true, range: 'custom', from: '2026-01-05', to: '2026-06-30', header: '[Project Name] — print test', footer: 'Sheet [Page]/[Pages]',
         columns: ['task_code', 'task_name', 'rem_dur', 'pct', 'start', 'finish', 'free_float', 'total_float'] });

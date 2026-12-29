@@ -1,4 +1,4 @@
-# P6 Clone — Design Spec
+# ScheduleCraft — Design Spec
 
 Date: 2026-10-16
 Status: Draft for review
@@ -24,8 +24,8 @@ Success criteria:
 - F9 scheduling results (early/late dates, float, critical/longest path) match P6 conventions for
   the same inputs. Real-P6 samples double as oracles: imported early/late dates and floats from
   P6 exports must be reproduced by rescheduling (within documented tolerance).
-- Exported XER re-imports into the clone with no loss (round-trip identity on all tables, including
-  tables the clone does not use) and follows P6 export conventions so real P6 would accept it.
+- Exported XER re-imports into ScheduleCraft with no loss (round-trip identity on all tables, including
+  tables ScheduleCraft does not use) and follows P6 export conventions so real P6 would accept it.
 - UI is recognisably P6 Professional: menus, toolbars, directory bar, Activities layout, dialogs.
 
 Not goals: copying Oracle code/assets; users, security, licensing, login; Primavera Cloud / EPPM web.
@@ -76,7 +76,7 @@ currencies, units of measure.
 
 ### 3.2 Persistence
 
-One JSON database file in Electron `userData` (`p6clone-db.json`), written atomically
+One JSON database file in Electron `userData` (`schedulecraft-db.json`), written atomically
 (temp file + rename) on change, debounced. Represents P6's local database: projects persist across
 sessions. Admin > "Reset Database" wipes it. CLI uses an in-memory DB unless `--db` is given.
 
@@ -281,12 +281,12 @@ blue selection), not modern flat design.
 ## 14. CLI (cli/)
 
 ```
-p6clone validate <file.xer|file.xml> [--json]           diagnostics; exit code 0/1/2
-p6clone schedule <file> [--data-date YYYY-MM-DD] [--out out.xer] [--version 19.12] [--json]
-p6clone progress <file> --data-date YYYY-MM-DD --out out.xer   auto Update Progress then schedule
-p6clone level <file> --out out.xer
-p6clone export <file> --format xer|xml --version <v> --out <path>
-p6clone diff <a.xer> <b.xer> [--json]                   table/row/field level differences
+schedulecraft validate <file.xer|file.xml> [--json]           diagnostics; exit code 0/1/2
+schedulecraft schedule <file> [--data-date YYYY-MM-DD] [--out out.xer] [--version 19.12] [--json]
+schedulecraft progress <file> --data-date YYYY-MM-DD --out out.xer   auto Update Progress then schedule
+schedulecraft level <file> --out out.xer
+schedulecraft export <file> --format xer|xml --version <v> --out <path>
+schedulecraft diff <a.xer> <b.xer> [--json]                   table/row/field level differences
 ```
 
 Same core code as the GUI, so results are identical.

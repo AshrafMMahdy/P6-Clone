@@ -11,8 +11,8 @@ import type { AiPublicConfig } from '../../main/ai.ts';
 import { ipcWords } from '../dialogs/AiSettingsDialog.tsx';
 
 // per-computer settings of the panel (not part of the project database); storage can be unavailable, so never fail
-const pref = (k: string) => { try { return localStorage.getItem(`p6clone.ai.${k}`); } catch { return null; } };
-const setPref = (k: string, v: string) => { try { localStorage.setItem(`p6clone.ai.${k}`, v); } catch { /* not kept */ } };
+const pref = (k: string) => { try { return localStorage.getItem(`schedulecraft.ai.${k}`); } catch { return null; } };
+const setPref = (k: string, v: string) => { try { localStorage.setItem(`schedulecraft.ai.${k}`, v); } catch { /* not kept */ } };
 
 const GENERAL = '_general';
 const chatKey = (ids: string[]) => {

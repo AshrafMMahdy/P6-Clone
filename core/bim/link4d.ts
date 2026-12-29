@@ -270,7 +270,7 @@ export function export4dState(db: Db, projId: string) {
   const tasks = new Map(rows(db, 'TASK').filter((t) => t.proj_id === projId).map((t) => [t.task_id, t.task_code]));
   // links carry the Activity ID too, so the sidecar still matches after the XER is re-imported with new task ids
   out[T4D.link] = out[T4D.link].map((l) => ({ ...l, activity: tasks.get(l.task_id) ?? '' }));
-  return { format: 'p6clone-4d', version: 1, tables: out };
+  return { format: 'schedulecraft-4d', version: 1, tables: out };
 }
 
 export function import4dState(db: Db, projId: string, state: { tables?: Record<string, Row[]> }) {

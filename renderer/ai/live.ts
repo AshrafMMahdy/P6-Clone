@@ -127,7 +127,7 @@ async function clickEl(el: HTMLElement): Promise<void> {
 }
 const hideSoon = () => setTimeout(() => cursor?.classList.remove('on'), 2500);
 
-// ---- a menu shown on screen (native menus cannot be opened by a script, so the clone draws one)
+// ---- a menu shown on screen (native menus cannot be opened by a script, so ScheduleCraft draws one)
 async function showMenu(path: string[]): Promise<void> {
   const box = document.createElement('div'); box.className = 'ai-menu';
   let x0 = 0; // left of the chosen top-level title

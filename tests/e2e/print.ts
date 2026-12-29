@@ -45,7 +45,7 @@ await win.click('.tab:has-text("Content"), [role=tab]:has-text("Content"), .tabs
 await win.click('label:has-text("Gantt chart only")');
 await win.click('label:has-text("Relationship lines")');
 await win.click('.dialog button:has-text("OK")');
-const saved = await win.evaluate(() => JSON.parse(localStorage.getItem('p6clone.pageSetup') ?? '{}'));
+const saved = await win.evaluate(() => JSON.parse(localStorage.getItem('schedulecraft.pageSetup') ?? '{}'));
 ok(saved.paper === 'A4' && saved.landscape === false && saved.content === 'gantt' && saved.showLinks === true, 'Page Setup saved paper, orientation, content and links: ' + JSON.stringify({ p: saved.paper, l: saved.landscape, c: saved.content, k: saved.showLinks }));
 
 // 2. Print Preview prints every activity, not only the rows on screen
@@ -58,7 +58,7 @@ ok(JSON.stringify(pv ? box(pv) : null) === '[595,842]', `the preview pages are A
 await closePreviews();
 
 // 3. Save as PDF (columns and Gantt chart, A3 landscape)
-await win.evaluate(() => localStorage.setItem('p6clone.pageSetup', JSON.stringify({ paper: 'A3', landscape: true, content: 'both' })));
+await win.evaluate(() => localStorage.setItem('schedulecraft.pageSetup', JSON.stringify({ paper: 'A3', landscape: true, content: 'both' })));
 await runMenu('file.pdf');
 let pdf = ''; for (let i = 0; i < 40 && !existsSync(pdf = join(out, 'CFC Modified.pdf')); i++) await win.waitForTimeout(250);
 ok(existsSync(pdf) && pages(pdf) >= 2, `Save as PDF wrote ${existsSync(pdf) ? pages(pdf) : 0} pages`);
@@ -106,16 +106,16 @@ const fake = await fakeModel((r) => {
   if (!(r.tools ?? []).some((t) => t.function.name === 'load_tools')) return { text: 'ok' };
   const done = r.messages.filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
   results.length = 0; for (const d of done.slice(1)) { try { results.push(JSON.parse(d)); } catch { results.push({ text: d }); } }
-  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*'] } };
+  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__schedulecraft_live__*'] } };
   const i = done.length - 1;
-  return i < steps.length ? { call: `mcp__p6clone_live__${steps[i].name}`, args: steps[i].args } : { text: 'Printout prepared.' };
+  return i < steps.length ? { call: `mcp__schedulecraft_live__${steps[i].name}`, args: steps[i].args } : { text: 'Printout prepared.' };
 });
 await win.evaluate((u) => (window as any).p6.aiSetConfig({ enabled: true, provider: 'openai', baseUrl: u, model: 'fake-1', actions: true }, 'not-a-key'), fake.url);
 await win.waitForSelector('.ai-strip'); await win.waitForTimeout(400); if (!(await win.locator('.ai-panel').count())) await win.click('.ai-strip');
 await win.waitForSelector('.ai-head b:has-text("Scheduler Agent")', { timeout: 15000 });
 await win.fill('.ai-panel textarea', 'Print just the activity list on A4'); await win.keyboard.press('Enter');
 await win.waitForSelector('.ai-panel .ai-msg:has-text("Printout prepared.")', { timeout: 300000 }).catch(() => {});
-const setup = await win.evaluate(() => JSON.parse(localStorage.getItem('p6clone.pageSetup') ?? '{}'));
+const setup = await win.evaluate(() => JSON.parse(localStorage.getItem('schedulecraft.pageSetup') ?? '{}'));
 ok(results.length >= steps.length && results.every((r) => !r.error), 'every on-screen step ran: ' + JSON.stringify(results.find((r) => r.error) ?? {}).slice(0, 200));
 ok(results[7]?.screen?.dialog?.lists?.[0]?.rows?.some((r: any) => r.buttons?.includes('Hide')) && results[8]?.row === 'Free Float' && !results[8]?.error, 'the screen lists the column rows with their buttons, and a column out of view is shown by its row');
 ok(setup.paper === 'A4' && setup.landscape === true && setup.content === 'table' && setup.footer?.right === 'Sheet [Page]/[Pages]'

@@ -212,7 +212,7 @@ function baseRequest(cfg: AiConfig, key: string, req: ChatRequest): { url: strin
   const base = trimSlash(cfg.baseUrl || 'https://api.openai.com/v1');
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (key) headers.authorization = `Bearer ${key}`;
-  if (/openrouter\.ai/.test(base)) { headers['HTTP-Referer'] = 'https://localhost/p6-clone'; headers['X-Title'] = 'P6 Clone'; }
+  if (/openrouter\.ai/.test(base)) { headers['HTTP-Referer'] = 'https://localhost/schedulecraft'; headers['X-Title'] = 'ScheduleCraft'; }
   return { url: `${base}/chat/completions`, headers, body: { model: cfg.model, messages: [{ role: 'system', content: req.system }, ...req.messages] } };
 }
 

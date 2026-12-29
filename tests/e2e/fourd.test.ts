@@ -11,10 +11,10 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const IFC = join(ROOT, 'tests', 'fixtures', '4d', 'Duplex_A_20110907.ifc');
 
 test('4D: model, viewer, pick and link, bottom pane, package, video', { timeout: 300_000 }, async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'p6clone-e2e-4d-'));
-  const out = mkdtempSync(join(tmpdir(), 'p6clone-e2e-4d-out-'));
-  // P6CLONE_E2E_EXE: run the packaged app (release/P6 Clone/P6 Clone.exe) instead of the built one
-  const exe = process.env.P6CLONE_E2E_EXE, data = ['--user-data', userData, '--import', join(ROOT, 'Sample XERs', 'el ezz warehouse.xer')];
+  const userData = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-4d-'));
+  const out = mkdtempSync(join(tmpdir(), 'schedulecraft-e2e-4d-out-'));
+  // SCHEDULECRAFT_E2E_EXE: run the packaged app (release/ScheduleCraft/ScheduleCraft.exe) instead of the built one
+  const exe = process.env.SCHEDULECRAFT_E2E_EXE, data = ['--user-data', userData, '--import', join(ROOT, 'Sample XERs', 'el ezz warehouse.xer')];
   const app = await electron.launch(exe ? { executablePath: exe, args: data } : { args: [ROOT, ...data], cwd: ROOT });
   const errors: string[] = [];
   try {

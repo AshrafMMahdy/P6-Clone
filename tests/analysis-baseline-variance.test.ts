@@ -18,7 +18,7 @@ import * as F from '../core/analysis/forensic.ts';
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8')).delayed;
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -91,12 +91,12 @@ test('the source\'s delayed fixture (T2 five days late): slip classes, project s
 
 test('EXPECTED DIFFERENCES from the source on that fixture, each with its reason', () => {
   const r = run(B.delayed().db), d = byId(r.drivers), v = byId(r.variances), sv = Object.fromEntries(golden.variance.map((x: any) => [x.task_id, x]));
-  // 1. T3: the source's fixture gives T3 no current start (variance null) and calls its delay a finish_delay; the clone schedules the project: T3 starts 31 Jan (baseline 26 Jan), 5 days late, same 10-day length
+  // 1. T3: the source's fixture gives T3 no current start (variance null) and calls its delay a finish_delay; ScheduleCraft schedules the project: T3 starts 31 Jan (baseline 26 Jan), 5 days late, same 10-day length
   assert.equal(sv.T3.start_variance_days, null);
   assert.deepEqual([v.T3.start_variance_days, v.T3.duration_variance_days], [5, 0]);
   assert.equal(golden.delay_analysis.data.delay_drivers[1].variance_type, 'finish_delay');
   assert.equal(d.T3.variance_type, 'start_delay');
-  // 2. the critical path overlay: the source ran a CPM on each side (as planned T1 T2 T3, as built T1 T2 T3, newly none). The clone reads P6's stored float: the saved baseline of this fixture (build_baseline) carries no float, so what was
+  // 2. the critical path overlay: the source ran a CPM on each side (as planned T1 T2 T3, as built T1 T2 T3, newly none). ScheduleCraft reads P6's stored float: the saved baseline of this fixture (build_baseline) carries no float, so what was
   //    critical in it cannot be told: not assessed, with the reason
   assert.equal(golden.as_planned_vs_built.data.critical_path_overlay.newly_critical.length, 0);
   assert.equal(r.critical_overlay.result, 'not_assessed');
@@ -109,7 +109,7 @@ test('EXPECTED DIFFERENCES from the source on that fixture, each with its reason
   const o = run(b.db);
   assert.deepEqual(o.critical_overlay, { result: 'assessed', reference_critical_total: 3, current_critical_total: 2, newly_critical_total: 0, added_and_critical_total: 0, no_longer_critical_total: 0 });
   assert.deepEqual(o.overlay.map((x) => [x.id, x.critical_in_reference, x.critical_now]), [['T2', true, true], ['T3', true, true], ['T1', true, null]]);
-  // 3. the source's status: asPlannedVsBuilt says warning (no class over 15 days), delayAnalysis fail (project slip over 0); the clone has one status, fail by either rule
+  // 3. the source's status: asPlannedVsBuilt says warning (no class over 15 days), delayAnalysis fail (project slip over 0); ScheduleCraft has one status, fail by either rule
   assert.equal(golden.as_planned_vs_built.status, 'warning');
   assert.equal(r.status, 'fail');
   // 4. not carried over: the methodology argument and name (it only picked which total is shown: both are shown), use_half_step (the AACE half-step is windows_analysis), the source's total_finish_variance_days (a sum of every
@@ -117,7 +117,7 @@ test('EXPECTED DIFFERENCES from the source on that fixture, each with its reason
   for (const k of ['methodology', 'use_half_step', 'total_finish_variance_days', 'worst_offenders', 'float_analysis', 'recommendations', 'processing_metadata', 'spi_t']) assert.equal(k in r, false, k);
   assert.equal(JSON.stringify(r).includes('half_step'), false, 'no method name the code does not perform');
   assert.equal((r as any).method, undefined, 'the methods and what is not assessed (concurrent delay) are in the tool description');
-  // 5. the impacted milestone: the source says "(project finish)" when no milestone is reached; the clone says null (no milestone) and where the chain ends
+  // 5. the impacted milestone: the source says "(project finish)" when no milestone is reached; ScheduleCraft says null (no milestone) and where the chain ends
   assert.deepEqual([r.chains[0].impacted_milestone, r.chains[0].ends_at], [null, 'T3']);
 });
 

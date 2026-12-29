@@ -69,7 +69,7 @@ test('auto picks a draft past 5 minutes (owner decision 2026-10-27), says so, an
   assert.equal(planRender({ ...mid, kind: 'software', asked: 'standard' }).quality, 'standard');
   assert.match(planRender({ ...mid, kind: 'software', asked: 'standard' }).note!, /^Full detail, as asked: expect about \d+ minutes/);
   assert.equal(planRender({ ...mid, kind: 'software', asked: 'auto', limitMinutes: 15 }).quality, 'standard');
-  const restore = env({ P6CLONE_RENDER_DRAFT_MINUTES: '15' });
+  const restore = env({ SCHEDULECRAFT_RENDER_DRAFT_MINUTES: '15' });
   try { assert.equal(planRender({ ...mid, kind: 'software', asked: 'auto' }).quality, 'standard'); } finally { restore(); }
 });
 
@@ -162,7 +162,7 @@ const runs = (log: string) => (existsSync(log) ? readFileSync(log, 'utf8').trim(
 const WIN = process.platform === 'win32';
 
 test('a render has no time limit: it lives while frames arrive, and is ended only when the browser is frozen (no frame, no processor time, two windows), with the step and the alternatives', { skip: WIN && 'the stand-in browser is a script' }, async () => {
-  const f = fakeChromium(), restore = env({ FAKE_LOG: f.log, P6CLONE_LIVENESS_WINDOW_MS: '300' });
+  const f = fakeChromium(), restore = env({ FAKE_LOG: f.log, SCHEDULECRAFT_LIVENESS_WINDOW_MS: '300' });
   try {
     // frames keep arriving for longer than two windows: not stuck, no limit on the total
     const t0 = Date.now();
@@ -178,13 +178,13 @@ test('a render has no time limit: it lives while frames arrive, and is ended onl
 });
 
 test('a browser that SPINS inside one frame (a render loop that has not finished) is NOT ended: it uses the processor (the platform\'s rule; the agent sees it and may cancel)', { skip: WIN && 'the stand-in browser is a script' }, async () => {
-  const f = fakeChromium(), restore = env({ P6CLONE_LIVENESS_WINDOW_MS: '300' });
+  const f = fakeChromium(), restore = env({ SCHEDULECRAFT_LIVENESS_WINDOW_MS: '300' });
   // 1.5 s of work in a single frame, windows of 300 ms: five windows with the processor busy and no frame — alive throughout
   try { assert.equal(await inChromium(f.p, page(f.dir), (ev) => ev('busy')), 'done'); } finally { restore(); }
 });
 
 test('a frame estimate is never a limit: a long frame that works lives; a frame that hangs idle is ended as frozen, with the estimate in the message', { skip: WIN && 'the stand-in browser is a script' }, async () => {
-  const f = fakeChromium(), restore = env({ P6CLONE_LIVENESS_WINDOW_MS: '300' });
+  const f = fakeChromium(), restore = env({ SCHEDULECRAFT_LIVENESS_WINDOW_MS: '300' });
   try {
     // frameMs 50: 1.5 s of one frame is 30 times the estimate, and it lives (it works)
     assert.equal(await inChromium(f.p, page(f.dir), (ev) => ev('busy'), { frameMs: 50 }), 'done');
@@ -193,7 +193,7 @@ test('a frame estimate is never a limit: a long frame that works lives; a frame 
 });
 
 test('the probe: a failure that is not the graphics side’s is not remembered; a GPU failure is, for the process', { skip: WIN && 'the stand-in browser is a script' }, async () => {
-  const f = fakeChromium(), restore = env({ FAKE_LOG: f.log, P6CLONE_RENDER_GPU: 'on', FAKE_EXIT: '1' });
+  const f = fakeChromium(), restore = env({ FAKE_LOG: f.log, SCHEDULECRAFT_RENDER_GPU: 'on', FAKE_EXIT: '1' });
   resetRendererMemory();
   try {
     const a = await probeRenderer(f.p), b = await probeRenderer(f.p);
@@ -227,7 +227,7 @@ async function duplex() {
 
 test('render_4d: the graphics card’s failure goes again in software with quality and estimate worked out again; any other failure is reported with its cause; a failed card is not tried again', { skip: WIN && 'the stand-in browser is a script', timeout: 300_000 }, async () => {
   const f = fakeChromium(), out = mkdtempSync(join(tmpdir(), 'p6-v044-'));
-  const restore = env({ P6CLONE_CHROMIUM: f.p, FAKE_LOG: f.log, P6CLONE_RENDER_GPU: 'on', FAKE_RENDERER: 'NVIDIA GeForce RTX 4090', FAKE_GPU_FAIL: undefined, P6CLONE_RENDER_DRAFT_MINUTES: undefined });
+  const restore = env({ SCHEDULECRAFT_CHROMIUM: f.p, FAKE_LOG: f.log, SCHEDULECRAFT_RENDER_GPU: 'on', FAKE_RENDERER: 'NVIDIA GeForce RTX 4090', FAKE_GPU_FAIL: undefined, SCHEDULECRAFT_RENDER_DRAFT_MINUTES: undefined });
   resetRendererMemory();
   try {
     const { h } = await duplex();
@@ -243,7 +243,7 @@ test('render_4d: the graphics card’s failure goes again in software with quali
     // a limit the card's estimate is under and the processor's is over
     const gpuMin = renderMinutes('gpu', tris, frames, bytes), softMin = renderMinutes('software', tris, frames, bytes);
     assert.ok(softMin > gpuMin * 2);
-    process.env.P6CLONE_RENDER_DRAFT_MINUTES = String(gpuMin * 1.5);
+    process.env.SCHEDULECRAFT_RENDER_DRAFT_MINUTES = String(gpuMin * 1.5);
     assert.equal((await images('second')).d.quality, 'standard');
 
     // 2. the card loses its WebGL context: the processor draws it, once, and the answer is worked out again for it
@@ -274,7 +274,7 @@ test('render_4d: the graphics card’s failure goes again in software with quali
 
     // 4. the machine runs out of memory: not the card's failure, no retry in software, the cause and the next step
     resetRendererMemory();
-    delete process.env.P6CLONE_RENDER_DRAFT_MINUTES;
+    delete process.env.SCHEDULECRAFT_RENDER_DRAFT_MINUTES;
     process.env.FAKE_GPU_FAIL = 'Error: [browser_out_of_memory] the page ran out of memory';
     const m = runs(f.log).length;
     const oom = await images('oom', { quality: 'standard' });
@@ -292,7 +292,7 @@ test('render_4d: the graphics card’s failure goes again in software with quali
 });
 
 test('render_4d with no Chromium: the client render is estimated as a graphics card and its page is for it', { timeout: 120_000 }, async () => {
-  const restore = env({ P6CLONE_CHROMIUM: undefined, P6CLONE_RENDER_DRAFT_MINUTES: undefined });
+  const restore = env({ SCHEDULECRAFT_CHROMIUM: undefined, SCHEDULECRAFT_RENDER_DRAFT_MINUTES: undefined });
   try {
     const { h } = await duplex();
     const r = await call('render_4d', { handle: h, path: join(mkdtempSync(join(tmpdir(), 'p6-v044c-')), 'x'), kind: 'video', step: 7 });
@@ -301,7 +301,7 @@ test('render_4d with no Chromium: the client render is estimated as a graphics c
     assert.equal(r.d.quality, 'standard');
     assert.equal(r.d.renderer, undefined);
     // a limit the (tiny) estimate is over: the draft's note names the user's graphics card, not the processor
-    process.env.P6CLONE_RENDER_DRAFT_MINUTES = '0.000001';
+    process.env.SCHEDULECRAFT_RENDER_DRAFT_MINUTES = '0.000001';
     const d = await call('render_4d', { handle: h, path: join(mkdtempSync(join(tmpdir(), 'p6-v044c-')), 'x'), kind: 'video', step: 7 });
     assert.equal(d.d.quality, 'draft');
     assert.match(d.d.quality_note, /on the user’s own graphics card/);
@@ -351,7 +351,7 @@ test('the memory ratio is stated once: the need, the cap and the words all come 
 });
 
 test('the Revit reader failing for the disk or for memory is reported with its cause and is never a lesser conversion or a cache entry; its half-written files go', async () => {
-  const f = fakeRevit(), restore = env({ P6CLONE_RVT_WORKER: f.worker, P6CLONE_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc') });
+  const f = fakeRevit(), restore = env({ SCHEDULECRAFT_RVT_WORKER: f.worker, SCHEDULECRAFT_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc') });
   const tmps = () => readdirSync(f.cache).filter((n) => n.endsWith('.tmp'));
   try {
     process.env.FAKE_RVT = 'disk';
@@ -383,7 +383,7 @@ test('the Revit reader failing for the disk or for memory is reported with its c
 });
 
 test('a conversion that succeeds removes the old -rvt1 one; a file already converted opens whatever the size limit says now; model_too_large sends the agent to the project first', async () => {
-  const f = fakeRevit(), restore = env({ P6CLONE_RVT_WORKER: f.worker, P6CLONE_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc'), FAKE_RVT: 'ok' });
+  const f = fakeRevit(), restore = env({ SCHEDULECRAFT_RVT_WORKER: f.worker, SCHEDULECRAFT_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc'), FAKE_RVT: 'ok' });
   try {
     const { fileHash } = await import('../core/bim/model.ts');
     const hash = await fileHash(f.rvt);
@@ -398,7 +398,7 @@ test('a conversion that succeeds removes the old -rvt1 one; a file already conve
     assert.ok(names.includes(`${hash}-rvt1.keep`));
     await call('close', { handle: o.d.handle, owner_key: o.d.owner_key, discard: true });
     // the size limit is lowered below the file: it is converted already, so it opens
-    process.env.P6CLONE_REVIT_MAX_MB = '0.001';
+    process.env.SCHEDULECRAFT_REVIT_MAX_MB = '0.001';
     const again = await call('open_model', { path: f.rvt });
     assert.equal(again.err, false, JSON.stringify(again.d).slice(0, 300));
     await call('close', { handle: again.d.handle, owner_key: again.d.owner_key, discard: true });
@@ -418,7 +418,7 @@ test('a conversion that succeeds removes the old -rvt1 one; a file already conve
     // the skill says the same, in the same order
     const skill = readFileSync(join(ROOT, 'docs', 'platform', '4d-scheduling-skill.md'), 'utf8');
     assert.match(skill, /model_too_large[^\n]*FIRST look in the project's bucket or folder[^\n]*NWC, NWD or IFC export of that same model[^\n]*same file name first[^\n]*Only if none is the same model, ask the user \(pass the error's explain_to_user\)/);
-  } finally { restore(); delete process.env.P6CLONE_REVIT_MAX_MB; }
+  } finally { restore(); delete process.env.SCHEDULECRAFT_REVIT_MAX_MB; }
 });
 
 test('half-written conversions of readers that are gone are swept; a running reader’s are not', () => {
@@ -484,7 +484,7 @@ test('rvtWorker.mjs: a write error or an out-of-memory trap ends the run at once
 // ---- no time limit on the workers, on any platform: their heartbeats (heartbeat.mjs, liveness.ts) ----------------
 
 const STANDIN = (body: string) => { const dir = mkdtempSync(join(tmpdir(), 'p6-standin-')), p = join(dir, 'worker.mjs'); writeFileSync(p, `import { alive, opaque, progress, startHeartbeat, step, tick } from ${JSON.stringify(HB_URL)};\nstartHeartbeat();\n${body}`); return p; };
-const SHORT = { P6CLONE_HEARTBEAT_MS: '100', P6CLONE_LIVENESS_WINDOW_MS: '400', P6CLONE_MACHINE_FACTOR: '1' };
+const SHORT = { SCHEDULECRAFT_HEARTBEAT_MS: '100', SCHEDULECRAFT_LIVENESS_WINDOW_MS: '400', SCHEDULECRAFT_MACHINE_FACTOR: '1' };
 const watched = (script: string) => new Promise<{ code: number | null; stuck: StuckInfo | null; beats: string }>((done) => {
   const child = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...heartbeatEnv() } });
   let stuck: StuckInfo | null = null, text = '';
@@ -513,7 +513,7 @@ test('a worker that progresses slowly but steadily is never ended, however long 
 });
 
 test('the Revit reader and the geometry worker are watched the same way: slow and steady lives, silent is ended with a cause (no time limit)', { timeout: 120_000 }, async () => {
-  const f = fakeRevit(), restore = env({ ...SHORT, P6CLONE_RVT_WORKER: f.worker, P6CLONE_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc') });
+  const f = fakeRevit(), restore = env({ ...SHORT, SCHEDULECRAFT_RVT_WORKER: f.worker, SCHEDULECRAFT_MODEL_CACHE: f.cache, FAKE_IFC: join(FX, 'construction-scheduling-task.ifc') });
   try {
     process.env.FAKE_RVT = 'slow'; // 3 s of steady progress, windows of 400 ms
     assert.match((await rvtToIfc(f.rvt)).ifc, /-rvt2\.ifc$/);
@@ -525,7 +525,7 @@ test('the Revit reader and the geometry worker are watched the same way: slow an
     const geom = (body: string) => { const w = STANDIN(body), d = join(w, '..'); for (const n of ['geomTiles.mjs', 'geomChunk.mjs', 'heartbeat.mjs']) copyFileSync(join(ROOT, 'core', 'bim', n), join(d, n)); return w; }; // beside the tiler and chunker, as the real one is
     const cache = mkdtempSync(join(tmpdir(), 'p6-geomcache-'));
     const opened = async (body: string) => {
-      const r2 = env({ WHIQ_IFC_GEOM_WORKER: geom(body), P6CLONE_MODEL_CACHE: mkdtempSync(join(cache, 'c-')) });
+      const r2 = env({ WHIQ_IFC_GEOM_WORKER: geom(body), SCHEDULECRAFT_MODEL_CACHE: mkdtempSync(join(cache, 'c-')) });
       const copy = join(mkdtempSync(join(tmpdir(), 'p6-geomifc-')), 'm.ifc'); writeFileSync(copy, Buffer.concat([readFileSync(join(FX, 'Duplex_A_20110907.ifc')), Buffer.from(`\n/* ${Math.random()} */\n`)])); // its own content hash: no cached model
       try { const o = await call('open_model', { path: copy }); assert.equal(o.err, false, JSON.stringify(o.d).slice(0, 300)); await call('close', { handle: o.d.handle, owner_key: o.d.owner_key, discard: true }); return o.d; } finally { r2(); }
     };
@@ -559,7 +559,7 @@ test('the Navisworks reader has no fixed 60-minute limit: slow and steady lives,
   const cache = mkdtempSync(join(tmpdir(), 'p6-nwcache-'));
   const nwc = join(mkdtempSync(join(tmpdir(), 'p6-nwsrc-')), 'hello.nwc'); copyFileSync(join(ROOT, 'tests', 'fixtures', 'navisworks', 'hello.nwc'), nwc);
   const run = async (body: string, extra: Record<string, string | undefined> = {}) => {
-    const restore = env({ ...SHORT, P6CLONE_NWD_WORKER: STANDIN(body), P6CLONE_MODEL_CACHE: mkdtempSync(join(cache, 'c-')), ...extra });
+    const restore = env({ ...SHORT, SCHEDULECRAFT_NWD_WORKER: STANDIN(body), SCHEDULECRAFT_MODEL_CACHE: mkdtempSync(join(cache, 'c-')), ...extra });
     try { await nwdToIfc(nwc); return null; } catch (e) { return (e as Error).message; } finally { restore(); }
   };
   assert.match((await run("await new Promise((r) => setTimeout(r, 60000));"))!, /^The Navisworks reader was ended as frozen while starting: no progress for [\d.]+ (?:ms|s|minutes) .*Alternatives: export the model from Navisworks/s);

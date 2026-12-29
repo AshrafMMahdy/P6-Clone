@@ -1,8 +1,8 @@
 // End-to-end: the embedded platform agent's own scheduler tools and code sandbox on the open project, with a scripted
 // stand-in model (fake-model.ts): it saves the open project into the working folder (save, a live tool),
-// opens it in its scheduler (the platform's P6 clone tools: open_file, then project_summary), and runs Python in the code
+// opens it in its scheduler (the platform's ScheduleCraft tools: open_file, then project_summary), and runs Python in the code
 // sandbox (run_code). Each step's result is checked as the model saw it.
-//   node tests/e2e/whiq-tools.ts [--sandbox wsl|pyodide] [--exe <P6 Clone.exe>]   (needs vendor/whiq-agent, and vendor/pyodide)
+//   node tests/e2e/whiq-tools.ts [--sandbox wsl|pyodide] [--exe <ScheduleCraft.exe>]   (needs vendor/whiq-agent, and vendor/pyodide)
 import { _electron as electron } from 'playwright';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,10 +18,10 @@ const fake = await fakeModel((r) => {
   if (!offered(r, 'load_tools')) return { text: 'ok' };
   const done = results(r);
   seen = done;
-  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__p6clone_live__*', 'mcp__p6clone__open_file', 'mcp__p6clone__project_summary', 'run_code'] } };
-  if (done.length === 1) return { call: 'mcp__p6clone_live__save', args: {} };
-  if (done.length === 2) return { call: 'mcp__p6clone__open_file', args: { path: /path\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[1])?.[1] ?? '00_INPUTS/missing.xer' } };
-  if (done.length === 3) return { call: 'mcp__p6clone__project_summary', args: { handle: /handle\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[2])?.[1] ?? 'missing' } };
+  if (done.length === 0) return { call: 'load_tools', args: { names: ['mcp__schedulecraft_live__*', 'mcp__schedulecraft__open_file', 'mcp__schedulecraft__project_summary', 'run_code'] } };
+  if (done.length === 1) return { call: 'mcp__schedulecraft_live__save', args: {} };
+  if (done.length === 2) return { call: 'mcp__schedulecraft__open_file', args: { path: /path\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[1])?.[1] ?? '00_INPUTS/missing.xer' } };
+  if (done.length === 3) return { call: 'mcp__schedulecraft__project_summary', args: { handle: /handle\\*"\s*:\s*\\*"([^"\\]+)/.exec(done[2])?.[1] ?? 'missing' } };
   if (done.length === 4) return { call: 'run_code', args: { language: 'python', code: 'import numpy, pandas\nprint("sandbox-ok", numpy.__version__, int(pandas.DataFrame({"a": [1, 2, 3]}).a.sum()))' } };
   return { text: 'Done: exported, imported, reviewed and computed.' };
 });
@@ -30,9 +30,9 @@ const root = join(import.meta.dirname, '..', '..');
 const profile = mkdtempSync(join(tmpdir(), 'p6whiqt-'));
 // the project's own folder in the data folder (Data/Projects/<Project ID>): the default working folder, no prompt
 const folder = join(profile, 'Data', 'Projects', 'CFC Modified');
-// --exe <P6 Clone.exe>: the packaged program (its resources: agent, engines, models, Pyodide) instead of this checkout
+// --exe <ScheduleCraft.exe>: the packaged program (its resources: agent, engines, models, Pyodide) instead of this checkout
 const exe = process.argv.includes('--exe') ? process.argv[process.argv.indexOf('--exe') + 1] : '';
-const app = await electron.launch({ ...(exe ? { executablePath: exe } : {}), args: [...(exe ? [] : [root]), '--user-data', profile, '--import', join(root, 'Sample XERs/cairo festival city.xer')], cwd: root, chromiumSandbox: true, env: { ...process.env, P6CLONE_SANDBOX: kind } as Record<string, string> });
+const app = await electron.launch({ ...(exe ? { executablePath: exe } : {}), args: [...(exe ? [] : [root]), '--user-data', profile, '--import', join(root, 'Sample XERs/cairo festival city.xer')], cwd: root, chromiumSandbox: true, env: { ...process.env, SCHEDULECRAFT_SANDBOX: kind } as Record<string, string> });
 const win = await app.firstWindow(); const errors: string[] = []; win.on('pageerror', (e) => errors.push(e.message));
 await win.waitForSelector('button:has-text("View Diagnostics...")'); await win.click('button:has-text("Next >")'); await win.click('button:has-text("Finish")'); await win.waitForSelector('.grid-row');
 for (let i = 0; i < 4 && (await win.locator('.dialog').count()); i++) { await win.keyboard.press('Escape'); await win.waitForTimeout(150); }
@@ -62,6 +62,6 @@ await app.close();
 fake.close();
 if (process.exitCode) for (const f of ['agent.log', 'sandbox.log']) {   // what the services said, for a failure
   const p = join(profile, 'whiq', 'logs', f);
-  if (existsSync(p)) console.log(`--- ${f} (last lines about engines)\n` + readFileSync(p, 'utf8').split(/\r?\n/).filter((l) => /p6clone|engine|error|fail/i.test(l)).slice(-25).join('\n'));
+  if (existsSync(p)) console.log(`--- ${f} (last lines about engines)\n` + readFileSync(p, 'utf8').split(/\r?\n/).filter((l) => /schedulecraft|engine|error|fail/i.test(l)).slice(-25).join('\n'));
 }
 rmSync(profile, { recursive: true, force: true });

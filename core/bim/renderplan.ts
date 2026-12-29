@@ -4,12 +4,12 @@
 import { envNumber } from '../env.ts';
 
 export const RENDER_SOFTWARE_TRIANGLES_PER_S = 2.1e6, RENDER_GPU_TRIANGLES_PER_S = 400e6;
-/** Past this many minutes for the full model, quality auto renders a draft (P6CLONE_RENDER_DRAFT_MINUTES overrides it;
+/** Past this many minutes for the full model, quality auto renders a draft (SCHEDULECRAFT_RENDER_DRAFT_MINUTES overrides it;
  *  quality: "standard" or "high" overrides it per call). */
 // AGREED LIMIT (owner, 2026-10-27): 5 minutes (it was 10) — a quality auto render becomes a draft when a standard one would take longer (quality_note says
 // so; quality "standard" or "high" asks for it) — why: the owner's decision of 2026-10-27, marked in item 76 — arbitrary by agreement.
 export const AUTO_DRAFT_MINUTES = 5;
-export const draftLimitMinutes = () => envNumber('P6CLONE_RENDER_DRAFT_MINUTES', AUTO_DRAFT_MINUTES);
+export const draftLimitMinutes = () => envNumber('SCHEDULECRAFT_RENDER_DRAFT_MINUTES', AUTO_DRAFT_MINUTES);
 
 /** Minutes a render takes, from the triangles drawn per frame and the frames, plus loading the tiles (measured on a
  *  509 MB federation, 320 million triangles, 24 frames at 1280x720: 60 min with the processor drawing, about 2 million

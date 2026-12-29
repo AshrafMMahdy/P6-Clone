@@ -9,7 +9,7 @@ import * as F from '../core/analysis/forensic.ts';
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 
 /** The search as it was: for every link a -> b of an activity with another successor and a successor with another predecessor, a walk from the other successors of a looks for b (logicAudit.ts:195-232). The oracle. */

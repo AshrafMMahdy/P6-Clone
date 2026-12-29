@@ -39,7 +39,7 @@ type Session = {
 const SUB: Record<string, string> = { dispatch_agents: 'Sub-agents', handover: 'Handover to a new agent', continue_agent: 'Sub-agent continues', consult_advisor: 'Advisor', summon_council: 'Council of reviewers', start_task: 'Plan', update_plan: 'Plan' };
 /** A tool call as a short line: on-screen work, an engine, a sub-agent or a platform tool. */
 function toolLine(name: string, args: Record<string, any>): string {
-  const live = /^mcp__p6clone_live__(.+)$/.exec(name);
+  const live = /^mcp__schedulecraft_live__(.+)$/.exec(name);
   if (live) {
     // ui by its action (menu path, what is clicked and in which row, the field typed into, the activity selected); the other tools by name
     const act = live[1] === 'ui' ? String(args.action ?? 'screen') : null;
@@ -70,7 +70,7 @@ const openNeeds = (c: Session): Need[] => {
 };
 const spent = (usd: number, tokens: number) => `${usd > 0 ? `$${usd.toFixed(usd < 0.1 ? 4 : 2)} · ` : ''}${tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : tokens} tokens`;
 
-const chatsKey = 'p6clone.whiq.chats';
+const chatsKey = 'schedulecraft.whiq.chats';
 const savedChats = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(chatsKey) ?? '{}'); } catch { return {}; } };
 const saveChat = (key: string, id: string | null) => { try { const m = savedChats(); if (id) m[key] = id; else delete m[key]; localStorage.setItem(chatsKey, JSON.stringify(m)); } catch { /* not kept */ } };
 

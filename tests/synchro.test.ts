@@ -55,7 +55,7 @@ const kb = join(dir, 'bentley-kb-training'), ch = join(kb, 'Challenge Models'), 
 const paths3d = join(ch, 'Challenge Model_3D Paths.sp');
 const schepIfc = join(import.meta.dirname, '..', 'sample 4D', 'ifc-models', 'schependomlaan', 'IFC Schependomlaan.ifc');
 const box = (p: number[]) => { const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity]; for (let k = 0; k < p.length; k += 3) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], p[k + a]); mx[a] = Math.max(mx[a], p[k + a]); } return { mn, mx, size: mx.map((x, a) => x - mn[a]) }; };
-/** the volume a closed set of triangles encloses (the divergence theorem), here, independently of the clone's own */
+/** the volume a closed set of triangles encloses (the divergence theorem), here, independently of ScheduleCraft's own */
 const enclosed = (p: number[], t: number[]) => { let v = 0; for (let k = 0; k < t.length; k += 3) { const a = t[k] * 3, b = t[k + 1] * 3, c = t[k + 2] * 3; v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]); } return v / 6; };
 
 test('the world unit: setting 1 is millimetres, 3 metres; another one, or none, is metres assumed (owner, 2026-11-24)', async () => {
@@ -116,7 +116,7 @@ test('Schependomlaan opened as a model: each of its objects has the box and the 
     const e = byId.get(Number(/\(#(\d+)\)/.exec(o.name)?.[1]));
     if (!e?.bbox || !o.positions.length) continue;
     compared++;
-    // the clone's index is in web-ifc's frame (x, z, -y); SYNCHRO keeps the IFC's own (Z up)
+    // ScheduleCraft's index is in web-ifc's frame (x, z, -y); SYNCHRO keeps the IFC's own (Z up)
     const { mn, mx } = box(o.positions), t = [mn[0], mn[2], -mx[1], mx[0], mx[2], -mn[1]];
     if (t.every((x, i) => Math.abs(x - e.bbox![i]) < 0.002)) boxes++;
     // signed: the 5.1 file winds its meshes inwards, and a closed mesh is turned to face outwards; an open one encloses no

@@ -1,6 +1,6 @@
 // The platform's own code sandbox (vendor/whiq-agent/09 Local Sandbox: Python, shell and Node, each chat in a
 // bubblewrap jail) run inside WSL, when this PC has WSL with bubblewrap and the sandbox's packages set up. The service is
-// copied into the WSL home (~/.p6clone/sandbox, the Linux disk: fast, writable; one folder whatever the platform's version,
+// copied into the WSL home (~/.schedulecraft/sandbox, the Linux disk: fast, writable; one folder whatever the platform's version,
 // its packages set up once and again only when its package list changes), started on a loopback port
 // Windows reaches through WSL's localhost forwarding, and used only once its own self-test proves the jail. It ends
 // with the app: its stdin is a pipe from this process, and the wrapper stops it when that pipe closes.
@@ -29,9 +29,9 @@ function run(cmd: string, args: string[], timeout: number, encoding: BufferEncod
 const bash = (cmd: string, timeout = 60_000) => run('wsl.exe', ['-e', 'bash', '-lc', cmd], timeout);
 
 /** The folder the service lives in inside WSL. */
-export const WSL_HOME = '$HOME/.p6clone/sandbox';
+export const WSL_HOME = '$HOME/.schedulecraft/sandbox';
 
-/** Copy the service in (its few files, every time: the clone's patches change them; the packages in .venv stay) and
+/** Copy the service in (its few files, every time: ScheduleCraft's patches change them; the packages in .venv stay) and
  *  check what it needs: bubblewrap, python3 and the packages (install.sh). */
 export async function prepareWsl(source: string): Promise<{ ok: true } | { ok: false; reason: string; setup?: boolean }> {
   if (process.platform !== 'win32') return { ok: false, reason: 'not Windows' };
@@ -78,5 +78,5 @@ export async function startWslSandbox(source: string, log: (line: string) => voi
 /** The set-up the user runs once, in a console they can see (it asks for their Linux password): bubblewrap and venv
  *  from the distribution, then the sandbox's packages (install.sh: about 600 MB from the internet). */
 export function wslSetupCommand(): string {
-  return `echo "P6 Clone: setting up the code sandbox in WSL (bubblewrap, python3-venv, then about 600 MB of Python packages)."; sudo apt-get install -y bubblewrap python3-venv && bash "${WSL_HOME}/install.sh" && cp "${WSL_HOME}/requirements.txt" "${WSL_HOME}/.requirements.installed"; echo; read -p "Finished. Press Enter, then click Check again in the AI settings." _`;
+  return `echo "ScheduleCraft: setting up the code sandbox in WSL (bubblewrap, python3-venv, then about 600 MB of Python packages)."; sudo apt-get install -y bubblewrap python3-venv && bash "${WSL_HOME}/install.sh" && cp "${WSL_HOME}/requirements.txt" "${WSL_HOME}/.requirements.installed"; echo; read -p "Finished. Press Enter, then click Check again in the AI settings." _`;
 }

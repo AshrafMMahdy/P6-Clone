@@ -1,4 +1,4 @@
-// Navisworks search-set XML is UTF-8 (the clone writes it so, as Navisworks does): set names with an em dash or in
+// Navisworks search-set XML is UTF-8 (ScheduleCraft writes it so, as Navisworks does): set names with an em dash or in
 // Arabic come back as written, so link_by_rules set_name links every activity (it linked 1 of 19 on Aurora when the
 // file was read as latin1).
 import { test } from 'node:test';

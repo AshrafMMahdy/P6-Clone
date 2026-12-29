@@ -1,11 +1,11 @@
 // Where the app keeps its own data (owner, 2026-11-05): in the install folder, beside the program, in folders a person
 // can read, rather than hidden in AppData:
-//   Data\Database      the schedules (p6clone-db.json)
+//   Data\Database      the schedules (schedulecraft-db.json)
 //   Data\Settings      AI settings (the keys still encrypted with Windows' own protection)
 //   Data\Projects\<project>\   each project's agent folder: 00_INPUTS, AI Outputs, Notes (the default working folder)
 //   Data\Agent         the embedded agent's own files (chats, jobs, engines' staging); Data\4D: 4D models and viewers
 //   Data\Cache, Data\Logs
-// The root: P6CLONE_DATA; else, for a run with --user-data <dir> (tests, automation), <dir>\Data; else beside the program
+// The root: SCHEDULECRAFT_DATA; else, for a run with --user-data <dir> (tests, automation), <dir>\Data; else beside the program
 // (the packaged exe's folder; the repository in a development run). When that folder cannot be written (an install
 // under Program Files), AppData keeps it and the reason is logged. Chromium's own files (caches, and "Local State",
 // which unlocks the encrypted keys) stay in AppData.
@@ -27,7 +27,7 @@ function writable(dir: string): boolean {
 export function dataRoot(): string {
   if (root) return root;
   const argv = process.argv, i = argv.indexOf('--user-data');
-  const wanted = process.env.P6CLONE_DATA
+  const wanted = process.env.SCHEDULECRAFT_DATA
     || (i > 0 && argv[i + 1] ? join(argv[i + 1], 'Data')
     : app.isPackaged ? join(dirname(process.execPath), 'Data') : join(app.getAppPath(), 'Data'));
   if (writable(wanted)) root = wanted;
@@ -43,7 +43,7 @@ export const dataFile = (...parts: string[]): string => { const f = join(dataRoo
 // (in this order: the agent's logs and caches leave its folder before the rest of it becomes Agent; the panel's own chats of the
 // old model loop are not moved: nothing reads them now, item 26)
 const LEGACY: [string, string[]][] = [
-  ['p6clone-db.json', ['Database', 'p6clone-db.json']],
+  ['schedulecraft-db.json', ['Database', 'schedulecraft-db.json']],
   ['ai-assistant.json', ['Settings', 'ai-assistant.json']],
   ['models-dev.json', ['Cache', 'models-dev.json']],
   ['4d', ['4D']],

@@ -1,5 +1,5 @@
 // Package the app as a normal Windows program folder (no installer, no extra tools):
-// release/P6 Clone/P6 Clone.exe plus a shortcut with the app icon. Uses Electron's own prebuilt runtime.
+// release/ScheduleCraft/ScheduleCraft.exe plus a shortcut with the app icon. Uses Electron's own prebuilt runtime.
 // Usage: node scripts/package.mjs
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -12,12 +12,12 @@ import { copyWhiqAgent } from './whiq-agent-files.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 execFileSync(process.execPath, [join(root, 'scripts/build.mjs')], { stdio: 'inherit' });
 
-const out = join(root, 'release', 'P6 Clone');
+const out = join(root, 'release', 'ScheduleCraft');
 // a fresh program folder, but its Data folder (the user's projects, settings and the agent's files, main/dataPaths.ts) stays
 if (existsSync(out)) for (const f of readdirSync(out)) if (f !== 'Data') rmSync(join(out, f), { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, 'node_modules/electron/dist'), out, { recursive: true });
-renameSync(join(out, 'electron.exe'), join(out, 'P6 Clone.exe'));
+renameSync(join(out, 'electron.exe'), join(out, 'ScheduleCraft.exe'));
 rmSync(join(out, 'resources', 'default_app.asar'), { force: true });
 
 const app = join(out, 'resources', 'app');
@@ -42,10 +42,10 @@ cpSync(join(root, 'vendor', 'pyodide'), join(out, 'resources', 'pyodide'), { rec
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 // same name as the development build, so both use the same saved database
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: pkg.name, version: pkg.version, description: pkg.description, main: 'dist/main.cjs' }, null, 2));
-writeFileSync(join(out, 'P6 Clone.ico'), iconIco());
+writeFileSync(join(out, 'ScheduleCraft.ico'), iconIco());
 
 // a shortcut with the icon, next to the exe (copy it to the Desktop or Start menu if wanted)
-const lnk = join(root, 'release', 'P6 Clone.lnk');
-const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk.replace(/'/g, "''")}');$s.TargetPath='${join(out, 'P6 Clone.exe').replace(/'/g, "''")}';$s.WorkingDirectory='${out.replace(/'/g, "''")}';$s.IconLocation='${join(out, 'P6 Clone.ico').replace(/'/g, "''")},0';$s.Description='Primavera P6 Professional (Clone)';$s.Save()`;
+const lnk = join(root, 'release', 'ScheduleCraft.lnk');
+const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk.replace(/'/g, "''")}');$s.TargetPath='${join(out, 'ScheduleCraft.exe').replace(/'/g, "''")}';$s.WorkingDirectory='${out.replace(/'/g, "''")}';$s.IconLocation='${join(out, 'ScheduleCraft.ico').replace(/'/g, "''")},0';$s.Description='ScheduleCraft';$s.Save()`;
 if (process.platform === 'win32') execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'inherit' });
 console.log(`packaged: ${out}${existsSync(lnk) ? `\nshortcut: ${lnk}` : ''}`);

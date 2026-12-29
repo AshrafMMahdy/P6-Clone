@@ -1,5 +1,5 @@
 // Item 29.7 (owner 2026-11-30: "make sure it doesn't 'choke' the VM resources, so the -1 vCPU limit thing is fine"): levelled Monte Carlo runs
-// go at most the CPU count less one at once (P6CLONE_LEVELED_RUNS here: 1, as on the 2-vCPU server); another waits its turn, says so on its
+// go at most the CPU count less one at once (SCHEDULECRAFT_LEVELED_RUNS here: 1, as on the 2-vCPU server); another waits its turn, says so on its
 // job, starts when the first ends, and a cancel while it waits ends it with nothing run. A stopped levelled run resumes only levelled.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { setRoots } from '../mcp/runtime.ts';
 
 setRoots(join(import.meta.dirname, '..'), mkdtempSync(join(tmpdir(), 'p6-mc-turn-')));
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
-process.env.P6CLONE_LEVELED_RUNS = '1';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_LEVELED_RUNS = '1';
 const call = async (name: string, args: Record<string, unknown>) => {
   const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
   const r = await callTool(name, args);
@@ -27,7 +27,7 @@ test('a second levelled run waits its turn and says so; it starts when the first
   const ja = (await call('monte_carlo', { handle: a.handle, level: true, iterations: 1000, seed: 1, async: true, ...est })).d.job_id;
   await until(ja, (s) => /of 1000 iterations/.test(s.progress ?? ''));
   const jb = (await call('monte_carlo', { handle: b.handle, level: true, iterations: 1000, seed: 1, async: true, ...est })).d.job_id;
-  const waiting = await until(jb, (s) => /^waiting: 1 levelled Monte Carlo run already takes the 1 place this server gives them \(set by P6CLONE_LEVELED_RUNS\)/.test(s.progress ?? ''));
+  const waiting = await until(jb, (s) => /^waiting: 1 levelled Monte Carlo run already takes the 1 place this server gives them \(set by SCHEDULECRAFT_LEVELED_RUNS\)/.test(s.progress ?? ''));
   assert.match(waiting.progress, /it starts when one finishes/);
   // while it waits it holds neither its project nor its memory: its project answers at once (the blind review of 29.7)
   const t0 = Date.now(), rt = await call('read_table', { handle: b.handle, table: 'PROJECT' });

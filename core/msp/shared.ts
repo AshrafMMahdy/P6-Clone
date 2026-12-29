@@ -37,7 +37,7 @@ export interface MCal {
 /** P6 values carried in MS Project custom fields. */
 export interface P6Extra { activityId?: string; taskType?: string; cstr?: string; cstr2?: string; durType?: string; calName?: string }
 
-export interface MPred { uid: string; type: RelType; lagHrs: number; /** percentage lag (MS Project only), resolved against the predecessor duration */ lagPct?: number; /** the file's own lag (the LinkLag text and the LagFormat number), kept where the clone converts it to hours: a percentage or elapsed lag */ lagFile?: { value: string; format: string } }
+export interface MPred { uid: string; type: RelType; lagHrs: number; /** percentage lag (MS Project only), resolved against the predecessor duration */ lagPct?: number; /** the file's own lag (the LinkLag text and the LagFormat number), kept where ScheduleCraft converts it to hours: a percentage or elapsed lag */ lagFile?: { value: string; format: string } }
 
 export interface MTask {
   uid: string;
@@ -70,7 +70,7 @@ export interface MTask {
   udf?: [fieldId: string, value: string][];
   preds: MPred[];
   /** read from MSPDI: the task as written (keep.ts); written from this TASK or (summary) PROJWBS row; its links in
-   *  the order of its <PredecessorLink> elements (null: one the clone does not read) */
+   *  the order of its <PredecessorLink> elements (null: one ScheduleCraft does not read) */
   keep?: Kept; row?: Row; links?: (MPred | null)[];
 }
 
@@ -102,7 +102,7 @@ export interface MProject {
   /** The file's currency (Project CurrencyCode, CurrencySymbol, CurrencyDigits): P6's base currency of the converted file. */
   currency?: { code: string; symbol?: string; digits?: number; position?: number };
   criticalHrs: number;
-  /** whose rules made the dates: a P6 build (written by the clone from P6) or Microsoft Project (resume: its rule for
+  /** whose rules made the dates: a P6 build (written by ScheduleCraft from P6) or Microsoft Project (resume: its rule for
    *  the remaining work of started tasks) */
   rules?: { ver?: string; legacy?: boolean; known?: boolean; resume?: boolean };
   calendars: MCal[];
@@ -111,7 +111,7 @@ export interface MProject {
   assignments: MAssign[];
   /** read from MSPDI: the custom fields that become P6 custom fields */
   custom?: MCustom[];
-  /** read from MSPDI: the project's own elements, the elements that are not rows, whether the clone's custom fields
+  /** read from MSPDI: the project's own elements, the elements that are not rows, whether ScheduleCraft's custom fields
    *  were in the file; written from this PROJECT row */
   keep?: ProjectKept; row?: Row;
 }
@@ -542,7 +542,7 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
       push('TASKPRED', { task_pred_id: String(++relId), task_id: succ.task_id, pred_task_id: pred.task_id, proj_id: pid, pred_proj_id: pid, pred_type: `PR_${p.type}`, lag_hr_cnt: p6num(p.lagHrs), ...(p.lagFile ? { _msp_lag_value: p.lagFile.value, _msp_lag_format: p.lagFile.format, ...(p.lagPct != null ? { _msp_lag_percent: String(p.lagPct) } : {}) } : {}) });
       imported.add(p);
     }
-    // each <PredecessorLink> of the file: the link it became ('': one the clone did not import), so that a save keeps
+    // each <PredecessorLink> of the file: the link it became ('': one ScheduleCraft did not import), so that a save keeps
     // the links an edit did not touch as they were written (lag formats, links to summary tasks, other projects)
     if (t.links) { addField(table(db, 'TASK'), '_msp_links'); succ._msp_links = JSON.stringify(t.links.map((p) => (p && imported.has(p) ? linkKey(p.uid, `PR_${p.type}`, p6num(p.lagHrs)) : ''))); }
   }
@@ -606,7 +606,7 @@ export function projectToDb(m: MProject, findings: Finding[], source: string): D
     // a material's Units are its quantity: its per-hour figure is the quantity over the activity's hours. With no hours to spread it over (a zero-duration
     // activity) the file's Units are taken as P6 takes them on import, as the Planned Units / Time (Oracle's MS Project XML data map: Units -> Planned
     // Units / Time) — item 26.4: a material with no quantity on a zero-duration activity read back as 1 an hour, where P6's file held 0.
-    // (And a file of the clone from before wrote a material's Units as the figure per hour: the same reading.)
+    // (And a file of ScheduleCraft from before wrote a material's Units as the figure per hour: the same reading.)
     const material = mspType.get(a.resUid) === 'material';
     const units = material && a.workHrs != null && durH > 0 ? target / durH : a.units ?? (durH > 0 ? target / durH : 1);
     const actCost = a.actualCost ?? 0;

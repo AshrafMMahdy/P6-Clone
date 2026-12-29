@@ -1,8 +1,8 @@
 # rvt-rs, WebAssembly build (Revit files for 4D)
 
 rvt-rs (https://github.com/DrunkOnJava/rvt-rs, Apache-2.0: LICENSE, NOTICE), a clean-room reader for Revit `.rvt` /
-`.rfa` files, used to turn a Revit model into IFC4 when it is opened (`../rvtWorker.mjs`), with the clone's changes in
-`p6clone.patch` (each changed place is marked "P6 Clone"). They change what memory a read takes, not what it reads:
+`.rfa` files, used to turn a Revit model into IFC4 when it is opened (`../rvtWorker.mjs`), with ScheduleCraft's changes in
+`schedulecraft.patch` (each changed place is marked "ScheduleCraft"). They change what memory a read takes, not what it reads:
 the IFC it writes is the same text, byte for byte, as the unmodified build's (checked on three projects):
 
 - `rvtToIfcStream(bytes, mode, revitPropertySets)`: the model is exported and written as IFC4 to
@@ -22,10 +22,10 @@ WebAssembly memory 236 -> 147 MB for the 19 MB one. What is left is the file and
 rvt-rs scans as a whole: about 8x the file in all (`REVIT_MEMORY_PER_BYTE` in `../rvt.ts`, where it is stated once), so
 reading tops out near 450 MB of `.rvt` (WebAssembly's 4 GB / 8, with a margin).
 
-Built from tag `v0.10.0` (commit `0cd60b7`, rvt 0.10.0, 2026-10-27) with `p6clone.patch` applied:
+Built from tag `v0.10.0` (commit `0cd60b7`, rvt 0.10.0, 2026-10-27) with `schedulecraft.patch` applied:
 
 ```
-git clone https://github.com/DrunkOnJava/rvt-rs && cd rvt-rs && git checkout v0.10.0 && git apply <here>/p6clone.patch
+git clone https://github.com/DrunkOnJava/rvt-rs && cd rvt-rs && git checkout v0.10.0 && git apply <here>/schedulecraft.patch
 rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal   # rustc 1.99.1
 rustup target add wasm32-unknown-unknown --toolchain stable-x86_64-pc-windows-gnu
 cargo +stable-x86_64-pc-windows-gnu build -p rvt-wasm --release --target wasm32-unknown-unknown --locked

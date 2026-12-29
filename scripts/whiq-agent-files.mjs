@@ -1,7 +1,7 @@
 // The embedded platform agent beside a packaged app (resources/whiq-agent): its fetched tree (vendor/whiq-agent, see
 // fetch-whiq-agent.mjs) without the 700 MB of node_modules it was built with, and in their place only the packages its
 // server bundles and the router load at run time (the bundles keep npm packages external), with their dependencies.
-// The engines (Word, Excel, PowerPoint, PDF, DWG crafts and this app's own p6clone) and the platform's sandbox service
+// The engines (Word, Excel, PowerPoint, PDF, DWG crafts and this app's own schedulecraft) and the platform's sandbox service
 // travel as they are. Dev-only parts (the web front end's sources, vite) stay behind.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';

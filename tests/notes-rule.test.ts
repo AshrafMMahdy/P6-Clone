@@ -15,7 +15,7 @@ const ROW_KEYS = new Set(['message', 'detail', 'reason', 'where', 'what', 'descr
 const BANNED_FIELDS = new Set(['note', 'warnings', 'method', 'definition', 'logic_definitions', 'tell_the_user', 'es_note', 'es_reason', 'histogram_note', 'best_note', 'stats_note', 'data_date_note', 'data_dates_note', 'status_dates_note', 'partial_note', 'redone_note', 'kept_note', 'refused_note', 'over_limit_note', 'warnings_note', 'volume_note', 'sign_note', 'days_are', 'basis_note', 'resources_order_note', 'periods_note', 'answer_note', 'quality_note', 'calendar_note', 'prefixed_note', 'geometry_note', 'activities_note_all']);
 const WORDS = /\bthe source\b|Bellator|\bplatform\b|\btask_id\b|\bproj_id\b|\bwbs_id\b|\brsrc_id\b|\bclndr_id\b|internal id/i;
 /** A table or column name of the file in a sentence (the agent knows Activities, Resources and P6's field names, never the table or column the file keeps them in): table names in capitals, a *_id / *_flag / *_cnt / *_date column
- *  (except the arguments a tool takes: data_date, status_date, job_id), and the clone's internal names. */
+ *  (except the arguments a tool takes: data_date, status_date, job_id), and ScheduleCraft's internal names. */
 const TABLE_COLUMN = /\b(?:TASK|TASKPRED|TASKRSRC|PROJWBS|PROJECT|RSRC|RSRCRATE|CALENDAR|ERMHDR|UDFTYPE|PROJCOST|ROLES|RSRCROLE)\b|\b(?!data_date\b|status_date\b|job_id\b)[a-z]+(?:_[a-z]+)*_(?:id|flag|cnt|date)\b/;
 /** A raw handle, or an absolute path of a temporary folder (a cut list's note names its result file: that one is the exception). */
 const RAW = /\bh_[A-Za-z0-9_-]{8,}|\/tmp\/|\/var\/folders|\\Temp\\|p6-test-|p6-notes|p6-fix3/;

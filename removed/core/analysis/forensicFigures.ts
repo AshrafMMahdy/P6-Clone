@@ -31,7 +31,7 @@ export interface FloatFigures {
 
 /** Counts and shares of critical, negative-float and near-critical activities, from P6's stored total float (in working days of each activity's calendar) and its critical flag
  *  (ctx.isCritical: the project's own rule, total float within its critical-float limit, or the longest path). Negative = total float below 0; near-critical = not critical and
- *  0 < float <= nearCriticalDays (float.ts:37-40). The source counts every task of its input; the clone counts incomplete work only (a finished activity has no float to count) and leaves out
+ *  0 < float <= nearCriticalDays (float.ts:37-40). The source counts every task of its input; ScheduleCraft counts incomplete work only (a finished activity has no float to count) and leaves out
  *  WBS summaries and level of effort, whose float is not their own. */
 export function floatFigures(s: Scope, nearCriticalDays = NEAR_CRITICAL_DAYS): Assessed<FloatFigures> {
   const open = s.tasks.filter((t) => !isWbs(t) && !isLoe(t) && !isDone(t));
@@ -67,7 +67,7 @@ export interface LogicFigures {
   open_ends: number;
   /** activities with a negative-lag / positive-lag predecessor link (logicMetrics.ts:54-55) */
   leads: Offender[]; lags: Offender[];
-  /** activities with a hard constraint (the DCMA set: Start/Finish On, On or Before, Mandatory; logicMetrics.ts:80-82, with the clone's DCMA_HARD) */
+  /** activities with a hard constraint (the DCMA set: Start/Finish On, On or Before, Mandatory; logicMetrics.ts:80-82, with ScheduleCraft's DCMA_HARD) */
   hard_constraints: Offender[];
   /** started while a finish-to-start predecessor has not finished (logicAudit.ts:64-78; the rule of review.ts) */
   out_of_sequence: Offender[];

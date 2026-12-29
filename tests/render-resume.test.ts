@@ -29,9 +29,9 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { err, d };
 };
 if (!existsSync(join(import.meta.dirname, '..', 'dist-viewer', 'viewer4d.js'))) spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'build-viewer4d.mjs')]);
-const CHROME = [process.env.P6CLONE_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
-if (CHROME) process.env.P6CLONE_CHROMIUM = CHROME;
-const FFMPEG = [process.env.P6CLONE_FFMPEG, ...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').map((d) => join(d, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'))].find((p) => p && existsSync(p));
+const CHROME = [process.env.SCHEDULECRAFT_CHROMIUM, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
+if (CHROME) process.env.SCHEDULECRAFT_CHROMIUM = CHROME;
+const FFMPEG = [process.env.SCHEDULECRAFT_FFMPEG, ...(process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').map((d) => join(d, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'))].find((p) => p && existsSync(p));
 const env = (vars: Record<string, string | undefined>) => {
   const was = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
   for (const [k, v] of Object.entries(vars)) { if (v == null) delete process.env[k]; else process.env[k] = v; }
@@ -580,7 +580,7 @@ test('video: the graphics card fails part-way and the processor would pick anoth
   const { h } = await duplex();
   const out = mkdtempSync(join(tmpdir(), 'p6-rr-g-'));
   // (auto quality: the full model fits the limit on the graphics card, the processor's estimate does not, so a re-plan would be a 480p draft of boxes)
-  const back = env({ P6CLONE_RENDER_DRAFT_MINUTES: '0.12' }), back2 = hook({ failAtFrame: 4, failCode: 'webgl_context_lost' });
+  const back = env({ SCHEDULECRAFT_RENDER_DRAFT_MINUTES: '0.12' }), back2 = hook({ failAtFrame: 4, failCode: 'webgl_context_lost' });
   let r;
   const args = { handle: h, path: out, kind: 'video', file_name: 'gpu', step: 2, fps: 1 };
   try { r = await call('render_4d', args); } finally { back(); back2(); }
@@ -609,7 +609,7 @@ test('video: the graphics card fails part-way and the processor would pick anoth
 
 test('video as WebM (a browser without H.264): runs join as WebM, and ffmpeg makes the one MP4 of the joined video; no parts are left either way', { skip: (!CHROME && 'no Chromium here') || (!FFMPEG && 'no ffmpeg here'), timeout: 600_000 }, async () => {
   const { h } = await duplex();
-  const back = env({ P6CLONE_RECORD_WEBM: '1', P6CLONE_FFMPEG: FFMPEG });
+  const back = env({ SCHEDULECRAFT_RECORD_WEBM: '1', SCHEDULECRAFT_FFMPEG: FFMPEG });
   try {
     // WebM asked for: fails part-way, resume joins the kept WebM run and the new one
     const outW = mkdtempSync(join(tmpdir(), 'p6-rr-w-'));
@@ -701,7 +701,7 @@ test('a cancel while the runs are being joined still returns the partial result,
   let done;
   try { done = await call('render_4d', { ...args, resume: r.resume }); } finally { back2(); }
   assert.equal(done.err, false, JSON.stringify(done.d).slice(0, 400));
-  assert.match(basename(seen!.file), /\.p6clone-tmp$/);
+  assert.match(basename(seen!.file), /\.schedulecraft-tmp$/);
   assert.deepEqual(seen!.names.filter((n) => /^joined\.(mp4|webm)$/.test(n)), [], 'no joined video under its own name before it is checked');
   assert.equal(done.d.resumed_frames, r.frames_total, 'nothing drawn again');
   assert.equal((await probeVideo(done.d.written[0])).frames, r.frames_total);
@@ -840,7 +840,7 @@ test('a resume adopts the picture the kept render was drawn with: auto picks a d
   const out = mkdtempSync(join(tmpdir(), 'p6-rr-a-'));
   const args = { handle: h, path: out, kind: 'video', file_name: 'au', step: 2, fps: 1 };
   // the first call: any full render is too long for auto, so it is a draft (854x480 boxes); it fails part-way
-  const back = env({ P6CLONE_RENDER_DRAFT_MINUTES: '0.00001' }), back2 = hook({ failAtFrame: 4 });
+  const back = env({ SCHEDULECRAFT_RENDER_DRAFT_MINUTES: '0.00001' }), back2 = hook({ failAtFrame: 4 });
   let failed;
   try { failed = await call('render_4d', args); } finally { back(); back2(); }
   assert.equal(failed.err, true, JSON.stringify(failed.d).slice(0, 300));
@@ -855,7 +855,7 @@ test('a resume adopts the picture the kept render was drawn with: auto picks a d
   assert.match(String(r.d.quality_note), /not decided again/);
   assert.equal((await probeVideo(r.d.written[0])).frames, failed.d.error.frames_total);
   // what the caller does give still counts: another size is a mismatch
-  const f2 = env({ P6CLONE_RENDER_DRAFT_MINUTES: '0.00001' }), f3 = hook({ failAtFrame: 4 });
+  const f2 = env({ SCHEDULECRAFT_RENDER_DRAFT_MINUTES: '0.00001' }), f3 = hook({ failAtFrame: 4 });
   let again;
   try { again = await call('render_4d', { ...args, file_name: 'au2' }); } finally { f2(); f3(); }
   const bad = await call('render_4d', { ...args, file_name: 'au2', width: 1280, height: 720, resume: again.d.error.resume });
@@ -878,7 +878,7 @@ test('resume given with no Chromium (the client route): the answer says it was n
   const out = mkdtempSync(join(tmpdir(), 'p6-rr-n-'));
   const parts = join(out, 'plan.parts'); mkdirSync(parts, { recursive: true });
   writeFileSync(join(parts, 'render.json'), '{"keep":"me"}'); writeFileSync(join(parts, 'run-0001.mp4'), 'kept');
-  const back = env({ P6CLONE_CHROMIUM: undefined });
+  const back = env({ SCHEDULECRAFT_CHROMIUM: undefined });
   try {
     const r = await call('render_4d', { handle: h, path: out, kind: 'video', file_name: 'plan', resume: join(parts, 'render.json'), ...small });
     assert.equal(r.err, false, JSON.stringify(r.d).slice(0, 300));

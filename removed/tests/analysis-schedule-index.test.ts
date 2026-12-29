@@ -17,7 +17,7 @@ import { scheduleIndex, logicFindings, shapeScheduleIndex } from '../core/analys
 import * as B from './benchmark-fixtures.ts';
 import { sampleCopy, testRoots } from './helpers.ts';
 
-process.env.P6CLONE_COMPUTE_WORKERS = '0';
+process.env.SCHEDULECRAFT_COMPUTE_WORKERS = '0';
 testRoots();
 const golden = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'benchmark-golden.json'), 'utf8'));
 const G = (fixture: string, section: string) => golden[fixture][section];
@@ -121,7 +121,7 @@ test('risk: the resource sub-metric equals the source\'s 65 on overAllocated (Cr
 });
 
 test('risk: EXPECTED DIFFERENCES from the source\'s numbers, each with its reason', () => {
-  // 1. no resource in the file: the source scores the resource sub-metric (0 or its coverage part, with capacity 1 for any name); the clone has nothing to assess and says so, so its composite is over fewer sub-metrics
+  // 1. no resource in the file: the source scores the resource sub-metric (0 or its coverage part, with capacity 1 for any name); ScheduleCraft has nothing to assess and says so, so its composite is over fewer sub-metrics
   const d = scheduleIndex(B.delayed().db, {}), src = G('delayed', 'risk_index_status').data.schedule_risk_index;
   assert.equal(d.risk.sub_metrics.resource.active, false);
   assert.match(d.risk.sub_metrics.resource.reason!, /no resource is assigned to an activity/);
@@ -130,18 +130,18 @@ test('risk: EXPECTED DIFFERENCES from the source\'s numbers, each with its reaso
   assert.equal(src.score, 25);
   assert.equal(d.risk.assessed_sub_metrics, 4);
   assert.deepEqual(d.risk.left_out.map((l) => l.sub_metric), ['resource']);
-  // 2. the data date: the source skips progress integrity without a status_date argument; the clone has the file's own data date (the project was scheduled at it), so the sub-metric is assessed (cleanChain: 4 activities,
+  // 2. the data date: the source skips progress integrity without a status_date argument; ScheduleCraft has the file's own data date (the project was scheduled at it), so the sub-metric is assessed (cleanChain: 4 activities,
   //    none progressed, nothing in the future or past of 5 Jan: 0 anomalies)
   const c = scheduleIndex(B.cleanChain().db, {});
   assert.equal(c.risk.sub_metrics.progress_integrity.active, true);
   assert.equal(score(c, 'progress_integrity'), 0);
   assert.equal(G('cleanChain', 'risk_index').data.sub_metrics.progress_integrity_risk.active, false, 'the source: no status_date, skipped');
-  // 3. a status date later than the file's own schedule: the forecast dates of work not yet done lie before it (a stale schedule), which the clone flags (progress rule 005); the source's fixture has no forecast dates.
+  // 3. a status date later than the file's own schedule: the forecast dates of work not yet done lie before it (a stale schedule), which ScheduleCraft flags (progress rule 005); the source's fixture has no forecast dates.
   //    cleanChain at 20 Jan: T1 starts 5 Jan and T2 10 Jan, both before 20 Jan and not done: 2 medium anomalies (0.4 each) over 3 activities examined (M1 is a milestone): 100 x (1 - 0.8/3) = 73.3 -> risk 26.7
   const late = scheduleIndex(B.cleanChain().db, { statusDate: at('2026-01-20') });
   assert.equal(score(late, 'progress_integrity'), 26.7);
   assert.equal(G('cleanChain', 'risk_index_status').data.sub_metrics.progress_integrity_risk.score, 0);
-  // 4. the fixtures withLogicIssues and gamingCurrent: the source's fixtures carry resources (a resource R; Crew), the clone's rebuilds carry none for these: resource not assessed instead of the source's 65 / 35
+  // 4. the fixtures withLogicIssues and gamingCurrent: the source's fixtures carry resources (a resource R; Crew), ScheduleCraft's rebuilds carry none for these: resource not assessed instead of the source's 65 / 35
   assert.equal(scheduleIndex(B.withLogicIssues().db, {}).risk.sub_metrics.resource.active, false);
   assert.equal(G('withLogicIssues', 'risk_index_status').data.sub_metrics.resource_risk.score, 65);
 });
@@ -250,7 +250,7 @@ test('resource: no limit set = left out of over-allocation (as the histogram lea
 
 // ------------------------------------------------------------------------------------------------ one BEI, one resource population
 
-test('the BEI is the clone\'s one BEI: equal to dcma_14\'s on a baseline file and on the delayed fixture; the coverage gap equals dcma_14 check 10', () => {
+test('the BEI is ScheduleCraft\'s one BEI: equal to dcma_14\'s on a baseline file and on the delayed fixture; the coverage gap equals dcma_14 check 10', () => {
   for (const [name, db] of [['Tower-A', readXerFile(sampleCopy('Tower-A.xer')).db], ['delayed', B.delayed().db]] as const) {
     const s = makeScope(db, { calendarDays: true });
     const bls = new Map(s.projs.map((p) => [p.proj_id, baselineOf(db, p, 'project')]));

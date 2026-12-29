@@ -1,5 +1,5 @@
 // Export… on the analysis panels: asks for a folder, then runs the analysis tool with `export: <folder>` in a child process
-// (dist/p6clone-mcp-app.cjs, main/analysis-export.ts) on a snapshot of the app's saved database, so a long tool never blocks the window.
+// (dist/schedulecraft-mcp-app.cjs, main/analysis-export.ts) on a snapshot of the app's saved database, so a long tool never blocks the window.
 // The renderer has saved the database just before (renderer/views/ExportButton.tsx), so the export holds the screen's unsaved edits.
 // A panel whose analysis is too heavy for the window (Level resources) runs its tool the same way, without export, and shows the
 // tool's answer (analysis:run). One child at a time for the whole app (an export or a run); it can be cancelled (the child's whole
@@ -22,7 +22,7 @@ import { WINDOW_HEAP_MB } from './heap.ts';
 export type { ExportAnswer };
 
 /** The child's own file, beside this bundle (dist/ in development and in the packaged app). */
-const ENTRY = () => join(__dirname, 'p6clone-mcp-app.cjs');
+const ENTRY = () => join(__dirname, 'schedulecraft-mcp-app.cjs');
 
 /** The export or run that is going: its tool, its child, its private folder, whether it was cancelled, and whether it is an export. */
 type Current = { tool: string; id?: string; child: ChildProcess | null; dir: string | null; cancelled: boolean; ended: boolean; exporting: boolean; keepWork: boolean };
@@ -54,10 +54,10 @@ function runChild(req: ExportRequest, dir: string, onProgress?: (p: { done: numb
   return new Promise((resolve) => {
     // -e: process.argv[1] stays empty, so the server module does not start its own stdio server (it does when argv[1] names it)
     // cwd and TEMP: the export's private folder, where a long run keeps its work in progress (Monte Carlo iterations, scenarios)
-    // the .mpp reader in the packaged app is the one the p6clone engine ships (the repository's .cache/mpxj in development)
-    const mpxj = app.isPackaged ? { P6CLONE_MPXJ: join(process.resourcesPath, 'whiq-agent', 'engines', 'p6clone', 'mpxj') } : {};
+    // the .mpp reader in the packaged app is the one the schedulecraft engine ships (the repository's .cache/mpxj in development)
+    const mpxj = app.isPackaged ? { SCHEDULECRAFT_MPXJ: join(process.resourcesPath, 'whiq-agent', 'engines', 'schedulecraft', 'mpxj') } : {};
     // the child's heap and memory budget are the window's (a project the window holds is not refused here)
-    const child = spawn(process.execPath, [`--max-old-space-size=${WINDOW_HEAP_MB}`, '-e', `require(${JSON.stringify(entry)})`], { cwd: dir, env: { ...process.env, ...mpxj, P6CLONE_MEM_BUDGET_MB: String(WINDOW_HEAP_MB), ELECTRON_RUN_AS_NODE: '1', TEMP: dir, TMP: dir, TMPDIR: dir }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, [`--max-old-space-size=${WINDOW_HEAP_MB}`, '-e', `require(${JSON.stringify(entry)})`], { cwd: dir, env: { ...process.env, ...mpxj, SCHEDULECRAFT_MEM_BUDGET_MB: String(WINDOW_HEAP_MB), ELECTRON_RUN_AS_NODE: '1', TEMP: dir, TMP: dir, TMPDIR: dir }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     if (current) current.child = child;
     // stdout: progress lines ({"progress": ...}), then the answer (the last line)
     const others: string[] = [], err: Buffer[] = [];

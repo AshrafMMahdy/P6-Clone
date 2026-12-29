@@ -2,7 +2,7 @@
 // crashed) and a placement priority so the resource-limited schedule finishes soonest. Ported from the platform
 // (reasonerFeatures.ts, sgs.ts, reasonerOnnx.ts): the features must match training exactly. What changed on the way in:
 // the instance comes from the project's own remaining durations, calendars, assignments and Max Units/Time; the
-// sample count and seed are parameters; the best proposal is then checked with the clone's own P6 leveler, against
+// sample count and seed are parameters; the best proposal is then checked with ScheduleCraft's own P6 leveler, against
 // P6's leveling with the project's leveling settings, so the answer is in real dates. Inference is passed in (infer), so this file stays pure: the
 // MCP server and CLI run the model in Node (hrmRuntime.ts), the desktop app through its main process.
 import { maxOf, minOf } from '../arrays.ts';
@@ -105,7 +105,7 @@ function descendantRows(succ: number[][], order: number[]) {
 }
 
 /** The four classic priority rules, exactly as the research code computes them (baselines.py _priority_from_rule: a higher number is
- *  placed first), on the clone's instance. Like the research they read the precedence structure (who comes before whom), not the link
+ *  placed first), on ScheduleCraft's instance. Like the research they read the precedence structure (who comes before whom), not the link
  *  types or lags: the placement that follows (serialSgs) honours those. A duration is taken over every mode the activity has.
  *  LFT: the latest finish of a backward pass on each activity's shortest duration, negated (the most urgent first). MTS: the number of
  *  activities that follow it, through any chain. GRPW: its longest duration plus that number. SPT: its shortest duration, negated. */

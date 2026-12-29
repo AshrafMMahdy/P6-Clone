@@ -205,7 +205,7 @@ function writeExport(tool: string, arg: unknown, full: unknown, tables: Table[],
   return { folder, files, ...used, ...(replaced && when ? { replaced: { files: replaced, written: when.toISOString() } } : {}) };
 }
 
-/** A list in an answer that the clone cut, with the total beside it: `<list>_total` (or `total_<list>`, or the names a tool gives it:
+/** A list in an answer that ScheduleCraft cut, with the total beside it: `<list>_total` (or `total_<list>`, or the names a tool gives it:
  *  CUT_LISTS), and the table of the export that holds it whole (table: default the list's name). */
 export interface CutList { list: string; total: string; table?: string; /** the export holds only the list as listed (float_paths between.max: the paths are never all made) */ listedOnly?: true;
   /** the table has more rows than the list has items, because it has one row per this (evaluate: per changed field): the note says so, with the table's row count */ rowsAre?: string }
@@ -231,7 +231,7 @@ export const CUT_LISTS: Record<string, CutList[]> = {
 };
 /** Where the whole of every list this answer cut is, when an export was written: beside each `<list>_total` a `<list>_note`
  *  "25 of 340 shown; all 340 in <the list's table CSV, else <tool>.json>". One place for every tool (callTool applies it to what a tool
- *  answered): the lists the clone cuts (firstOf, top, max_ids, windows, changes pages...) all say it the same way. A total that is a
+ *  answered): the lists ScheduleCraft cuts (firstOf, top, max_ids, windows, changes pages...) all say it the same way. A total that is a
  *  decimal string (a count beyond 2^53) is printed as it is, never through Number. Nothing is added when no export was written. */
 export function noteCuts<T>(answer: T, tool: string): T {
   const ex = answer && typeof answer === 'object' ? (answer as { exported?: Exported }).exported : undefined;

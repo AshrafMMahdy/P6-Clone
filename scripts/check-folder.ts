@@ -1,4 +1,4 @@
-// Check every XER in a folder (recursively): what wrote it, how big it is, how long the clone takes to parse,
+// Check every XER in a folder (recursively): what wrote it, how big it is, how long ScheduleCraft takes to parse,
 // validate and schedule it, and whether rescheduling reproduces the dates stored in it.
 // Usage: node scripts/check-folder.ts <folder> [--detail N]
 import { readdirSync, readFileSync, statSync } from 'node:fs';

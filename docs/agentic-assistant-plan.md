@@ -18,13 +18,13 @@ deliverables:
 
 ## Principles
 
-1. **Same engines as White Hat IQ.** The clone runs the exact binaries the platform pins in its `engines.lock`
+1. **Same engines as White Hat IQ.** ScheduleCraft runs the exact binaries the platform pins in its `engines.lock`
    (WordCraft, GridCraft, DeckCraft, and PdfCraft and CadCraft once their forks are pinned), from the same releases and
-   with the same SHA256 checks. A document made in the clone and one made on the platform come from the same engine
+   with the same SHA256 checks. A document made in ScheduleCraft and one made on the platform come from the same engine
    version.
-2. **The engines talk MCP; the clone hosts them.** The Electron main process starts each engine headless over stdio,
+2. **The engines talk MCP; ScheduleCraft hosts them.** The Electron main process starts each engine headless over stdio,
    like the platform's `craftSupervisor`, and passes the same contract flags (read and write roots, memory cap, idle
-   eviction). The assistant sees their tools next to its own. The clone does not import the platform's agent loop:
+   eviction). The assistant sees their tools next to its own. ScheduleCraft does not import the platform's agent loop:
    that loop is tied to the platform's gateway, database and router, and changes too often to copy.
 3. **Local first, hosted later, one interface.** Documents come through a `DocumentSource`. In the exe it is folders and
    files the user grants on the PC (no upload). Hosted, it is the platform's storage mirrored into a working folder,
@@ -80,7 +80,7 @@ Done when the assistant can call a WordCraft tool from the chat and the file lan
   - `search_documents`: a local full-text index over the extracted text, with document and page in every hit.
   - Text comes from PdfCraft (`text`), GridCraft and WordCraft (read), and CadCraft (layers, blocks, text).
 - **1.3 Vision.** `view_page` (PdfCraft renders a PDF page to PNG), `view_drawing` (CadCraft renders a DWG/DXF view or
-  layout to PNG, with zoom to a window), and `view_app` (a screenshot of the clone, so the assistant can check its own
+  layout to PNG, with zoom to a window), and `view_app` (a screenshot of ScheduleCraft, so the assistant can check its own
   on-screen work).
 - **1.4 OCR.** Scanned pages are read with PdfCraft's OCR. The text is cached per page in `cache/` and becomes
   searchable like any other text.
@@ -152,7 +152,7 @@ milestones and liquidated damages, and how much concrete is in the BOQ?" with do
   server, and `DocumentSource` points at the platform's storage. The platform's `craftSupervisor` already does the
   engine hosting, so it can be reused there.
 - **6.2 Hand-off to the platform.** A "Continue in White Hat IQ" action sends the project, its workspace and its
-  knowledge base to the platform, where the platform agent takes over (it already uses the clone as its P6 engine over
+  knowledge base to the platform, where the platform agent takes over (it already uses ScheduleCraft as its P6 engine over
   MCP). This is how users grow from the free desktop tool to the full platform.
 - **6.3 The platform drives the app (later).** Expose the assistant's on-screen tools (menus, clicks, typing, select
   activity) over MCP when the desktop app is running. The platform agent, which can already connect external MCP

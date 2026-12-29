@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.P6CLONE_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-unit-cache-'));
+process.env.SCHEDULECRAFT_MODEL_CACHE = mkdtempSync(join(tmpdir(), 'p6-unit-cache-'));
 const { callEngineTool: callTool, toolResult } = await import('../mcp/server.ts');
 const { ifcWriter } = await import('../core/bim/nwd/toIfc.ts');
 const { stepIndex } = await import('../core/bim/stepIndex.ts');
@@ -53,7 +53,7 @@ test('a file that states the wrong unit, read by the caller’s: the sizes, the 
   assert.deepEqual([q.units.length, q.units.area, q.units.volume], ['mm', 'm²', 'm³']);
   // the model row keeps the unit: a tool that has to read the model again (nothing in memory or in the cache) reads it so
   releaseModels(new Set());
-  for (const f of readdirSync(process.env.P6CLONE_MODEL_CACHE!)) rmSync(join(process.env.P6CLONE_MODEL_CACHE!, f), { recursive: true, force: true });
+  for (const f of readdirSync(process.env.SCHEDULECRAFT_MODEL_CACHE!)) rmSync(join(process.env.SCHEDULECRAFT_MODEL_CACHE!, f), { recursive: true, force: true });
   assert.deepEqual(size((await call('element_info', { handle: h, guids: [guid] })).d.elements[0].bbox), [1, 2, 3], 'read again with the row’s unit');
   // the IFC delivered to SYNCHRO states millimetres, so SYNCHRO draws the door its real size
   await call('link_elements', { handle: h, owner_key, links: [{ activity: 'D1', guids: [guid] }] });

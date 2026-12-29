@@ -330,7 +330,7 @@ test('a stand-in Java that never answers: the .mpp is refused as stuck, with the
     console.log('RESULT ' + JSON.stringify(toolResult(r.out, r.isError).structuredContent));
     process.exit(0);`);
   const { spawnSync } = await import('node:child_process');
-  const r = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, P6CLONE_MPXJ: fakeHome, P6CLONE_JAVA: java, P6CLONE_LIVENESS_WINDOW_MS: '300', P6CLONE_HEARTBEAT_MS: '100', P6CLONE_MACHINE_FACTOR: '1' }, timeout: 50_000 });
+  const r = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, SCHEDULECRAFT_MPXJ: fakeHome, SCHEDULECRAFT_JAVA: java, SCHEDULECRAFT_LIVENESS_WINDOW_MS: '300', SCHEDULECRAFT_HEARTBEAT_MS: '100', SCHEDULECRAFT_MACHINE_FACTOR: '1' }, timeout: 50_000 });
   const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
   assert.ok(line, r.stderr.slice(-500));
   const d = JSON.parse(line!.slice(7));

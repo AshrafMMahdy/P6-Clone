@@ -1,4 +1,4 @@
-Third-party software shipped with the P6 clone's schedule reasoner (ort/ beside the MCP bundle, resources/app/ort in
+Third-party software shipped with ScheduleCraft's schedule reasoner (ort/ beside the MCP bundle, resources/app/ort in
 the desktop app):
 
 - onnxruntime-web 1.30.0 and onnxruntime-common 1.30.0, Copyright (c) Microsoft Corporation, MIT License

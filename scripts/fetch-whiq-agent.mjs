@@ -5,7 +5,7 @@
 // this app), with the settings any local install gives it (WHIQ_LOCAL_MODE, ...): nothing is patched. Only the platform's objects and its remote-tracking
 // branch change in that repo (a git fetch), never its working tree or its branches. Then the agent's workspaces are cut down
 // to the agent's own (the platform's other apps are not fetched) and an API-only page stands in for the platform's front end,
-// which the agent server insists on (the clone's AI panel is the front end here). The commit taken is written to
+// which the agent server insists on (ScheduleCraft's AI panel is the front end here). The commit taken is written to
 // vendor/whiq-agent/.whiq-agent-commit and printed.
 //   node scripts/fetch-whiq-agent.mjs [--commit <sha>] [--install] [--build] [--engines]
 //   --commit: that commit of the platform instead of the branch's latest (to rebuild an earlier app exactly)
@@ -68,7 +68,7 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === commit && !args.
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
   const dist = join(out, '03 Shared Platform Agents', 'app', 'dist');
   mkdirSync(dist, { recursive: true });
-  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>White Hat IQ agent</title><p>API only: the P6 Clone AI panel is the front end.</p>\n');
+  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>White Hat IQ agent</title><p>API only: ScheduleCraft AI panel is the front end.</p>\n');
   writeFileSync(stamp, commit + '\n');
   console.log(`fetched the platform's ${commit.slice(0, 8)} (${lock.branch}, ${lock.paths.length} paths) into vendor/whiq-agent`);
 }
@@ -80,14 +80,14 @@ const run = (cmd, a, cwd, env = {}) => {
 if (args.has('--install')) run('npm', ['install', '--no-audit', '--no-fund'], out);
 if (args.has('--build')) run('node', ['scripts/build-servers.mjs'], out, { ONLY: '03 Shared Platform Agents' });
 // --engines: the platform's own engines at its pins (downloaded, sha256-checked and smoke-tested by its script), except
-// the P6 clone engine, which is this repo's own build (dist-cli: node scripts/build-cli.mjs), the same code as the app
+// ScheduleCraft engine, which is this repo's own build (dist-cli: node scripts/build-cli.mjs), the same code as the app
 if (args.has('--engines')) {
   const lockFile = JSON.parse(readFileSync(join(out, 'engines.lock'), 'utf8'));
-  for (const name of Object.keys(lockFile.engines ?? {})) if (name !== 'p6clone') run('node', ['scripts/engines-fetch.mjs', '--only', name], out);
+  for (const name of Object.keys(lockFile.engines ?? {})) if (name !== 'schedulecraft') run('node', ['scripts/engines-fetch.mjs', '--only', name], out);
   const cli = join(root, 'dist-cli');
-  if (!existsSync(join(cli, 'p6clone-mcp.cjs'))) throw new Error('No dist-cli/p6clone-mcp.cjs: run node scripts/build-cli.mjs first.');
-  const to = join(out, 'engines', 'p6clone');
+  if (!existsSync(join(cli, 'schedulecraft-mcp.cjs'))) throw new Error('No dist-cli/schedulecraft-mcp.cjs: run node scripts/build-cli.mjs first.');
+  const to = join(out, 'engines', 'schedulecraft');
   rmSync(to, { recursive: true, force: true });
   cpSync(cli, to, { recursive: true });
-  console.log(`p6clone engine: this repo's dist-cli copied to ${to}`);
+  console.log(`schedulecraft engine: this repo's dist-cli copied to ${to}`);
 }

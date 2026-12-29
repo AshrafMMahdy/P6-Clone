@@ -1,4 +1,4 @@
-// Scheduling an LOB project: the clone's F9 over everything (LOB with one location is CPM), then continuity. A paced
+// Scheduling an LOB project: ScheduleCraft's F9 over everything (LOB with one location is CPM), then continuity. A paced
 // trade's earlier locations move later until each finishes as the next starts (the crew never waits), its last
 // location staying where F9 put it (Vico's ASAP + Paced). The moves are written as start-on-or-after constraints on
 // those activities, so real P6 schedules the exported XER to the same dates; F9 runs again until nothing moves.

@@ -64,7 +64,7 @@ test('MSPDI custom fields: each kind lands in a free custom field of its kind wi
   const db = built();
   const xml = writeMspdi(db);
   const d = Object.fromEntries(cf(xml).map(([id, name, alias]) => [alias, [id, name]]));
-  // FieldIDs and FieldNames of the Microsoft Project slots (Text1-6 on a task are the clone's own: the first free Text is Text7)
+  // FieldIDs and FieldNames of the Microsoft Project slots (Text1-6 on a task are ScheduleCraft's own: the first free Text is Text7)
   assert.deepEqual(d, {
     Room: ['188743747', 'Text7'], Floors: ['188743767', 'Number1'], Budget: ['188743786', 'Cost1'], 'Inspect on': ['188743732', 'Start1'], 'Sign off by': ['188743733', 'Finish1'],
     Trade: ['205520905', 'Text2'], 'Hours cap': ['205521008', 'Number1'],
@@ -79,14 +79,14 @@ test('MSPDI custom fields: each kind lands in a free custom field of its kind wi
   assert.equal(av['188743732'], '2026-03-02T08:00:00');
   assert.equal(av['188743733'], '2026-03-20T17:00:00');
   assert.deepEqual(vals('Tasks', b).filter((x) => x[0] === '188743747'), [['188743747', 'Lobby']]);
-  assert.deepEqual(Object.fromEntries(vals('Resources', 'Carpenter')), { '205520904': 'RT_Labor', '205520905': 'Carpentry', '205521008': '160' }, 'the clone\'s own resource type field beside the P6 fields');
-  assert.deepEqual(vals('Resources', 'Mason').map((x) => x[0]), ['205520904'], 'a resource without values has only the clone\'s own field');
-  // the clone's own fields are still there, on the slots they always had
+  assert.deepEqual(Object.fromEntries(vals('Resources', 'Carpenter')), { '205520904': 'RT_Labor', '205520905': 'Carpentry', '205521008': '160' }, 'ScheduleCraft\'s own resource type field beside the P6 fields');
+  assert.deepEqual(vals('Resources', 'Mason').map((x) => x[0]), ['205520904'], 'a resource without values has only ScheduleCraft\'s own field');
+  // ScheduleCraft's own fields are still there, on the slots they always had
   assert.ok(['P6 Activity ID', 'P6 Activity Type', 'P6 Resource Type'].every((n) => defs(xml).some((x) => x[2] === n)));
   assert.equal(defs(xml).find((x) => x[2] === 'P6 Activity ID')![0], '188743731');
 });
 
-test('MSPDI custom fields: opened again they are the same P6 fields (names, types, values) and the clone\'s own fields still round-trip', () => {
+test('MSPDI custom fields: opened again they are the same P6 fields (names, types, values) and ScheduleCraft\'s own fields still round-trip', () => {
   const db = built();
   const before = { task: fieldsOf(db, 'TASK'), res: fieldsOf(db, 'RSRC') };
   const report: string[] = [];
@@ -95,7 +95,7 @@ test('MSPDI custom fields: opened again they are the same P6 fields (names, type
   const back = parseMspdi(xml).db;
   assert.deepEqual(fieldsOf(back, 'TASK'), before.task);
   assert.deepEqual(fieldsOf(back, 'RSRC'), before.res);
-  // the clone's own fields: the activity IDs, types and the resources' types are what they were
+  // ScheduleCraft's own fields: the activity IDs, types and the resources' types are what they were
   assert.deepEqual(taskCodes(back).sort(), taskCodes(db).sort());
   assert.deepEqual(rows(back, 'RSRC').map((r) => r.rsrc_short_name).sort(), rows(db, 'RSRC').map((r) => r.rsrc_short_name).sort());
   // and the second save is the same custom fields in the same slots
@@ -150,7 +150,7 @@ test('MSPDI custom fields: indicator and code fields are written as Text and the
 test('MSPDI custom fields: more fields of a kind than the format has slots: the ones that do not fit are named, the rest are intact', () => {
   const db = load('small_villa_g_1_schedule.xer');
   const [a] = taskCodes(db);
-  const slots = CF_SLOTS.Task.Number.length; // 20; none is the clone's own
+  const slots = CF_SLOTS.Task.Number.length; // 20; none is ScheduleCraft's own
   const names = Array.from({ length: slots + 3 }, (_, i) => `Num ${String(i + 1).padStart(2, '0')}`);
   ok(db, [...names.map((name) => ({ op: 'add_udf', name, data_type: 'number' })), ...names.map((name, i) => ({ op: 'set_udf', activity: a, udf: name, value: i + 1 }))]);
   const report: string[] = [];
@@ -164,14 +164,14 @@ test('MSPDI custom fields: more fields of a kind than the format has slots: the 
   const back = fieldsOf(parseMspdi(xml).db, 'TASK');
   assert.deepEqual(Object.keys(back), names.slice(0, slots));
   for (const [i, n] of names.slice(0, slots).entries()) assert.deepEqual(back[n].values, { [a]: String(i + 1) });
-  // text: the clone's own Text1-6 are not for sale: 30 - 6 = 24 fit
+  // text: ScheduleCraft's own Text1-6 are not for sale: 30 - 6 = 24 fit
   const t = load('small_villa_g_1_schedule.xer');
   const tn = Array.from({ length: 26 }, (_, i) => `Txt ${i + 1}`);
   ok(t, tn.map((name) => ({ op: 'add_udf', name })));
   const r2: string[] = [];
   const x2 = writeMspdi(t, { report: r2 });
   assert.equal(cf(x2).length, CF_SLOTS.Task.Text.length - 6);
-  assert.ok(r2[0].includes('"Txt 25", "Txt 26"') && r2[0].includes('6 are in use by the clone\'s own fields'), r2[0]);
+  assert.ok(r2[0].includes('"Txt 25", "Txt 26"') && r2[0].includes('6 are in use by ScheduleCraft\'s own fields'), r2[0]);
 });
 
 test('MSPDI custom fields: the slots are deterministic and stable across save, open, save, also when fields are added later', () => {
@@ -214,7 +214,7 @@ test('MSPDI custom fields: a customer\'s own file keeps its custom fields exactl
   assert.equal((out.match(/<Value>Rooms 201-210<\/Value>/g) ?? []).length, 1);
   assert.equal((out.match(/<Alias>Room<\/Alias>/g) ?? []).length, 1);
   assert.equal((out.match(/<Alias>Trade<\/Alias>/g) ?? []).length, 1);
-  assert.equal(out.includes('P6 Activity ID'), false, 'the clone\'s own fields are not written into a customer\'s Text1');
+  assert.equal(out.includes('P6 Activity ID'), false, 'ScheduleCraft\'s own fields are not written into a customer\'s Text1');
   // an edit of one value rewrites that field's value on that activity, once; a new field takes a slot the file does not use
   const code = Object.keys(t.Room.values)[0];
   ok(db, [{ op: 'set_udf', activity: code, udf: 'Room', value: 'Rooms 1-2' }, { op: 'add_udf', name: 'Zone' }, { op: 'set_udf', activity: code, udf: 'Zone', value: 'North' }, { op: 'add_udf', name: 'Gang', subject: 'resource' }, { op: 'set_udf', resource: Object.keys(r.Trade.values)[0], udf: 'Gang', value: 'Crew 1' }]);
@@ -429,7 +429,7 @@ test('L9: a Number value is written as stored when it is a plain decimal number 
   for (const v of ['1_000', 'abc', 'Infinity', 'NaN']) assert.ok(named.includes(`"${v}"`), v);
 });
 
-test('guard: for every logical type the clone knows, a value written is the value read back, or the field is named as not carried', async () => {
+test('guard: for every logical type ScheduleCraft knows, a value written is the value read back, or the field is named as not carried', async () => {
   const { ENUMS } = await import('../core/xer/schema.ts');
   const { P6XML_ENUMS } = await import('../core/xml/p6xml.ts');
   const types = [...new Set([...ENUMS['UDFTYPE.logical_data_type'], ...Object.keys(P6XML_ENUMS.udf_data_type)])];
@@ -464,7 +464,7 @@ test('guard: for every logical type the clone knows, a value written is the valu
   }
 });
 
-test('guard: a custom field of a data type the clone does not know is written from the value column its rows hold, never dropped; several columns, and it is named as not carried', async () => {
+test('guard: a custom field of a data type ScheduleCraft does not know is written from the value column its rows hold, never dropped; several columns, and it is named as not carried', async () => {
   const { table } = await import('../core/db.ts');
   const db = load('small_villa_g_1_schedule.xer');
   const [a, b] = taskCodes(db);

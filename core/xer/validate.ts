@@ -162,7 +162,7 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
   const known = knownTables();
   const ref = fieldsFor(KNOWN_VERSION.test(version) ? version : '19.12', 'TASK') ? (KNOWN_VERSION.test(version) ? version : '19.12') : '7.0';
   for (const t of Object.values(T)) {
-    if (t.name === 'EPS' || t.name.startsWith('_')) continue; // the clone's own in-memory tables (never written to a file)
+    if (t.name === 'EPS' || t.name.startsWith('_')) continue; // ScheduleCraft's own in-memory tables (never written to a file)
     if (!known.has(t.name)) {
       c.add({ severity: 'warning', code: 'TABLE_UNKNOWN', table: t.name, message: `Table ${t.name} is not a P6 table: P6 ignores it, its ${plural(t.rows.length, 'row')} ${t.rows.length === 1 ? 'is' : 'are'} lost on import.`, p6: '' });
       continue;
@@ -174,13 +174,13 @@ export function validateXer(db: Db, parseFindings: Finding[] = []): Finding[] {
       c.add({ severity: 'fatal', code: 'MISSING_KEY_FIELD', table: t.name, field: key, message: `The ${wordOf(t.name)} rows have no unique id column${s ? ` (found "${s}" instead)` : ''}: P6 refuses the file; open_file lenient: true repairs it.`, p6: '' });
     }
     for (const f of t.fields) {
-      if (kf.size && !kf.has(f) && !f.startsWith('_')) { // _fields are the clone's own, never written to a file
+      if (kf.size && !kf.has(f) && !f.startsWith('_')) { // _fields are ScheduleCraft's own, never written to a file
         const s = suggest(f, kf);
         c.add({ severity: 'warning', code: 'FIELD_UNKNOWN', table: t.name, field: f, message: `${t.name}.${f} is not a P6 field: its values are lost on import${s ? ` (did you mean ${s}?)` : ''}.`, p6: '' });
       }
     }
     // (item 64, found by its before / after test: a layout a real P6 export of this version has is P6's own, not one that lacks a field —
-    // the clone writes such a layout, e.g. ACTVCODE of 7.0 without color, and then flagged its own file on reopening it)
+    // ScheduleCraft writes such a layout, e.g. ACTVCODE of 7.0 without color, and then flagged its own file on reopening it)
     const own = t.fields.filter((f) => !f.startsWith('_')).join();
     const expected = variantsFor(ref, t.name).some((v) => v.join() === own) ? [] : fieldsFor(ref, t.name) ?? [];
     const missing = expected.filter((f) => !t.fields.includes(f));

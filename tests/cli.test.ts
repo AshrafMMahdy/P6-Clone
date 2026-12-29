@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { SAMPLES_DIR } from './helpers.ts';
 
-const CLI = join(import.meta.dirname, '..', 'cli', 'p6clone.ts');
+const CLI = join(import.meta.dirname, '..', 'cli', 'schedulecraft.ts');
 const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' });
 
 test('validate --json on agent file reports fatal key typo', () => {
@@ -259,7 +259,7 @@ test('delete_wbs removes a whole floor and keeps the chain closed across it; dis
 });
 
 test('print and a report PDF check their settings as the MCP server does (item 68)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'p6clone-print-'));
+  const dir = mkdtempSync(join(tmpdir(), 'schedulecraft-print-'));
   const xer = join(SAMPLES_DIR, 'Baseline Zone 2 Rev.01.xer');
   const bad = run('print', xer, '--out', join(dir, 'bad.pdf'), '--filter', 'criticl');
   assert.equal(bad.status, 65);

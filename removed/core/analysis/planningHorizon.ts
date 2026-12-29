@@ -1,6 +1,6 @@
 // planning_horizon: how ready is the work that starts in the next 30, 60 and 90 days. Ported from our copy of the Bellator Schedule Intelligence benchmark ("Bellatorsi API/src/endpoints/forensics/planningHorizon.ts"), on the open
 // file's own tables: the anchor is the data date (or a status date), an activity's start is its forecast start (else planned), P6's stored total float and critical flag, working days on the activity's calendar for float and forecast
-// drift, resources from the file's real assignments. The source's numbers (weights, sub-rules, statuses) are carried over as they are, each with its file:line. What the clone does not invent: a file with no data date has no anchor
+// drift, resources from the file's real assignments. The source's numbers (weights, sub-rules, statuses) are carried over as they are, each with its file:line. What ScheduleCraft does not invent: a file with no data date has no anchor
 // (the source falls back to the earliest start, or to 2000-01-01); a P6 file has no approval field, so readiness is judged on logic, resources, float and forecast stability only; an empty window has
 // no score (the source gives it 100).
 import { groupBy, rows } from '../db.ts';
