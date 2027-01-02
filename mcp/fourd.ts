@@ -32,7 +32,7 @@ import { chromiumPath, ffmpegPath, inChromium, isGpuFailure, noteGpuFailure, pla
 import { aboutMinutes, planRender, QUALITY_SIZE, renderMinutes } from '../core/bim/renderplan.ts';
 import { GLB_MAX_BYTES, GlbTooLarge, glbPieces, groupMeshes } from '../core/bim/tileGeom.ts';
 import { cap, namesText, plural } from '../core/notes.ts';
-import { BOB_MANIFEST, BOB_MAX_PIXELS, bobPath, bobProblem, bobVersion, estimateBob4d, framesKept, readBobManifest, renderBob4d, type Bob4dInput } from '../core/bim/bob4d.ts';
+import { BOB_MANIFEST, BOB_MAX_PIXELS, BOB_MIN_SIDE, bobPath, bobProblem, bobVersion, estimateBob4d, framesKept, readBobManifest, renderBob4d, type Bob4dInput } from '../core/bim/bob4d.ts';
 import { toMin as viewerMin } from '../viewer4d/rules.ts';
 import { fingerprintDiff, foldPath, hashOf, joinSegments, keptPicture, ManifestUnreadable, moveInto, Parts, PartsInUse, verifyVideo } from '../core/bim/renderParts.ts';
 import { StuckError } from '../core/bim/liveness.ts';
@@ -699,8 +699,8 @@ export async function runFourD(name: string, a: Record<string, any>, s: Session,
         const paneW = bw / P;
         // Bob's own limits on one picture (each pane): at most 8192 x 4096 pixels in all, and at least 8 each way (it would raise a smaller side without a word)
         const bobTooBig = paneW * bh > BOB_MAX_PIXELS ? `Bob draws a picture of at most 8192 x 4096 pixels in all; ${paneW} x ${bh}${P > 1 ? ' (each of the two panes)' : ''} is more.`
-          : paneW < 8 || bh < 8 ? `Bob draws a picture at least 8 pixels each way; ${paneW} x ${bh}${P > 1 ? ' (each of the two panes)' : ''} is less.` : null;
-        if (bobTooBig && route === 'bob') fail('bad_input', bobTooBig, paneW < 8 || bh < 8 ? 'Ask for a larger width and height.' : 'Ask for a smaller width and height.');
+          : paneW < BOB_MIN_SIDE || bh < BOB_MIN_SIDE ? `Bob draws a picture at least ${BOB_MIN_SIDE} pixels each way; ${paneW} x ${bh}${P > 1 ? ' (each of the two panes)' : ''} is less.` : null;
+        if (bobTooBig && route === 'bob') fail('bad_input', bobTooBig, paneW < BOB_MIN_SIDE || bh < BOB_MIN_SIDE ? 'Ask for a larger width and height.' : 'Ask for a smaller width and height.');
         // the frames' dates, as the browser route makes them: images from..to a step apart (at most 500); video the viewer's sweep
         // (frame i is the date a + i * step, the last held at the finish)
         let dates: number[];

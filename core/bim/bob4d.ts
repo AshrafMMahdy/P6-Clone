@@ -42,9 +42,9 @@ export function bobVersion(): string {
   return versionOf.v;
 }
 // AGREED LIMIT (owner, 2027-01-02, the SceneCraft plan 1.5: Bob's own hard limits said up front in the tool description and refused in
-// words): 8192 x 4096 pixels in all — one picture (each pane) Bob draws, refused before drawing — why: Bob refuses a larger picture ("size
-// is at most 8192x4096 pixels in all") — necessary because it is Bob's own limit.
-export const BOB_MAX_PIXELS = 8192 * 4096;
+// words): 8192 x 4096 pixels in all and at least 8 each way — one picture (each pane) Bob draws, refused before drawing — why: Bob refuses a
+// larger picture ("size is at most 8192x4096 pixels in all") and raises a side under 8 without a word — necessary because they are Bob's own.
+export const BOB_MAX_PIXELS = 8192 * 4096, BOB_MIN_SIDE = 8;
 
 export interface Bob4dPane { source: string; compare: boolean; label: string }
 export interface Bob4dInput {
