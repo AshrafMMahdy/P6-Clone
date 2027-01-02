@@ -13,7 +13,7 @@ const SYSTEM = [
   'C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/tahoma.ttf', 'C:/Windows/Fonts/segoeui.ttf',
   '/Library/Fonts/Arial Unicode.ttf', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf', '/System/Library/Fonts/Supplemental/Arial.ttf',
 ];
-const shipped = () => {
+export const shippedFonts = (): string[] => {
   // dist-cli/fonts beside the bundles; the repository's fonts/ when run from cli/ or mcp/; the current folder
   const here = dirname(process.argv[1] ?? '.');
   const dirs = [join(here, 'fonts'), join(here, '..', 'fonts'), join(safeCwd(), 'fonts')];
@@ -22,7 +22,7 @@ const shipped = () => {
 
 /** A font covering the characters (or the best available), or null when there is none. Skips unreadable files. */
 export function findUnicodeFont(chars: Set<number>, explicit?: string): TtfFont | null {
-  const list = [explicit, process.env.SCHEDULECRAFT_FONT, ...shipped(), ...SYSTEM].filter((p): p is string => !!p && existsSync(p));
+  const list = [explicit, process.env.SCHEDULECRAFT_FONT, ...shippedFonts(), ...SYSTEM].filter((p): p is string => !!p && existsSync(p));
   let best: TtfFont | null = null, bestCover = -1;
   for (const p of list) {
     let f: TtfFont;

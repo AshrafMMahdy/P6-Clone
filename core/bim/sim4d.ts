@@ -156,7 +156,7 @@ export function viewerTimeline(db: Db, projId: string, ix: IfcIndex, sources: st
   const iso = (m: number | null) => (m == null ? null : formatP6Date(m));
   const activities = tasks.filter((t) => byTask.has(t.task_id)).map((t) => ({
     id: t.task_code, name: t.task_name, task: t.task_id, elements: byTask.get(t.task_id)!.length, pct: Number(t.phys_complete_pct || 0), critical: isCritical(t, ctx),
-    spans: Object.fromEntries(src.map((s) => { const sp = spanOf(s.get(t.task_id), s.kind === 'baseline' ? 'best' : s.kind); return [s.name, [iso(sp.start), iso(sp.finish)]]; })),
+    spans: Object.fromEntries(src.map((s) => { const sp = spanOf(s.get(t.task_id), s.kind === 'baseline' ? 'best' : s.kind); return [s.name, [iso(sp.start), iso(sp.finish)] as [string | null, string | null]]; })),
   }));
   const ordinal = ordinalOf(ix);
   const of = new Uint32Array(ix.elements.length), groups: [string, Role][][] = [], groupNo = new Map<string, number>();

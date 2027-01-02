@@ -33,7 +33,7 @@ test('the agent is given 31 tools, one a job; the removed and merged names are g
   for (const gone of ['dcma_14', 'decm', 'lint', 'validate', 'review', 'schedule_health', 'compute_schedule', 'list_open', 'find_activities', 'critical_path', 'trace_logic',
     'list_tables', 'list_projects', 'list_wbs', 'list_dictionaries', 'progress_curves', 'earned_value', 'resource_histogram', 'resource_summary', 'evaluate_batch',
     'change_tracking', 'baseline_variance', 'update_progress', 'import_excel', 'lob_import', 'import_4d', 'transfer_progress', 'export_excel', 'export_pdf', 'lob_export',
-    'export_4d', 'list_reports', 'run_report', 'create_report', 'relink_model', 'element_info', 'link_by_rules', 'link_status', 'compare_4d', 'set_4d_keys', 'lob_create',
+    'export_4d', 'export_glb', 'list_reports', 'run_report', 'create_report', 'relink_model', 'element_info', 'link_by_rules', 'link_status', 'compare_4d', 'set_4d_keys', 'lob_create',
     'lob_takt', 'lob_forecast', 'tia', 'windows_analysis', 'planning_horizon', 'schedule_index', 'crash_schedule', 'synchro_cloud',
     // (item 64 C: edit's operations now, sent alone)
     'lob_edit', 'link_elements', 'set_element_status']) {
@@ -227,7 +227,7 @@ test('the blind review of item 29.4: switches and values checked, save by format
   const wrong = await agent('save', { handle: h, format: 'pdf', path: join(dir, 'c.xer') });
   assert.equal(wrong.err, true); assert.match(wrong.d.error.message, /format pdf is written to a \.pdf file, and path .* ends \.xer/);
   assert.deepEqual(t('save').inputSchema.properties && Object.keys(t('save').inputSchema.properties as object).includes('owner_key'), true);
-  assert.match(JSON.stringify((t('save').inputSchema as { properties: Record<string, unknown> }).properties.format), /"enum":\["xer","p6xml","mspdi","mpx","xlsx","pdf","tactplan","4d"\]/);
+  assert.match(JSON.stringify((t('save').inputSchema as { properties: Record<string, unknown> }).properties.format), /"enum":\["xer","p6xml","mspdi","mpx","xlsx","pdf","tactplan","4d","glb"\]/);
   // the note names the part that ran and the part that takes the argument
   const u = await agent('usage', { handle: h, cost: true });
   assert.match(u.d.error.reason, /^usage \(of activities, per period: .*\) does not take cost \(usage \(of resources, per period: .*\) takes it\); it takes .*\bperiod\b/, JSON.stringify(u.d));

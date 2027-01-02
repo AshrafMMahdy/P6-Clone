@@ -35,7 +35,7 @@ interface Spec {
 
 const SKIP = new Set(['handle', 'caller', 'async', 'owner_key']);
 /** save's format: as given (any case), else a spreadsheet or a PDF by the path's extension (the project formats the save itself reads from it). */
-const saveFormat = (a: Record<string, any>): string => (a.format != null && a.format !== '' ? String(a.format).toLowerCase() : (/\.(xlsx|pdf)$/i.exec(String(a.path ?? ''))?.[1] ?? '').toLowerCase());
+const saveFormat = (a: Record<string, any>): string => (a.format != null && a.format !== '' ? String(a.format).toLowerCase() : (/\.(xlsx|pdf|glb)$/i.exec(String(a.path ?? ''))?.[1] ?? '').toLowerCase());
 /** The arguments a section takes from the call itself, not from its own object. */
 const FROM_CALL = ['handle', 'caller', 'async', 'owner_key', 'project', 'activity_id', 'activity_ids'];
 const pick = (o: Props, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, o[k]]));
@@ -106,22 +106,23 @@ export const SPECS: Spec[] = [
       { impl: 'lob_import', value: 'lob', label: 'an LOB plan from Vico (.dpp) or a Tactplan folder, as a new project' },
       { impl: 'import_4d', value: '4d', label: 'the 4D work of another tool (IFC 4D, Navisworks search sets or TimeLiner, SYNCHRO)' },
     ] },
-  { name: 'save', set: 'core', lead: 'Write the project to a file: P6 and Microsoft Project formats, a spreadsheet, a printed PDF, an LOB plan or a 4D package.',
-    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d' } as Record<string, string>)[saveFormat(a)] ?? 'save', pickKeys: ['format'],
+  { name: 'save', set: 'core', lead: 'Write the project to a file: P6 and Microsoft Project formats, a spreadsheet, a printed PDF, an LOB plan, a 4D package or model elements\u2019 geometry (GLB).',
+    pick: (a) => ({ xlsx: 'export_excel', pdf: 'export_pdf', tactplan: 'lob_export', '4d': 'export_4d', glb: 'export_glb' } as Record<string, string>)[saveFormat(a)] ?? 'save', pickKeys: ['format'],
     check: (a) => {
       // a file is never written in one format under another's extension (a PDF into the project's .xer)
-      const ext = /\.(xer|xml|mpx|xlsx|pdf)$/i.exec(String(a.path ?? ''))?.[1]?.toLowerCase(), f = saveFormat(a);
-      const of: Record<string, string> = { xer: 'xer', p6xml: 'xml', mspdi: 'xml', mpx: 'mpx', xlsx: 'xlsx', pdf: 'pdf' };
+      const ext = /\.(xer|xml|mpx|xlsx|pdf|glb)$/i.exec(String(a.path ?? ''))?.[1]?.toLowerCase(), f = saveFormat(a);
+      const of: Record<string, string> = { xer: 'xer', p6xml: 'xml', mspdi: 'xml', mpx: 'mpx', xlsx: 'xlsx', pdf: 'pdf', glb: 'glb' };
       return ext && f && of[f] && of[f] !== ext ? `save: format ${f} is written to a .${of[f]} file, and path ${JSON.stringify(a.path)} ends .${ext}. Give a path ending .${of[f]}, or the format of that file.` : null;
     },
-    extra: { path: { type: 'string', description: 'The file (or folder) to write. The project file (xer, p6xml, mspdi, mpx): default the file it was opened from (overwrite: true to write over it). xlsx and pdf: the file to write, always given (a spreadsheet or a PDF is never written over the project file). tactplan and 4d: the folder to write into.' },
-      format: { type: 'string', enum: ['xer', 'p6xml', 'mspdi', 'mpx', 'xlsx', 'pdf', 'tactplan', '4d'], description: 'xer, p6xml, mspdi or mpx: the project file (default: the path\u2019s extension, .xer, .xml or .mpx); xlsx: a spreadsheet; pdf: the printed schedule (a path ending .xlsx or .pdf is that format); tactplan: an LOB plan for Tactplan; 4d: a 4D package.' } },
+    extra: { path: { type: 'string', description: 'The file (or folder) to write. The project file (xer, p6xml, mspdi, mpx): default the file it was opened from (overwrite: true to write over it). xlsx and pdf: the file to write, always given (a spreadsheet or a PDF is never written over the project file). tactplan and 4d: the folder to write into. glb: the .glb file to write.' },
+      format: { type: 'string', enum: ['xer', 'p6xml', 'mspdi', 'mpx', 'xlsx', 'pdf', 'tactplan', '4d', 'glb'], description: 'xer, p6xml, mspdi or mpx: the project file (default: the path\u2019s extension, .xer, .xml or .mpx); xlsx: a spreadsheet; pdf: the printed schedule (a path ending .xlsx, .pdf or .glb is that format); tactplan: an LOB plan for Tactplan; 4d: a 4D package; glb: the geometry of the attached model\u2019s elements.' } },
     parts: [
       { impl: 'save', label: 'format xer, xml, mspdi or mpx (the project file)' },
       { impl: 'export_excel', label: "format xlsx: P6's File > Export > Spreadsheet" },
       { impl: 'export_pdf', label: 'format pdf: the schedule printed like P6 prints the Activities layout' },
       { impl: 'lob_export', label: 'format tactplan: an LOB plan for Tactplan (a folder)' },
       { impl: 'export_4d', label: 'format 4d: a ready-linked 4D package (a folder)' },
+      { impl: 'export_glb', label: 'format glb: the geometry of chosen model elements, one node each named by its GlobalId' },
     ] },
   { name: 'report', set: 'core', lead: "Reports like P6's Tools > Reports: the reports available, and running one. A report definition of your own (the Report Wizard) is saved with the edit operation create_report.",
     selector: { key: 'action', default: 'list', text: 'What to do' },

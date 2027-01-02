@@ -27,7 +27,7 @@ export class RenderFailed extends Error {
   constructor(message: string, code?: string, stuck?: StuckData) { super(message); if (code) this.code = code; if (stuck) this.stuck = stuck; }
 }
 /** A render ended as frozen: the words and the structured facts. */
-const stuckRender = (i: StuckInfo, o: { what: string; tried?: string; next: string }) => new RenderFailed(stuckMessage(i, o), 'render_stuck', stuckData(i, o));
+export const stuckRender = (i: StuckInfo, o: { what: string; tried?: string; next: string }) => new RenderFailed(stuckMessage(i, o), 'render_stuck', stuckData(i, o));
 
 /** The failures that are the graphics card's or WebGL's (the software renderer may draw what they could not):
  *  webgl_context_lost (the driver reset), gpu_out_of_memory (the card's own memory), gpu_process_crashed (Chromium's

@@ -431,11 +431,11 @@ task, each keyframe's share of the task, place and rotation; not animated),
 `render_4d` (a viewer page, PNGs or an MP4 / WebM; the page renders on the GPU of whoever opens it, so a GPU-less
 server needs no Chromium: the platform's client render drives its `WHIQ4D_EXPORT` hooks; a model with nothing linked has
 the viewer only, the model as it is with just the view buttons — the platform's preview pane; a `path` ending in `.html`
-names the page itself), `open_model {relink: true}` (links survive a
+names the page itself; `renderer: "bob"` draws the images and video on the server with Bob, no browser, unattended; `estimate: true` says what each renderer would take), `save {format: glb}` (chosen elements' geometry, one node each named by its GlobalId), `open_model {relink: true}` (links survive a
 model revision that changes GlobalIds). The links travel with the schedule in `<file>.4d.json`. Optional: a Navisworks add-in
 in `addins/navisworks` (source and build script; needs a Navisworks licence, untested without one).
 Server settings for 4D: `SCHEDULECRAFT_CHROMIUM` (a Chromium or Chrome for `render_4d` images and video on the server; a
-tool argument never names a program), `SCHEDULECRAFT_FFMPEG` (turns a WebM recording into MP4), `SCHEDULECRAFT_MODEL_CACHE`
+tool argument never names a program), `SCHEDULECRAFT_BOB` (the Bob binary `render_4d {renderer: "bob"}` draws with; the platform sets it to SceneCraft's), `SCHEDULECRAFT_FFMPEG` (turns a WebM recording into MP4; makes the Bob route's video), `SCHEDULECRAFT_MODEL_CACHE`
 (the parsed-model cache, default the OS temp folder; a cached model not used for more than 24 hours is deleted, checked
 at most once an hour, with no size limit: the owner's own choice, 2026-11-11, for aggressive cleaning). Models count in the memory budget, estimated before a model is read (the index, and one geometry run) and
 refused in words naming what it needs and the budget. The index streams and is compact (a 2.5 million element model

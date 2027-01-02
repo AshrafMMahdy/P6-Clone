@@ -18,13 +18,7 @@
 import * as THREE from 'three';
 import { BufferTarget, CanvasSource, getFirstEncodableVideoCodec, Mp4OutputFormat, Output, QUALITY_HIGH, StreamTarget, WebMOutputFormat } from 'mediabunny';
 
-type Role = 'built' | 'removed' | 'temporary';
-type State = 'not_started' | 'in_progress' | 'complete' | 'removed' | 'temporary';
-type Cmp = 'ahead' | 'on_time' | 'late' | 'not_started' | 'complete';
-interface Activity { id: string; name: string; task: string; elements: number; pct: number; critical: boolean; spans: Record<string, [string | null, string | null]> }
-/** Per element ordinal (its place in the model index): the link group it belongs to (0 = unlinked, else group + 1). */
-interface Links { count: number; groups: [string, Role][][]; of: string }
-interface Timeline { project: string; name: string; dataDate: string | null; start: string | null; finish: string | null; sources: { name: string; label: string }[]; activities: Activity[]; elements: Links; status: { e: number; status: string; date: string }[] }
+import { DAY, L, Rules, iso, legendOf, toMin, type Look, type Timeline } from './rules.ts';
 interface Options {
   layout?: 'single' | 'side_by_side'; left?: string; right?: string; compare?: boolean; lateMeans?: 'start' | 'finish';
   step?: number; growth?: 'none' | 'bottom_up' | 'top_down' | 'left_right' | 'right_left';
@@ -42,13 +36,9 @@ declare global { interface Window { P6C4D: { model: ModelSrc; timeline: Timeline
 const cfg = window.P6C4D;
 let tl = cfg.timeline;
 const opt: Required<Pick<Options, 'layout' | 'left' | 'step' | 'growth' | 'overlays' | 'view'>> & Options = { layout: 'single', left: 'best', step: 7, growth: 'none', overlays: ['date', 'legend', 'activity_list'], view: 'iso', interactive: true, ...cfg.options };
-const DAY = 1440;
-const toMin = (s: string | null | undefined) => (s ? Date.parse(`${s.slice(0, 10)}T${s.slice(11, 16) || '00:00'}:00Z`) / 60000 : null);
-const iso = (m: number) => new Date(m * 60000).toISOString().slice(0, 10);
 // AGREED LIMIT (owner, 2026-11-28): 30 days — a timeline with no finish (no dated activity) plays 30 days from its start — why: item 26 rule 4, "Defaults - agreed" — arbitrary by agreement.
 let t0 = toMin(tl.start) ?? 0, t1 = toMin(tl.finish) ?? t0 + 30 * DAY;
 let dataDate = toMin(tl.dataDate);
-let actById = new Map(tl.activities.map((a) => [a.task, a]));
 const MB = (n: number) => `${Math.round(n / 1048576).toLocaleString('en')} MB`;
 
 // ── the load status, and the signals the platform waits for ──────────────────────────────────────────────────────
@@ -57,82 +47,16 @@ const status: Status = { state: 'loading', tiles: { loaded: 0, total: manifestOf
 const tell = (type: string, extra: object = {}) => { try { window.parent?.postMessage({ type, ...extra, status: JSON.parse(JSON.stringify(status)) }, '*'); } catch { /* no parent */ } };
 tell('whiq4d:started', { version: 1 });
 
-// ── colours: Navisworks task types; comparison: early blue, on time green, late red, not started grey ────────────
-const C = { ghost: 0x5a6372, construct: 0x2c9a4a, demolish: 0xd62728, temporary: 0xe8c547, unlinked: 0x8a93a3, ahead: 0x2a6fdb, on_time: 0x2c9a4a, late: 0xd62728, not_started: 0x7a7f87, complete: 0xb8c0cc, highlight: 0xff8c00 };
-/** A look: colour and opacity (0 = not drawn, below 0.5 = drawn see-through). */
-type Look = [number, number];
-const L: Record<string, Look> = {
-  not_started: [C.ghost, 0.06], unlinked: [C.unlinked, 0.18], in_progress: [C.construct, 1], demolishing: [C.demolish, 1], temporary: [C.temporary, 1], complete: [C.complete, 1], removed: [C.complete, 0],
-  ahead: [C.ahead, 1], on_time: [C.on_time, 1], late: [C.late, 1], cmp_not_started: [C.not_started, 0.12], highlight: [C.highlight, 1],
-};
-
-// ── states (the rules of core/bim/sim4d.ts) ─────────────────────────────────────────────────────────────────────
-const spanFor = (task: string, source: string): [number | null, number | null] => { const s = actById.get(task)?.spans[source]; return [toMin(s?.[0]), toMin(s?.[1])]; };
-function stateAt([s, f]: [number | null, number | null], role: Role, at: number): State {
-  if (s == null || at < s) return 'not_started';
-  const done = f != null && at >= f;
-  if (role === 'removed') return done ? 'removed' : 'in_progress';
-  if (role === 'temporary') return done ? 'removed' : 'temporary';
-  return done ? 'complete' : 'in_progress';
-}
-const b64 = (s: string) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-let groupOf = new Uint32Array(0);
-const statusBy = new Map<number, { status: string; at: number }[]>();
-function indexLinks() {
-  const u = b64(tl.elements.of || '');
-  groupOf = u.length ? new Uint32Array(u.buffer, 0, u.length / 4) : new Uint32Array(tl.elements.count);
-  statusBy.clear();
-  for (const s of tl.status) { const at = toMin(s.date); if (at != null) (statusBy.get(s.e) ?? statusBy.set(s.e, []).get(s.e)!).push({ status: s.status, at }); }
-}
-indexLinks();
-// growth within a task: the element's place along the chosen direction among the task's elements (0..1)
-const growthRank = new Map<string, Float32Array>(); // task -> rank by ordinal (NaN: not the task's)
-function rankGrowth() {
-  growthRank.clear();
-  if (opt.growth === 'none' || !centroids) return;
-  const axis = opt.growth === 'left_right' || opt.growth === 'right_left' ? 0 : 1, desc = opt.growth === 'top_down' || opt.growth === 'right_left';
-  const byTask = new Map<string, number[]>();
-  for (let o = 0; o < groupOf.length; o++) { const g = groupOf[o]; if (!g) continue; for (const [task] of tl.elements.groups[g - 1]) (byTask.get(task) ?? byTask.set(task, []).get(task)!).push(o); }
-  for (const [task, list] of byTask) {
-    const v = (o: number) => centroids![o * 3 + axis];
-    list.sort((a, b) => (desc ? v(b) - v(a) : v(a) - v(b)));
-    const r = new Float32Array(groupOf.length).fill(Number.NaN);
-    list.forEach((o, i) => { r[o] = list.length > 1 ? i / list.length : 0; });
-    growthRank.set(task, r);
-  }
-}
+// ── the 4D rules (rules.ts: the same for the server route drawn by Bob) ──────────────────────────────────────────
+const rules = new Rules(tl, opt);
+const spanFor = (task: string, source: string) => rules.spanFor(task, source);
+const rankGrowth = () => rules.rankGrowth(centroids);
 /** New links or dates (the desktop sends them as the user edits): the same model, a new timeline. */
 function setTimeline(next: Timeline) {
   tl = next; t0 = toMin(tl.start) ?? 0; t1 = toMin(tl.finish) ?? t0 + 30 * DAY; dataDate = toMin(tl.dataDate);
-  actById = new Map(tl.activities.map((a) => [a.task, a])); indexLinks(); rankGrowth();
+  rules.setTimeline(tl); rankGrowth();
   if (slider) slider.max = String(steps());
   render();
-}
-const RANK: Record<State, number> = { not_started: 0, in_progress: 1, complete: 2, removed: 3, temporary: 1 };
-/** An element's state from its links (o: its ordinal, for site status and growth; -1: the group's own state). */
-function linkState(links: [string, Role][], source: string, at: number, o: number): State {
-  if (o >= 0 && (source === 'actual' || source === 'best')) { let st: string | null = null; for (const x of statusBy.get(o) ?? []) if (x.at <= at) st = x.status; if (st === 'installed') return 'complete'; if (st === 'in_progress') return 'in_progress'; if (st === 'not_installed') return 'not_started'; }
-  let built: State = 'not_started';
-  for (const [task, role] of links) {
-    const sp = spanFor(task, source);
-    let s = stateAt(sp, role, at);
-    // growth: an in-progress element appears when the task has reached its place along the direction
-    if (o >= 0 && s === 'in_progress' && role === 'built' && opt.growth !== 'none' && sp[0] != null && sp[1] != null) { const share = (at - sp[0]) / Math.max(1, sp[1] - sp[0]); const r = growthRank.get(task)?.[o]; if (r != null && !Number.isNaN(r) && share < r) s = 'not_started'; }
-    if (role !== 'built' && s !== 'not_started') return s;
-    if (RANK[s] > RANK[built]) built = s;
-  }
-  return built;
-}
-function lookOf(links: [string, Role][], source: string, at: number, o: number): [Look, State] {
-  const s = linkState(links, source, at, o);
-  const role = links.find(([task]) => stateAt(spanFor(task, source), 'built', at) !== 'not_started')?.[1];
-  return [s === 'not_started' ? L.not_started : s === 'complete' ? L.complete : s === 'temporary' ? L.temporary : s === 'removed' ? L.removed : role === 'removed' ? L.demolishing : L.in_progress, s];
-}
-function compareLook(links: [string, Role][], against: string, at: number, o: number): [Look, Cmp] {
-  const r: Record<string, number> = { not_started: 0, in_progress: 1, temporary: 1, complete: 2, removed: 2 };
-  const b = r[linkState(links, against, at, -1)], c = r[linkState(links, 'best', at, o)];
-  const k: Cmp = !b && !c ? 'not_started' : b === 2 && c === 2 ? 'complete' : c > b ? 'ahead' : c < b ? (opt.lateMeans === 'finish' && b < 2 ? 'on_time' : 'late') : 'on_time';
-  return [k === 'complete' ? L.complete : k === 'not_started' ? L.cmp_not_started : L[k], k];
 }
 
 // ── scene ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -412,22 +336,10 @@ let current = dataDate ?? t0;
 const highlighted = new Set<number>();
 let lastCounts: Record<string, number> = {};
 function paint(source: string, asCompare: boolean) {
-  const groups = tl.elements.groups;
-  // a group's look, once (elements with site status, growth or a highlight get their own)
-  const gl8 = groups.map((links) => (asCompare ? compareLook(links, opt.left!, current, -1) : lookOf(links, source, current, -1)));
-  const special = (o: number, g: number) => highlighted.has(o) || (g > 0 && (statusBy.has(o) || (opt.growth !== 'none' && growthRank.size > 0)));
   const counts: Record<string, number> = {};
   const put = (o: number, [c, a]: Look) => { const k = o * 4; stateData[k] = (c >> 16) & 255; stateData[k + 1] = (c >> 8) & 255; stateData[k + 2] = c & 255; stateData[k + 3] = Math.round(a * 255); };
-  const n = Math.min(N, groupOf.length || N);
-  for (let o = 0; o < n; o++) {
-    const g = groupOf[o] ?? 0;
-    let look: Look, s: string;
-    if (!g) { look = opt.modelOnly ? L.complete : L.unlinked; s = opt.modelOnly ? 'elements' : 'unlinked'; }
-    else if (special(o, g)) { const links = groups[g - 1]; [look, s] = asCompare ? compareLook(links, opt.left!, current, o) : lookOf(links, source, current, o); }
-    else [look, s] = gl8[g - 1];
-    counts[s] = (counts[s] ?? 0) + 1;
-    put(o, highlighted.has(o) ? L.highlight : look);
-  }
+  // a group's look, once (elements with site status, growth or a highlight get their own)
+  rules.paint(source, asCompare, opt.left!, current, Math.min(N, rules.groupOf.length || N), (o, look, s) => { counts[s] = (counts[s] ?? 0) + 1; put(o, highlighted.has(o) ? L.highlight : look); }, (o) => highlighted.has(o));
   stateTex.needsUpdate = true;
   cull();
   return counts;
@@ -476,11 +388,15 @@ function drawOverlays(g: CanvasRenderingContext2D, W: number, H: number, clear =
     if (opt.title) { g.font = `${12 * k}px Segoe UI, sans-serif`; g.fillStyle = '#4a5568'; g.fillText(opt.title, W - w, pad + 34 * k); }
   }
   if (opt.overlays.includes('legend')) {
-    const items: [string, number][] = opt.compare ? [['ahead', C.ahead], ['on time', C.on_time], ['late', C.late], ['not started', C.not_started], ['complete', C.complete]] : [['under construction', C.construct], ['complete', C.complete], ['being removed', C.demolish], ['temporary', C.temporary], ['not started', C.ghost]];
+    // one legend, or one in each pane when their colours differ (a comparison beside the schedule it is compared with)
+    const own = ps.some((p) => p.compare !== ps[0].compare) ? ps : [ps[0]];
     g.font = `${12 * k}px Segoe UI, sans-serif`;
-    const w = Math.max(...items.map(([t]) => g.measureText(t).width)) + 34 * k, y0 = ps.length > 1 ? 34 * k : pad;
-    box(pad, y0, w, (items.length * 18 + 10) * k);
-    items.forEach(([t, c], i) => { g.fillStyle = `#${c.toString(16).padStart(6, '0')}`; g.fillRect(pad + 8 * k, y0 + (8 + i * 18) * k, 12 * k, 12 * k); g.fillStyle = '#1f2a3a'; g.fillText(t, pad + 26 * k, y0 + (6 + i * 18) * k); });
+    for (const p of own) {
+      const items = legendOf(p.compare), x0 = (own.length > 1 ? p.x : 0) + pad;
+      const w = Math.max(...items.map(([t]) => g.measureText(t).width)) + 34 * k, y0 = ps.length > 1 ? 34 * k : pad;
+      box(x0, y0, w, (items.length * 18 + 10) * k);
+      items.forEach(([t, c], i) => { g.fillStyle = `#${c.toString(16).padStart(6, '0')}`; g.fillRect(x0 + 8 * k, y0 + (8 + i * 18) * k, 12 * k, 12 * k); g.fillStyle = '#1f2a3a'; g.fillText(t, x0 + 26 * k, y0 + (6 + i * 18) * k); });
+    }
   }
   let bottom = H - pad;
   if (opt.overlays.includes('gantt_strip') || opt.overlays.includes('s_curve')) {

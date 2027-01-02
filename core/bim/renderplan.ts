@@ -20,7 +20,8 @@ export function renderMinutes(kind: 'gpu' | 'software', triangles: number, frame
 }
 
 export type Quality = 'draft' | 'standard' | 'high';
-const SIZE: Record<Quality, [number, number]> = { draft: [854, 480], standard: [1280, 720], high: [1920, 1080] };
+/** The picture size of each quality (both routes). */
+export const QUALITY_SIZE: Record<Quality, [number, number]> = { draft: [854, 480], standard: [1280, 720], high: [1920, 1080] };
 
 export interface PlanInput {
   /** Who draws: 'gpu' (this server's graphics card, or the user's own: the client render), 'software' (this server's processor) */
@@ -59,7 +60,7 @@ export function planRender(i: PlanInput): Plan {
   const limit = i.limitMinutes ?? draftLimitMinutes(), s = i.sides ?? 1;
   // (the size asked is drawn as asked: it was held to 3,840 x 2,160 without a word, a bound nothing needed — the browser's encoder says itself when it
   // cannot take a size, item 76)
-  const size = (q: Quality): [number, number] => [i.width || SIZE[q][0], i.height || SIZE[q][1]];
+  const size = (q: Quality): [number, number] => [i.width || QUALITY_SIZE[q][0], i.height || QUALITY_SIZE[q][1]];
   // the estimate of drawing in quality q, the model's own triangles or as boxes (12 triangles each, nothing to load)
   const minutes = (q: Quality, boxed: boolean) => { const [w, h] = size(q); return renderMinutes(i.kind, (boxed ? i.elements * 12 : i.triangles) * s, i.frames, boxed ? 0 : i.tileBytes, w * h); };
   const fullQ: Quality = i.asked === 'high' ? 'high' : 'standard';
