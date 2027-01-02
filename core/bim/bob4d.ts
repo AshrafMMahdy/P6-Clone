@@ -294,11 +294,12 @@ export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n
     const filters: string[] = [];
     if (P > 1) filters.push('[0:v][1:v]hstack=inputs=2', `drawbox=x=iw/2-1:y=0:w=2:h=ih:color=0x8a97ab:t=fill`, ...i.panes.map((pn, p) => text(pn.label, String(p * Math.floor(i.width / 2) + pad), String(pad), 13)));
     if (i.overlays.includes('date')) {
-      // the date of each frame (sendcmd: a new text at each frame's time; a date and "(data date)" need no escaping), "(data date)"
-      // within a day of it, as the viewer writes it
+      // the date of each frame (sendcmd: a new text at each frame's time), "(data date)" within a day of it, as the viewer writes it.
+      // Its own text, not a text file: an ffmpeg before 5 refuses to re-init a drawtext that has both ("Both text and text file
+      // provided"), and a date and "(data date)" (digits, letters, hyphens, spaces, brackets) need no escaping.
       writeFileSync(join(s.work, 'dates.cmd'), i.dates.map((d, f) => `${(f / i.fps).toFixed(6)} drawtext@date reinit text='${dateLabel(d)}';`).join('\n') + '\n');
       const b = Math.round(8 * k);
-      filters.push('sendcmd=f=dates.cmd', text(dateLabel(i.dates[0]), `w-tw-${pad + b}`, String(pad + b), 18, `:box=1:boxcolor=white@0.88:boxborderw=${b}`).replace('drawtext=', 'drawtext@date='));
+      filters.push('sendcmd=f=dates.cmd', `drawtext@date=fontfile=font.ttf:text='${dateLabel(i.dates[0])}':expansion=none:x=w-tw-${pad + b}:y=${pad + b}:fontsize=${Math.round(18 * k)}:fontcolor=0x1f2a3a:box=1:boxcolor=white@0.88:boxborderw=${b}`);
       if (i.title) filters.push(text(i.title, `w-tw-${pad + b}`, String(pad + Math.round(40 * k)), 12, ':fontcolor=0x4a5568'));
     }
     if (i.overlays.includes('legend')) {
