@@ -16,7 +16,7 @@ export async function handleMessage(m: Msg, sessionCaller?: string, notify?: (n:
   const reply = (result: unknown) => (m.id !== undefined ? { jsonrpc: '2.0', id: m.id, result } : undefined);
   const error = (code: number, message: string) => (m.id !== undefined ? { jsonrpc: '2.0', id: m.id, error: { code, message } } : undefined);
   switch (m.method) {
-    case 'initialize': return reply({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: instructions() });
+    case 'initialize': return reply({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {}, experimental: { 'whiq/jobs': { pulses: true } } }, serverInfo: SERVER_INFO, instructions: instructions() });
     case 'notifications/initialized': return undefined;
     case 'notifications/cancelled': running.get(`${sessionCaller ?? ''}|${m.params?.requestId}`)?.abort(); return undefined;
     case 'ping': return reply({});

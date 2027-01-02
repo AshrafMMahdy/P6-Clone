@@ -80,7 +80,7 @@ export interface GroupMesh { name: string; pos: Float32Array; idx: Uint32Array }
  * manifest's scale, less `centre` (so float32 keeps a georeferenced model's millimetres). Two passes over the tiles (count, then
  * fill), one tile in memory at a time beside the groups' own arrays.
  */
-export function groupMeshes(tilesDir: string, m: TileManifest, groupOf: Int32Array, names: string[], centre: number[]): GroupMesh[] {
+export function groupMeshes(tilesDir: string, m: TileManifest, groupOf: Int32Array, names: string[], centre: number[], o: { before?: (bytes: number) => void } = {}): GroupMesh[] {
   const G = names.length, nv = new Float64Array(G), nt = new Float64Array(G);
   const scale = m.scale || 1;
   const eachTile = (f: (node: TileNode, vOrd: Int32Array | null) => void) => {
@@ -97,6 +97,9 @@ export function groupMeshes(tilesDir: string, m: TileManifest, groupOf: Int32Arr
       for (let t = 0; t < node.idx.length; t += 3) { const o = vOrd![node.idx[t]]; const g = o >= 0 ? groupOf[o] ?? -1 : -1; if (g >= 0) nt[g]++; }
     } else for (const o of node.ordinals) { const g = groupOf[o] ?? -1; if (g >= 0) { nv[g] += node.pos.length / 3; nt[g] += node.idx.length / 3; } }
   });
+  // what the meshes will hold (positions and indices, 12 bytes a vertex and 12 a triangle): the caller may refuse it first (its memory budget)
+  let vs = 0, ts = 0; for (let g = 0; g < G; g++) { vs += nv[g]; ts += nt[g]; }
+  o.before?.(12 * (vs + ts));
   const out: GroupMesh[] = names.map((name, g) => ({ name, pos: new Float32Array(nv[g] * 3), idx: new Uint32Array(nt[g] * 3) }));
   const vAt = new Float64Array(G), tAt = new Float64Array(G);
   const p = [0, 0, 0];
@@ -155,10 +158,17 @@ export function glbPieces(meshes: GroupMesh[], translation: number[] = [0, 0, 0]
   const jpad = (4 - (jsonBytes.length % 4)) % 4; jsonBytes = Buffer.concat([jsonBytes, Buffer.alloc(jpad, 0x20)]);
   const bpad = (4 - (at % 4)) % 4;
   const total = 12 + 8 + jsonBytes.length + 8 + at + bpad;
+  if (total > GLB_MAX_BYTES) throw new GlbTooLarge(total);
   const head = Buffer.alloc(20); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(total, 8); head.writeUInt32LE(jsonBytes.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
   const binHead = Buffer.alloc(8); binHead.writeUInt32LE(at + bpad, 0); binHead.writeUInt32LE(0x004e4942, 4);
   return [head, jsonBytes, binHead, ...pieces, ...(bpad ? [Buffer.alloc(bpad)] : [])];
 }
+// AGREED LIMIT (owner, 2027-01-02, DESIGN-RULES rule 1: "a file format's field length" stays, marked, said when hit): 4 GB (2^32 - 1 bytes)
+// — the most one GLB holds: glTF 2.0 writes its lengths as 32-bit numbers — why: the format's own limit, refused in words before the
+// geometry is read — necessary.
+export const GLB_MAX_BYTES = 0xffffffff;
+/** A GLB that would be larger than the format holds: what the caller refuses in words. */
+export class GlbTooLarge extends Error { readonly bytes: number; constructor(bytes: number) { super(`${(bytes / 1073741824).toFixed(1)} GB of geometry, more than one GLB holds (4 GB: glTF 2.0 writes its lengths as 32-bit numbers)`); this.bytes = bytes; } }
 /** glbPieces written to a file (a temporary file of this process: the outputs go through the server's writeOutWith). */
 export function writeGlb(file: string, meshes: GroupMesh[], translation: number[] = [0, 0, 0]): void {
   const fd = openSync(file, 'w');

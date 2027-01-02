@@ -21,15 +21,22 @@ export const shippedFonts = (): string[] => {
 };
 
 /** A font covering the characters (or the best available), or null when there is none. Skips unreadable files. */
-export function findUnicodeFont(chars: Set<number>, explicit?: string): TtfFont | null {
+export function findUnicodeFont(chars: Set<number>, explicit?: string): TtfFont | null { return findFont(chars, explicit)?.font ?? null; }
+/** The same font's file (for a program that takes a font by its path: ffmpeg's text on the 4D pictures drawn by Bob), and whether it
+ *  covers every character. */
+export function findUnicodeFontPath(chars: Set<number>, explicit?: string): { path: string; complete: boolean } | null {
+  const f = findFont(chars, explicit);
+  return f ? { path: f.path, complete: f.complete } : null;
+}
+function findFont(chars: Set<number>, explicit?: string): { font: TtfFont; path: string; complete: boolean } | null {
   const list = [explicit, process.env.SCHEDULECRAFT_FONT, ...shippedFonts(), ...SYSTEM].filter((p): p is string => !!p && existsSync(p));
-  let best: TtfFont | null = null, bestCover = -1;
+  let best: { font: TtfFont; path: string; complete: boolean } | null = null, bestCover = -1;
   for (const p of list) {
     let f: TtfFont;
     try { f = parseTtf(new Uint8Array(readFileSync(p))); } catch { continue; }
     let cover = 0; for (const c of chars) if (f.cmap.has(c)) cover++;
-    if (cover === chars.size) return f;
-    if (cover > bestCover) { best = f; bestCover = cover; }
+    if (cover === chars.size) return { font: f, path: p, complete: true };
+    if (cover > bestCover) { best = { font: f, path: p, complete: false }; bestCover = cover; }
   }
   return best;
 }

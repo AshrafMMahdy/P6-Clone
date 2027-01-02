@@ -11,13 +11,13 @@
 // Kept frames: Bob's frames go to the render's parts folder (<path>/<name>.parts/p<pane>/f_NNNNNN.png, beside its render.json) as
 // they are drawn, so a render that fails or is cancelled part-way is continued with resume: only the frames missing are drawn. The
 // overlays and the panes side by side are put on at the end (ffmpeg), when every frame is there; the parts go after.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Rules, iso, legendOf, toMin, type Growth, type Look, type Timeline } from '../../viewer4d/rules.ts';
-import { groupMeshes, tileCentroids, writeGlb, type TileManifest } from './tileGeom.ts';
-import { shippedFonts } from '../../renderer/print/system-font.ts';
+import { GLB_MAX_BYTES, GlbTooLarge, groupMeshes, tileCentroids, writeGlb, type TileManifest } from './tileGeom.ts';
+import { findUnicodeFontPath } from '../../renderer/print/system-font.ts';
 import { RenderFailed, stuckRender } from './headless.ts';
 import { treeCpuMs, unitWatch } from './liveness.ts';
 import { moveInto } from './renderParts.ts';
@@ -28,8 +28,22 @@ export const bobPath = (): string | null => fromEnv('SCHEDULECRAFT_BOB');
 // AGREED LIMIT (owner, 2026-11-30, item 29.7 — ScheduleCraft's levelled runs; applied to Bob's renders by the owner 2027-01-02): the CPU
 // count less one, at least one — the threads a Bob render uses — why: the server and the other calls need a processor left (the hosted
 // server has 2 vCPU) — necessary.
-export const bobThreads = (): number => Math.max(1, cpus().length - 1);
-/** Bob's own limit on one picture (its words: "size is at most 8192x4096 pixels in all"): a pane larger is refused before it is drawn. */
+export const bobThreads = (): number => Math.max(1, availableParallelism() - 1);
+// AGREED LIMIT (owner, 2027-01-02, the SceneCraft plan 1.5: Bob's own hard limits said up front and met in words): 10,000 pictures — the
+// most one Bob run draws ("frames must be 1 to 10000") — why: Bob's own limit; a longer render is drawn in several runs, so it never
+// limits a render — necessary.
+export const BOB_MAX_FRAMES = 10000;
+let versionOf: { path: string; v: string } | null = null;
+/** Bob's version ("bob 2.0"), part of a kept render's fingerprint: a Bob changed between a render and its resume would mix two looks. */
+export function bobVersion(): string {
+  const b = bobPath();
+  if (!b) return 'none';
+  if (versionOf?.path !== b) { const r = spawnSync(b, ['version'], { encoding: 'utf8', windowsHide: true }); versionOf = { path: b, v: (r.stdout || '').split('\n')[0].trim() || `unknown (${r.error?.message ?? `exit ${r.status}`})` }; }
+  return versionOf.v;
+}
+// AGREED LIMIT (owner, 2027-01-02, the SceneCraft plan 1.5: Bob's own hard limits said up front in the tool description and refused in
+// words): 8192 x 4096 pixels in all — one picture (each pane) Bob draws, refused before drawing — why: Bob refuses a larger picture ("size
+// is at most 8192x4096 pixels in all") — necessary because it is Bob's own limit.
 export const BOB_MAX_PIXELS = 8192 * 4096;
 
 export interface Bob4dPane { source: string; compare: boolean; label: string }
@@ -45,6 +59,9 @@ export interface Bob4dInput {
   ffmpeg: string | null;
   /** progress; it throws when the call is cancelled (the render then stops, its frames kept) */
   tick: (done: number, total: number, what: string) => Promise<void>;
+  /** the memory a step needs, counted against the server's budget before it is taken (it refuses in words when it does not fit):
+   *  answers the release */
+  reserve: (bytes: number, what: string) => () => void;
 }
 
 const VIEWS: Record<string, [number, number]> = { iso: [0.8, 1.05], top: [0.8, 0.12], front: [Math.PI / 2, Math.PI / 2], side: [0, Math.PI / 2], orbit: [0.8, 1.05] };
@@ -73,7 +90,7 @@ process.on('exit', () => { for (const c of live) try { c.kill('SIGKILL'); } catc
  * Runs a program to its end; each output line goes to `line`. Alive while it prints frames or uses the processor (liveness.ts, the
  * one rule that ends a stopped child); `tick` is asked at every frame and every window of that rule, so a cancelled call ends it.
  */
-function run(cmd: string, args: string[], cwd: string, o: { what: string; tried: string; next: string; frames?: number; tick: () => Promise<void>; line?: (l: string) => void }): Promise<void> {
+function run(cmd: string, args: string[], cwd: string, o: { what: string; tried: string; next: string; frames?: number; tick: () => Promise<void>; line?: (l: string) => void; missing: 'bob_unavailable' | 'ffmpeg_unavailable' }): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     live.add(child);
@@ -85,7 +102,7 @@ function run(cmd: string, args: string[], cwd: string, o: { what: string; tried:
     const onLine = (l: string) => { o.line?.(l); if (/^frame \d+\/\d+/.test(l) || /^frame=\s*\d+/.test(l)) { watch.beat(++beats, o.frames); void ask(); } };
     child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; pending += d; let i; while ((i = pending.indexOf('\n')) >= 0) { onLine(pending.slice(0, i).trim()); pending = pending.slice(i + 1); } });
     child.stderr.setEncoding('utf8').on('data', (d: string) => { err += d; });
-    child.on('error', (e) => { watch.stop(); live.delete(child); reject(new RenderFailed(`${o.what} could not be started: ${e.message}`, 'bob_unavailable')); });
+    child.on('error', (e) => { watch.stop(); live.delete(child); reject(new RenderFailed(`${o.what} could not be started: ${e.message}`, o.missing)); });
     child.on('close', (code) => {
       watch.stop(); live.delete(child);
       if (ended) return reject(ended);
@@ -96,8 +113,9 @@ function run(cmd: string, args: string[], cwd: string, o: { what: string; tried:
   });
 }
 
-/** The groups: elements that look the same in every frame of every pane (hidden throughout: none). */
-function groupLooks(rules: Rules, i: Bob4dInput, looks: Look[]): { groupOf: Int32Array; seq: Uint16Array[]; reps: number[] } {
+/** The groups: elements that look the same in every frame of every pane (hidden throughout: none). Each picture's looks are worked
+ *  out in turn, with a tick between (the server answers other calls meanwhile; a cancel stops it). */
+async function groupLooks(rules: Rules, i: Bob4dInput, looks: Look[]): Promise<{ groupOf: Int32Array; seq: Uint16Array[]; reps: number[]; release: () => void }> {
   const n = i.manifest.elements, F = i.dates.length, P = i.panes.length;
   const lookIdx = new Map<string, number>(); looks.push([0, 0]);
   const idxOf = (lk: Look) => { if (lk[1] === 0) return 0; const k = `${lk[0]}:${lk[1]}`; let x = lookIdx.get(k); if (x == null) { x = looks.length; looks.push(lk); lookIdx.set(k, x); } return x; };
@@ -105,6 +123,7 @@ function groupLooks(rules: Rules, i: Bob4dInput, looks: Look[]): { groupOf: Int3
   const h1 = new Uint32Array(n).fill(2166136261), h2 = new Uint32Array(n).fill(0x9e3779b9), seen = new Uint8Array(n);
   for (let p = 0; p < P; p++) for (let f = 0; f < F; f++) {
     const pane = i.panes[p];
+    await i.tick(p * F + f, P * F, `working out each element\u2019s look: picture ${p * F + f + 1} of ${P * F}`);
     rules.paint(pane.source, pane.compare, i.against, i.dates[f], n, (o, lk) => {
       const x = idxOf(lk);
       if (x) seen[o] = 1;
@@ -115,21 +134,30 @@ function groupLooks(rules: Rules, i: Bob4dInput, looks: Look[]): { groupOf: Int3
   const order = Array.from({ length: n }, (_, o) => o).filter((o) => seen[o]).sort((a, b) => h1[a] - h1[b] || h2[a] - h2[b]);
   const groupOf = new Int32Array(n).fill(-1), reps: number[] = [];
   for (let k = 0; k < order.length; k++) { const o = order[k], prev = order[k - 1]; if (!k || h1[o] !== h1[prev] || h2[o] !== h2[prev]) reps.push(o); groupOf[o] = reps.length - 1; }
-  // each group's sequence, from its first element (pane by pane, frame by frame: P runs of F)
-  const seq = reps.map((o) => { const s = new Uint16Array(P * F); for (let p = 0; p < P; p++) for (let f = 0; f < F; f++) s[p * F + f] = idxOf(rules.elementLook(o, i.panes[p].source, i.panes[p].compare, i.against, i.dates[f])[0]); return s; });
-  return { groupOf, seq, reps };
+  // each group's sequence, from its first element (pane by pane, frame by frame: P runs of F), 2 bytes a picture, counted first
+  const release = i.reserve(reps.length * P * F * 2, `the looks of ${reps.length} groups of elements in ${P * F} pictures`);
+  try {
+    const seq = reps.map(() => new Uint16Array(P * F));
+    for (let p = 0; p < P; p++) for (let f = 0; f < F; f++) {
+      await i.tick(p * F + f, P * F, `each group\u2019s look: picture ${p * F + f + 1} of ${P * F}`);
+      for (let k = 0; k < reps.length; k++) seq[k][p * F + f] = idxOf(rules.elementLook(reps[k], i.panes[p].source, i.panes[p].compare, i.against, i.dates[f])[0]);
+    }
+    return { groupOf, seq, reps, release };
+  } catch (e) { release(); throw e; }
 }
 
 /** The camera of the viewer's view (viewer.ts fit / applyOrbit: the manifest's box, in metres), in Bob's axes (z up; a GLB's y up is Bob's z). */
 function cameraOf(bbox: number[], view: string): { at: number[]; look: number[] } {
   const lo = bbox.slice(0, 3), hi = bbox.slice(3, 6);
   const r = (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 30) * 1.25;
-  const [theta, phi] = VIEWS[view] ?? VIEWS.iso;
+  const v = VIEWS[view];
+  if (!v) throw new Error(`Unknown view "${view}" (render_4d refuses it before drawing).`);
+  const [theta, phi] = v;
   const g = [r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)];
   return { at: [g[0], -g[2], g[1]], look: [0, 0, 0] };
 }
 
-interface Setup { work: string; looks: Look[]; seq: Uint16Array[]; drawn: number[]; groups: number; cam: { at: number[]; look: number[] }; ms: number }
+interface Setup { work: string; looks: Look[]; seq: Uint16Array[]; drawn: number[]; groups: number; cam: { at: number[]; look: number[] }; ms: number; release: () => void }
 /** The looks, the groups and the model as one GLB of groups, in a temporary folder. */
 async function setUp(i: Bob4dInput): Promise<Setup> {
   const started = Date.now();
@@ -139,12 +167,18 @@ async function setUp(i: Bob4dInput): Promise<Setup> {
     const rules = new Rules(i.timeline, { growth: i.growth, lateMeans: i.lateMeans });
     if (i.growth !== 'none') rules.rankGrowth(tileCentroids(i.tilesDir, i.manifest));
     const looks: Look[] = [];
-    const { groupOf, seq, reps } = groupLooks(rules, i, looks);
-    const b = i.manifest.bbox, centre = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
-    await i.tick(0, 1, `writing the model as ${reps.length} groups of elements`);
-    const meshes = groupMeshes(i.tilesDir, i.manifest, groupOf, reps.map((_, g) => `g${g}`), centre);
-    writeGlb(join(work, 'm.glb'), meshes);
-    return { work, looks, seq, drawn: meshes.map((m, g) => (m.idx.length ? g : -1)).filter((g) => g >= 0), groups: reps.length, cam: cameraOf(b, i.view), ms: Date.now() - started };
+    const { groupOf, seq, reps, release } = await groupLooks(rules, i, looks);
+    try {
+      const b = i.manifest.bbox, centre = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
+      await i.tick(0, 1, `writing the model as ${reps.length} groups of elements`);
+      // the groups' geometry (every instance placed) is counted against the memory budget before it is made, and refused past what a GLB holds
+      let meshRelease = () => {};
+      try {
+        const meshes = groupMeshes(i.tilesDir, i.manifest, groupOf, reps.map((_, g) => `g${g}`), centre, { before: (bytes) => { if (bytes > GLB_MAX_BYTES) throw new GlbTooLarge(bytes); meshRelease = i.reserve(bytes, `the model's geometry as ${reps.length} groups`); } });
+        writeGlb(join(work, 'm.glb'), meshes);
+        return { work, looks, seq, drawn: meshes.map((m, g) => (m.idx.length ? g : -1)).filter((g) => g >= 0), groups: reps.length, cam: cameraOf(b, i.view), ms: Date.now() - started, release };
+      } finally { meshRelease(); }
+    } catch (e) { release(); throw e; }
   } catch (e) { rmSync(work, { recursive: true, force: true }); throw e; }
 }
 
@@ -154,7 +188,10 @@ function script(i: Bob4dInput, s: Setup, at: [number, number][]): string {
   const F = i.dates.length, w = i.panes.length > 1 ? Math.floor(i.width / 2) : i.width;
   const fmt = (v: number[]) => `(${v.map((x) => x.toFixed(4)).join(', ')})`;
   return [
-    `render(size=(${w}, ${i.height}), frames=${at.length}, threads=${bobThreads()})`,
+    // the viewer's look: its plain background (#eef1f5) and no ground (Bob's ground sits under the lowest part drawn, so it would move
+    // as parts appear and go); no tone mapping, so the colours are the viewer's
+    `render(size=(${w}, ${i.height}), frames=${at.length}, threads=${bobThreads()}, ground=false, tonemap=none)`,
+    'world(color="#eef1f5")',
     `camera(${fmt(s.cam.at)}, ${fmt(s.cam.look)}, fov=50)`,
     `_C = [${s.looks.map(([c]) => rgb(c)).join(', ')}]`,
     `_A = [${s.looks.map(([, a]) => a).join(', ')}]`,
@@ -165,31 +202,37 @@ function script(i: Bob4dInput, s: Setup, at: [number, number][]): string {
 }
 
 const bobWords = { tried: 'Bob drawing the frames on this server (fast drawing)', next: 'render again with resume (the frames drawn are kept), with a smaller width and height, or with renderer "browser"' };
-const noBob = () => new RenderFailed('No Bob on this server (SCHEDULECRAFT_BOB is not set: the platform sets it to the one SceneCraft ships).', 'bob_unavailable');
+const noBob = () => new RenderFailed(`No Bob on this server (SCHEDULECRAFT_BOB ${process.env.SCHEDULECRAFT_BOB ? `names no file: "${process.env.SCHEDULECRAFT_BOB}"` : 'is not set'}; the platform sets it to the one SceneCraft ships).`, 'bob_unavailable');
 
-/** What a render costs here: the set-up, then the frame with the most elements drawn, timed (the model's size, this server's threads),
- *  times the frames and panes. Nothing is kept. */
+/** What a render costs here, measured: the set-up (the looks, the model's groups), then the first run's script as the render would
+ *  have it (every picture's looks in it) drawn for two pictures, the two with the most elements drawn first: Bob's start and load from
+ *  the first picture's time, each further picture from the second's. Nothing is kept. */
 export async function estimateBob4d(i: Bob4dInput): Promise<{ seconds_per_frame: number; estimated_minutes: number; groups: number }> {
   const bob = bobPath();
   if (!bob) throw noBob();
   const s = await setUp(i);
   try {
-    const F = i.dates.length, P = i.panes.length;
-    let best = [0, 0], most = -1;
-    for (let p = 0; p < P; p++) for (let f = 0; f < F; f++) { let k = 0; for (const g of s.drawn) if (s.looks[s.seq[g][p * F + f]][1] > 0) k++; if (k > most) { most = k; best = [p, f]; } }
-    writeFileSync(join(s.work, 'probe.pipe'), script(i, s, [[best[0], best[1]]]));
-    const t0 = Date.now();
-    await run(bob, ['eval', '--fast', '--render', 'probe.png', '--frames', '1', 'probe.pipe'], s.work, { what: 'Bob (one frame, timed)', ...bobWords, frames: 1, tick: () => i.tick(0, 1, 'drawing one frame with Bob to time it') });
-    const per = (Date.now() - t0) / 1000;
-    return { seconds_per_frame: Math.round(per * 100) / 100, estimated_minutes: Math.round(((s.ms / 1000 + per * F * P) / 60) * 10) / 10, groups: s.groups };
-  } finally { rmSync(s.work, { recursive: true, force: true }); }
+    const F = i.dates.length, P = i.panes.length, total = F * P;
+    const count = (p: number, f: number) => { let k = 0; for (const g of s.drawn) if (s.looks[s.seq[g][p * F + f]][1] > 0) k++; return k; };
+    const all: [number, number][] = []; for (let f = 0; f < F; f++) for (let p = 0; p < P; p++) all.push([p, f]);
+    const busiest = all.map((x) => ({ x, n: count(x[0], x[1]) })).sort((a, b) => b.n - a.n).map((y) => y.x);
+    // (the first run's table: as many pictures as one run draws, the busiest two first)
+    const at = [...busiest.slice(0, 2), ...all.filter((x) => !busiest.slice(0, 2).includes(x))].slice(0, Math.min(total, BOB_MAX_FRAMES));
+    writeFileSync(join(s.work, 'probe.pipe'), script(i, s, at));
+    const t0 = Date.now(), seen: number[] = [];
+    const n = Math.min(2, at.length);
+    await run(bob, ['eval', '--fast', '--render', 'probe.png', '--frames', String(n), 'probe.pipe'], s.work, { what: `Bob (${n} picture${n === 1 ? '' : 's'}, timed)`, ...bobWords, frames: n, missing: 'bob_unavailable', tick: () => i.tick(seen.length, n, 'drawing with Bob to time it'), line: (l) => { if (/^frame \d+\/\d+/.test(l)) seen.push(Date.now() - t0); } });
+    const first = (seen[0] ?? Date.now() - t0) / 1000, each = seen.length > 1 ? (seen[1] - seen[0]) / 1000 : first;
+    const runs = Math.ceil(total / BOB_MAX_FRAMES), start = Math.max(0, first - each);
+    return { seconds_per_frame: Math.round(each * 100) / 100, estimated_minutes: Math.round(((s.ms / 1000 + runs * start + total * each) / 60) * 10) / 10, groups: s.groups };
+  } finally { s.release(); rmSync(s.work, { recursive: true, force: true }); }
 }
 
 /** What this server lacks for a Bob render of this shape (Bob; ffmpeg for a video, two panes or the overlays; a font for the words), or null. */
 export function bobProblem(kind: 'images' | 'video', panes: number, overlays: number): RenderFailed | null {
   if (!bobPath()) return noBob();
   if ((kind === 'video' || panes > 1 || overlays > 0) && !fromEnv('SCHEDULECRAFT_FFMPEG')) return new RenderFailed(`No ffmpeg on this server (SCHEDULECRAFT_FFMPEG is not set): ${kind === 'video' ? 'the video is made with it' : panes > 1 ? 'the two panes are put side by side with it' : 'the overlays are drawn with it'}.`, 'ffmpeg_unavailable');
-  if ((panes > 1 || overlays > 0) && !shippedFonts().length) return new RenderFailed('No font beside ScheduleCraft (its fonts/ folder) to write the overlays and pane names with.', 'font_unavailable');
+  if ((panes > 1 || overlays > 0) && !findUnicodeFontPath(new Set())) return new RenderFailed('No font on this server to write the overlays and pane names with (ScheduleCraft\'s fonts/ folder, SCHEDULECRAFT_FONT or a system font).', 'font_unavailable');
   return null;
 }
 
@@ -198,12 +241,12 @@ export function bobProblem(kind: 'images' | 'video', panes: number, overlays: nu
  * the overlays and panes put on by ffmpeg into the video (written to `video`, a temporary name the caller moves into place) or the
  * pictures (each moved to image(n)).
  */
-export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n: number) => string }): Promise<{ written: string[]; groups: number; /** pictures drawn by this call (a frame's panes one each) */ drawn: number }> {
+export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n: number) => string }): Promise<{ written: string[]; groups: number; /** pictures drawn by this call (a frame's panes one each) */ drawn: number; notes: string[] }> {
   const P = i.panes.length, F = i.dates.length;
   const lacks = bobProblem(i.kind, P, i.overlays.length);
   if (lacks) throw lacks;
   const bob = bobPath()!;
-  const font = shippedFonts().find((f) => /DejaVuSans\.ttf$/i.test(f)) ?? shippedFonts()[0];
+  const notes: string[] = [];
   const s = await setUp(i);
   try {
     // the pictures still missing (a frame's panes together, frame by frame: a render stopped part-way keeps whole frames)
@@ -212,38 +255,50 @@ export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n
     for (let f = 0; f < F; f++) for (let p = 0; p < P; p++) if (!existsSync(frameFile(i.parts, p, f))) at.push([p, f]);
     let done = total - at.length;
     const keptAtStart = done;
-    if (at.length) {
-      writeFileSync(join(s.work, 'frames.pipe'), script(i, s, at));
+    // in runs of at most BOB_MAX_FRAMES pictures (Bob's own limit on one run)
+    for (let from = 0; from < at.length; from += BOB_MAX_FRAMES) {
+      const run1 = at.slice(from, from + BOB_MAX_FRAMES);
+      writeFileSync(join(s.work, 'frames.pipe'), script(i, s, run1));
       const runDir = join(i.parts, 'run');
       rmSync(runDir, { recursive: true, force: true }); mkdirSync(runDir, { recursive: true });
       // Bob's picture k is whole once picture k + 2 is announced, or Bob has ended well: it is moved into the parts then
-      const bobName = (k: number) => join(runDir, at.length === 1 ? 'f.png' : `f_${String(k).padStart(4, '0')}.png`);
+      const bobName = (k: number) => join(runDir, run1.length === 1 ? 'f.png' : `f_${String(k).padStart(4, '0')}.png`);
       let moved = 0;
-      const keepUpTo = (k: number) => { for (; moved < k && moved < at.length; moved++) { const from = bobName(moved); if (existsSync(from)) moveInto(from, frameFile(i.parts, at[moved][0], at[moved][1])); } };
+      const keepUpTo = (k: number) => { for (; moved < k && moved < run1.length; moved++) { const f = bobName(moved); if (existsSync(f)) moveInto(f, frameFile(i.parts, run1[moved][0], run1[moved][1])); } };
       try {
-        await run(bob, ['eval', '--fast', '--render', join(runDir, 'f.png'), '--frames', String(at.length), 'frames.pipe'], s.work, {
-          what: `Bob (${at.length} picture${at.length === 1 ? '' : 's'}${P > 1 ? `, ${P} panes a frame` : ''})`, ...bobWords, frames: at.length,
+        await run(bob, ['eval', '--fast', '--render', join(runDir, 'f.png'), '--frames', String(run1.length), 'frames.pipe'], s.work, {
+          what: `Bob (${run1.length} picture${run1.length === 1 ? '' : 's'}${P > 1 ? `, ${P} panes a frame` : ''})`, ...bobWords, frames: run1.length, missing: 'bob_unavailable',
           tick: () => i.tick(done, total, `${done} of ${total} pictures drawn`),
           line: (l) => { const m = /^frame (\d+)\/\d+/.exec(l); if (m) { keepUpTo(Number(m[1]) - 2); done++; } },
         });
-        keepUpTo(at.length);
+        keepUpTo(run1.length);
       } finally { rmSync(runDir, { recursive: true, force: true }); }
-      const still = at.filter(([p, f]) => !existsSync(frameFile(i.parts, p, f)));
-      if (still.length) throw new RenderFailed(`Bob ended without writing ${still.length} of the ${at.length} pictures it was asked for.`);
+      const still = run1.filter(([p, f]) => !existsSync(frameFile(i.parts, p, f)));
+      if (still.length) throw new RenderFailed(`Bob ended without writing ${still.length} of the ${run1.length} pictures it was asked for.`);
     }
     // every frame is there: the overlays and panes, then the video or the pictures
     const k = Math.max(1, i.width / 1280), pad = Math.round(12 * k);
-    const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '\u2019').replace(/%/g, '\\%').replace(/,/g, '\\,');
-    const text = (t: string, x: string, y: string, size: number, extra = '') => `drawtext=fontfile='${esc(font!)}':text='${esc(t)}':x=${x}:y=${y}:fontsize=${Math.round(size * k)}:fontcolor=0x1f2a3a${extra}`;
+    // every text is drawn from a file, as it is (expansion none: no %{…} and no escaping to get wrong), in a font that has its characters
+    // (the font is copied beside them, so its path needs no escaping either)
+    const dd = toMin(i.timeline.dataDate);
+    const dateLabel = (d: number) => `${iso(d)}${dd != null && Math.abs(d - dd) < 1440 ? '  (data date)' : ''}`;
+    const texts = [...(P > 1 ? i.panes.map((pn) => pn.label) : []), ...(i.overlays.includes('date') ? [dateLabel(i.dates[0]), ...(i.title ? [i.title] : []), '  (data date)'] : []), ...(i.overlays.includes('legend') ? i.panes.flatMap((pn) => legendOf(pn.compare).map(([t]) => t)) : [])];
+    if (texts.length) {
+      const chars = new Set<number>(); for (const t of texts) for (const ch of t) chars.add(ch.codePointAt(0)!);
+      const font = findUnicodeFontPath(chars)!;   // (bobProblem checked that there is one)
+      writeFileSync(join(s.work, 'font.ttf'), readFileSync(font.path));
+      if (!font.complete) notes.push('Some characters of the overlay text are in no font on this server and show as boxes: set SCHEDULECRAFT_FONT to a font that has them.');
+    }
+    let nText = 0;
+    const text = (t: string, x: string, y: string, size: number, extra = '') => { const f = `t${nText++}.txt`; writeFileSync(join(s.work, f), t); return `drawtext=fontfile=font.ttf:textfile=${f}:expansion=none:x=${x}:y=${y}:fontsize=${Math.round(size * k)}:fontcolor=0x1f2a3a${extra}`; };
     const filters: string[] = [];
     if (P > 1) filters.push('[0:v][1:v]hstack=inputs=2', `drawbox=x=iw/2-1:y=0:w=2:h=ih:color=0x8a97ab:t=fill`, ...i.panes.map((pn, p) => text(pn.label, String(p * Math.floor(i.width / 2) + pad), String(pad), 13)));
     if (i.overlays.includes('date')) {
-      // the date of each frame (sendcmd: a new text at each frame's time), "(data date)" within a day of it, as the viewer writes it
-      const dd = toMin(i.timeline.dataDate);
-      const label = (d: number) => `${iso(d)}${dd != null && Math.abs(d - dd) < 1440 ? '  (data date)' : ''}`;
-      writeFileSync(join(s.work, 'dates.cmd'), i.dates.map((d, f) => `${(f / i.fps).toFixed(6)} drawtext@date reinit text='${esc(label(d))}';`).join('\n') + '\n');
+      // the date of each frame (sendcmd: a new text at each frame's time; a date and "(data date)" need no escaping), "(data date)"
+      // within a day of it, as the viewer writes it
+      writeFileSync(join(s.work, 'dates.cmd'), i.dates.map((d, f) => `${(f / i.fps).toFixed(6)} drawtext@date reinit text='${dateLabel(d)}';`).join('\n') + '\n');
       const b = Math.round(8 * k);
-      filters.push('sendcmd=f=dates.cmd', text(label(i.dates[0]), `w-tw-${pad + b}`, String(pad + b), 18, `:box=1:boxcolor=white@0.88:boxborderw=${b}`).replace('drawtext=', 'drawtext@date='));
+      filters.push('sendcmd=f=dates.cmd', text(dateLabel(i.dates[0]), `w-tw-${pad + b}`, String(pad + b), 18, `:box=1:boxcolor=white@0.88:boxborderw=${b}`).replace('drawtext=', 'drawtext@date='));
       if (i.title) filters.push(text(i.title, `w-tw-${pad + b}`, String(pad + Math.round(40 * k)), 12, ':fontcolor=0x4a5568'));
     }
     if (i.overlays.includes('legend')) {
@@ -260,13 +315,15 @@ export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n
       }
     }
     const inputs = i.panes.flatMap((_, p) => ['-framerate', String(i.fps), '-start_number', '0', '-i', join(i.parts, `p${p}`, 'f_%06d.png')]);
-    const ff = (what: string, args: string[]) => run(i.ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', ...inputs, ...args], s.work, { what, tried: 'ffmpeg putting the frames together', next: 'render again with resume (every frame is kept, nothing is drawn again)', frames: F, tick: () => i.tick(total, total, what) });
+    const ff = (what: string, args: string[]) => run(i.ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', ...inputs, ...args], s.work, { what, tried: 'ffmpeg putting the frames together', next: 'render again with resume (every frame is kept, nothing is drawn again)', frames: F, missing: 'ffmpeg_unavailable', tick: () => i.tick(total, total, what) });
     const drawn = total - keptAtStart; // (pictures: a frame's panes count one each)
     if (i.kind === 'video') {
       // (an H.264 or VP9 picture has even sides)
       await i.tick(total, total, 'making the video');
-      await ff('ffmpeg (the video)', ['-filter_complex', [...filters, 'pad=ceil(iw/2)*2:ceil(ih/2)*2'].join(','), ...(i.format === 'webm' ? ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-f', 'webm'] /* (VP9 at constant quality needs a crf: 32 is ffmpeg's guide value for 720p) */ : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4']), '-r', String(i.fps), o.video!]);
-      return { written: [o.video!], groups: s.groups, drawn };
+      // (the encode the platform's client route uses for the same video, renderFaults.ts encodeArgs: H.264, or VP9 at constant quality
+      // 34; 4:2:0 either way, which every player decodes)
+      await ff('ffmpeg (the video)', ['-filter_complex', [...filters, 'pad=ceil(iw/2)*2:ceil(ih/2)*2'].join(','), ...(i.format === 'webm' ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-b:v', '0', '-crf', '34', '-f', 'webm'] : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4']), '-r', String(i.fps), o.video!]);
+      return { written: [o.video!], groups: s.groups, drawn, notes };
     }
     let src = (f: number) => frameFile(i.parts, 0, f);
     if (filters.length) {
@@ -278,8 +335,8 @@ export async function renderBob4d(i: Bob4dInput, o: { video?: string; image?: (n
     const missing = i.dates.map((_, f) => f).filter((f) => !existsSync(src(f)));
     if (missing.length) throw new RenderFailed(`ffmpeg wrote ${F - missing.length} of the ${F} pictures.`);
     const written = i.dates.map((_, f) => { const to = o.image!(f); moveInto(src(f), to); return to; });
-    return { written, groups: s.groups, drawn };
-  } finally { rmSync(s.work, { recursive: true, force: true }); }
+    return { written, groups: s.groups, drawn, notes };
+  } finally { s.release(); rmSync(s.work, { recursive: true, force: true }); }
 }
 
 /** A Bob render's kept parts: render.json says what it is. */

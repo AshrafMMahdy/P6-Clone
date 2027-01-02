@@ -58,6 +58,10 @@ test('render_4d renderer bob: refusals in words, before anything is drawn', asyn
   await refused({ kind: 'images', renderer: 'bob', boxes: true }, 'bad_input', /boxes is for the browser route/);
   await refused({ kind: 'images', renderer: 'bob', width: 9000, height: 5000 }, 'bad_input', /a picture of at most 8192 x 4096 pixels in all; 9000 x 5000 is more/);
   await refused({ kind: 'images', renderer: 'bob', layout: 'side_by_side', left: 'planned', width: 16000, height: 5000 }, 'bad_input', /8000 x 5000 \(each of the two panes\)/);
+  await refused({ kind: 'images', renderer: 'bob', layout: 'side_by_side', left: 'planned', width: 14, height: 100 }, 'bad_input', /at least 8 pixels each way; 7 x 100 \(each of the two panes\) is less/);
+  await refused({ kind: 'images', renderer: 'bob', from: 'soon' }, 'bad_input', /from "soon" is not a date/);
+  await refused({ kind: 'video', to: 'later' }, 'bad_input', /to "later" is not a date/);
+  await refused({ kind: 'images', renderer: 'bob', view: 'isometric' }, 'bad_input', /Unknown view "isometric".*iso \(the default\), top, front or side/s);
   // no Bob on the server: said before a parts folder is made
   const was = process.env.SCHEDULECRAFT_BOB; delete process.env.SCHEDULECRAFT_BOB;
   try { await refused({ kind: 'images', renderer: 'bob' }, 'bob_unavailable', /No Bob on this server.*renderer "browser"/s); } finally { if (was) process.env.SCHEDULECRAFT_BOB = was; }
@@ -76,6 +80,12 @@ test('render_4d estimate: each renderer, whether it draws here and its minutes; 
   assert.ok(r.d.routes.bob.seconds_per_frame > 0 && r.d.routes.bob.estimated_minutes >= 0);
   assert.equal(r.d.notes, undefined, 'estimate and renderer are arguments of the tool (no "has no argument" note)');
   assert.deepEqual(readdirSync(dir), []);
+  // what the render would lack is said by the estimate too (no ffmpeg: a video cannot be made)
+  const was = process.env.SCHEDULECRAFT_FFMPEG; process.env.SCHEDULECRAFT_FFMPEG = join(dir, 'no-ffmpeg');
+  try {
+    const e = await call('render_4d', { handle: h, kind: 'video', path: dir, estimate: true, step: 7 });
+    assert.equal(e.d.routes.bob.available, false); assert.match(e.d.routes.bob.why, /No ffmpeg/);
+  } finally { process.env.SCHEDULECRAFT_FFMPEG = was; }
 });
 
 test('render_4d renderer bob images: one picture a step, the viewer\u2019s states (green under construction only while an activity is under way)', { skip }, async () => {
@@ -83,7 +93,7 @@ test('render_4d renderer bob images: one picture a step, the viewer\u2019s state
   const dir = mkdtempSync(join(tmpdir(), 'bob4d-'));
   const r = await call('render_4d', { handle: h, kind: 'images', path: dir, renderer: 'bob', step: 7, from: '2026-03-02', to: '2026-05-04', overlays: [], width: 480, height: 270 });
   assert.equal(r.err, false, JSON.stringify(r.d));
-  assert.equal(r.d.renderer, 'bob');
+  assert.equal(r.d.renderer.kind, 'bob'); assert.match(r.d.renderer.name, /^bob \d/);
   assert.deepEqual(r.d.drawn, { geometry: 'full', width: 480, height: 270 });
   // the dates, independently: 2026-03-02 to 2026-05-04 a week apart
   const want: string[] = []; for (let d = Date.parse('2026-03-02T00:00Z'); d <= Date.parse('2026-05-04T00:00Z'); d += 7 * 864e5) want.push(new Date(d).toISOString().slice(0, 10));
@@ -100,10 +110,12 @@ test('render_4d renderer bob images: one picture a step, the viewer\u2019s state
 
 test('render_4d renderer bob video: side by side against a baseline, the viewer\u2019s frame count, a whole MP4; continued with resume after a failure', { skip }, async () => {
   const { h, owner_key } = await duplex();
-  await call('edit', { handle: h, owner_key, operations: [{ op: 'save_baseline', name: 'Plan', assign_as: 'project' }, { op: 'update_activity', id: 'L1W', duration_days: 16 }] });
+  // a baseline whose name holds what a text filter would take for syntax (%, a quote, a colon, a backslash, a comma)
+  const BL = "Plan 50% 'A': C\\D, x";
+  await call('edit', { handle: h, owner_key, operations: [{ op: 'save_baseline', name: BL, assign_as: 'project' }, { op: 'update_activity', id: 'L1W', duration_days: 16 }] });
   await call('schedule', { handle: h, owner_key });
   const dir = mkdtempSync(join(tmpdir(), 'bob4d-'));
-  const args = { handle: h, kind: 'video', path: dir, renderer: 'bob', layout: 'side_by_side', left: 'Plan', compare: true, step: 3, width: 641, height: 361 };
+  const args = { handle: h, kind: 'video', path: dir, renderer: 'bob', layout: 'side_by_side', left: BL, compare: true, step: 3, width: 641, height: 361 };
   const { testHooks } = await import('../mcp/fourd.ts');
   testHooks.failAtFrame = 9; // (pictures: two panes a frame)
   let first;
@@ -124,6 +136,13 @@ test('render_4d renderer bob video: side by side against a baseline, the viewer\
   const r = await call('render_4d', { ...args, resume: e.resume });
   assert.equal(r.err, false, JSON.stringify(r.d));
   assert.equal(r.d.resumed_frames, e.frames_done);
+  assert.deepEqual(r.d.size, [640, 360]);
+  assert.ok(r.d.notes.some((n: string) => /641 x 361 is drawn 640 x 360: two panes of one width; a video’s sides are even/.test(n)), JSON.stringify(r.d.notes));
+  // both pane names are drawn (dark text in each pane's top-left corner), whatever characters the baseline's name holds
+  const frame0 = join(dir, 'frame0.png');
+  spawnSync(FFMPEG!, ['-v', 'error', '-y', '-i', r.d.written[0], '-frames:v', '1', frame0]);
+  const px = rgb(frame0), dark = (x0: number) => { let n = 0; for (let y = 8; y < 30; y++) for (let x = x0 + 8; x < x0 + 300; x++) { const i = (y * 640 + x) * 3; if (px[i] < 90 && px[i + 1] < 90 && px[i + 2] < 110) n++; } return n; };
+  assert.ok(dark(0) > 40 && dark(320) > 40, `label pixels: ${dark(0)}, ${dark(320)}`);
   // the frames, independently: the viewer's sweep from the project start to the schedule's finish, 3 days a frame
   // (the finish: the latest activity finish of the sources drawn, from the file's own rows: early and planned dates now, the baseline's were earlier)
   const t = (await call('read_table', { handle: h, table: 'TASK' })).d, col = (c: string) => t.columns.indexOf(c);
@@ -136,6 +155,15 @@ test('render_4d renderer bob video: side by side against a baseline, the viewer\
     assert.deepEqual([st.codec_name, st.width, st.height, Number(st.nb_read_frames)], ['h264', 640, 360, r.d.frames]);
   }
   assert.equal(existsSync(join(dir, 'D4-4D.parts')), false);
+});
+
+test('render_4d renderer bob, format webm: VP9 in 4:2:0 (every player decodes it)', { skip }, async () => {
+  const { h } = await duplex();
+  const dir = mkdtempSync(join(tmpdir(), 'bob4d-'));
+  const r = await call('render_4d', { handle: h, kind: 'video', format: 'webm', path: dir, renderer: 'bob', step: 14, width: 320, height: 180, overlays: [] });
+  assert.equal(r.err, false, JSON.stringify(r.d));
+  const probe = spawnSync(FFMPEG!.replace(/ffmpeg$/, 'ffprobe'), ['-v', 'error', '-show_entries', 'stream=codec_name,pix_fmt', '-of', 'csv=p=0', r.d.written[0]], { encoding: 'utf8' });
+  if (probe.status === 0) assert.equal(probe.stdout.trim(), 'vp9,yuv420p');
 });
 
 test('render_4d: a kept render of the browser route is not continued by Bob', { skip }, async () => {
